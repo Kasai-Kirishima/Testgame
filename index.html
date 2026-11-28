@@ -7,10 +7,7 @@
   <meta name="description" content="Naruto Enot Garem — фанатская мобильная социальная визуальная новелла о повседневной жизни в Конохе.">
   <meta name="color-scheme" content="dark">
   <title>Naruto Enot Garem — Коноха зовёт</title>
-  <link rel="preconnect" href="https://images2.alphacoders.com" crossorigin>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="assets/css/style.css?v=1.5.9">
+  <link rel="stylesheet" href="assets/css/style.css?v=1.6.3">
   <link rel="icon" href="assets/leaf.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
 </head>
@@ -36,7 +33,7 @@
           <button class="title-menu-button title-exit" data-action="exit-game"><span><img src="assets/ui/generated/back.png" alt=""></span>Выход <i>↗</i></button>
         </div>
         <div class="title-links"><a href="https://pixabay.com/music/ambient-japanese-style-ambient-475587/" target="_blank" rel="noopener">♫ Музыка из библиотеки</a></div>
-        <div class="title-foot"><span>VERSION 1.5.9</span><span>FAN-MADE PROJECT</span><span>LOCAL SAVE</span></div>
+        <div class="title-foot"><span>VERSION 1.6.3</span><span>FAN-MADE PROJECT</span><span>LOCAL SAVE</span></div>
       </div>
     </section>
 
@@ -47,7 +44,7 @@
           <aside class="creator-preview-column">
             <div class="creator-preview-top"><span>ПРЕДПРОСМОТР</span><b>КУНОИЧИ / ШИНОБИ</b></div>
             <div class="creator-preview-stage"><div id="creator-avatar" class="wardrobe-avatar-stage"><img class="wardrobe-avatar-base" src="assets/player/layers/base-body.svg" alt="Основа персонажа"><img class="wardrobe-avatar-layer layer-hair" src="assets/player/layers/hair-medium.svg" alt="Причёска"><img class="wardrobe-avatar-layer layer-bottom" src="assets/player/layers/bottom-cargo.svg" alt="Одежда"><img class="wardrobe-avatar-layer layer-shoes" src="assets/player/layers/shoes-sneakers.svg" alt="Обувь"><img class="wardrobe-avatar-layer layer-top" src="assets/player/layers/top-basic.svg" alt="Верх"></div></div>
-            <div class="creator-preview-caption"><small>ТВОЙ ПЕРСОНАЖ</small><b id="creator-name-preview">Твой персонаж</b><span id="creator-gender-preview">Шиноби</span><i id="creator-clan-preview">Без клана</i></div>
+            <div class="creator-preview-caption"><small>ТВОЙ ПЕРСОНАЖ</small><b id="creator-name-preview">Твой персонаж</b><span id="creator-gender-preview">Шиноби</span><i id="creator-clan-preview">Без клана</i><small id="creator-outfit-preview" class="creator-outfit-preview"></small></div>
             <div class="creator-preview-note"><span>✧</span><p>Внешность можно будет менять позже в гардеробе. Выбор происхождения определит стартовые навыки.</p></div>
             <div class="creator-preview-footer"><span>Коноха · Листья и истории</span><b>✿</b></div>
           </aside>
@@ -82,6 +79,18 @@
                 <option value="workwear">Рабочая форма</option>
               </select>
             </div>
+            <section class="creator-clothing-picker" aria-labelledby="creator-clothing-title">
+              <div class="creator-clothing-heading"><b id="creator-clothing-title">СОБЕРИ СТАРТОВЫЙ ОБРАЗ</b><small>Одежда сразу появится на модели слева — шесть независимых слоёв.</small></div>
+              <div class="creator-clothing-grid">
+                <label>Головной убор<select id="player-clothing-head" name="clothingHead" data-creator-slot="head"></select></label>
+                <label>Верх<select id="player-clothing-top" name="clothingTop" data-creator-slot="top"></select></label>
+                <label>Верхний слой<select id="player-clothing-outer" name="clothingOuter" data-creator-slot="outer"></select></label>
+                <label>Низ<select id="player-clothing-bottom" name="clothingBottom" data-creator-slot="bottom"></select></label>
+                <label>Обувь<select id="player-clothing-shoes" name="clothingShoes" data-creator-slot="shoes"></select></label>
+                <label>Аксессуар<select id="player-clothing-accessory" name="clothingAccessory" data-creator-slot="accessory"></select></label>
+              </div>
+            </section>
+            <section class="creator-look-selector" aria-labelledby="creator-look-title"><div class="creator-clothing-heading"><b id="creator-look-title">ГОТОВЫЕ ВНЕШНОСТИ</b><small>Выбери один из уже подготовленных образов — редактор ниже применит совместимые слои одежды.</small></div><div id="creator-look-gallery" class="creator-look-gallery"></div></section>
             <div>
               <label class="field-label" for="player-clan">Клан</label>
               <select id="player-clan" name="clan"><option value="none">Без клана</option><option>Узумаки</option><option>Учиха</option><option>Хьюга</option><option>Нара</option><option>Яманака</option><option>Акимичи</option><option>Инузука</option><option>Абураме</option><option>Хатаке</option><option>Сарутоби</option><option>Другой / неизвестный</option></select>
@@ -208,7 +217,7 @@
     <div id="modal-root"></div>
     <div id="toast-root" class="toast-root" aria-live="polite"></div>
   </main>
-  <script defer src="standalone.js?v=1.5.9" onerror="document.getElementById('runtime-error').hidden=false"></script>
+  <script defer src="standalone.js?v=1.6.3" onerror="document.getElementById('runtime-error').hidden=false"></script>
   <noscript><p class="runtime-warning">Для запуска игры включи JavaScript в браузере.</p></noscript>
   <div id="runtime-error" class="runtime-warning" hidden>Не удалось загрузить игровой файл <b>standalone.js</b>. Загрузи папку проекта целиком, включая index.html, standalone.js и assets.</div>
 </body>

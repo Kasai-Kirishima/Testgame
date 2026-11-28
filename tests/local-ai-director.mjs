@@ -46,7 +46,9 @@ for(let seed=0;seed<500&&!invite;seed++){
     state.ui.view='conversation'; state.ui.targetId='hinata';
     const remoteChat=renderView(state);
     assert.match(remoteChat,/conversation-ai-banner/,'opened message should provide a remote reply thread');
-    assert.match(remoteChat,/id=\"conversation-form\"/,'remote reply composer should be available');
+    assert.match(remoteChat,/id=\"world-action-form\"/,'remote reply should use the shared world/dialogue composer');
+    assert.match(remoteChat,/id=\"world-unified-input\"/,'remote reply should use the shared input field');
+    assert.doesNotMatch(remoteChat,/conversation-form/,'the separate dialogue-only form should not exist');
     assert.equal(resolveNpcMessage(state,'hinata','answered').status,'answered');
     assert.equal(getPendingNpcMessages(state).length,0);
     state.ui.view='profile'; state.ui.targetId='hinata';

@@ -2,7 +2,7 @@ import {CHARACTERS,getCharacter,getUnlockedCharacterArts,initials} from '../data
 import {LOCATIONS,ORIGINS,getLocation,WEATHER,SEASONS} from '../data/world.js';
 import {getBond} from '../core/store.js';
 import {clockLabel,timePeriod,getWeather,seasonLabel,getNpcLocation,getTravelMinutes,getLocationAccess} from '../core/life.js';
-import {PETS} from '../data/pets.js';
+import {PETS,PET_SUPPLIES} from '../data/pets.js';
 import {JOBS,getJob} from '../data/jobs.js';
 import {getEnemy} from '../data/enemies.js';
 import {CONVERSATION_ACTIONS,CONVERSATION_ACTION_GROUPS} from '../data/conversation-actions.js';
@@ -40,6 +40,34 @@ function renderLayeredPlayer(player={},equipment={},className='wardrobe-avatar-s
   return `<div class="${className}" aria-label="Предпросмотр выбранной одежды"><img class="wardrobe-avatar-base" src="assets/player/layers/${base}" alt="Основа персонажа"><img class="wardrobe-avatar-layer layer-hair" src="assets/player/layers/hair-${hair}.svg" alt="Причёска персонажа">${order.map(slot=>{const item=CLOTHING_BY_ID[normalized[slot]];return item?`<img class="wardrobe-avatar-layer layer-${slot}" data-slot="${slot}" src="${item.src}" alt="${escapeHTML(item.name)}">`:''}).join('')}</div>`;
 }
 
+function renderUnifiedComposer({state=null,activeCharacter=null,localComposerActions=null,context='world',canSubmit=true}={}) {
+  const isConversation=context==='conversation';
+  const intro=isConversation
+    ? (activeCharacter?`Одна строка для ${activeCharacter.gender==='male'?'него':'неё'}: реплика, вопрос, жест или просьба. Не нужно выбирать отдельный режим.`:'Напиши реплику или опиши действие.')
+    : (activeCharacter?`Сейчас рядом ${escapeHTML(activeCharacter.name)}: можно обратиться напрямую, выполнить жест или заняться делом.`:'Опиши действие, осмотр или перемещение. Для разговора назови персонажа или перейди к тому, кто рядом.');
+  const localHint=localComposerActions?` Подсказка этой локации: ${escapeHTML(localComposerActions.text)}`:'';
+  const placeholder=isConversation
+    ? `${activeCharacter?`${escapeHTML(activeCharacter.name)}, поможешь разобраться? / Обнимаю / Предлагаю прогулку`:'Напиши сообщение'}…`
+    : localComposerActions?escapeHTML(localComposerActions.placeholder):`Например: ${activeCharacter?`${escapeHTML(activeCharacter.name)}, поможешь разобраться с этим? / Обнимаю / Осматриваю витрину`:'Осматриваюсь вокруг / Иду в библиотеку / Спрашиваю жителя о новостях'}…`;
+  const hints=isConversation
+    ? [
+      ['Как проходит твой день?','❝ Спросить'],
+      ['Поможешь с освоением?','✦ Попросить совет'],
+      ['Предлагаю прогуляться','♡ Пригласить']
+    ]
+    : [
+      ['Осматриваюсь вокруг','⌕ Осмотреться'],
+      ...(activeCharacter?[[`${activeCharacter.name}, как проходит твой день?`,'❝ Спросить'],['Обнять','♡ Жест']]:[]),
+      ['Иду в библиотеку','⌖ Перейти'],
+      ...(localComposerActions?[[localComposerActions.text,`✦ ${localComposerActions.label}`]]:[])
+    ];
+  return `<form id="world-action-form" class="rp-unified-composer ${isConversation?'conversation-unified-composer':''}" aria-label="Единое поле действий и диалога">
+    <label for="world-unified-input"><span>${isConversation?'ОДНО ПОЛЕ — РЕПЛИКА ИЛИ ДЕЙСТВИЕ':'ОДНА СТРОКА — ЛЮБОЕ ДЕЙСТВИЕ ИЛИ РЕПЛИКА'}</span><small>${intro}${localHint}</small></label>
+    <textarea id="world-unified-input" name="action" rows="2" maxlength="700" placeholder="${placeholder}" ${canSubmit?'required':'disabled'}>${escapeHTML(state?.ui?.lastActionText||'')}</textarea>
+    <div class="rp-composer-tools"><div class="rp-composer-hints">${hints.map(([sample,label])=>`<button type="button" data-sample="${escapeHTML(sample)}">${escapeHTML(label)}</button>`).join('')}</div><button class="btn btn-primary" type="submit" ${canSubmit?'':'disabled'}>${isConversation?'Отправить ↗':'Выполнить ↗'}</button></div>
+  </form>`;
+}
+
 function getPetImage(pet={}) {
   return pet.image || PETS.find(item=>item.id===pet.id)?.image || '';
 }
@@ -75,6 +103,14 @@ function renderWorld(state) {
   const speaker = sceneEventIsCurrent ? sceneEvent.speaker : (lastChat?.from==='npc' ? activeCharacter?.name : 'Игровой мастер');
   const narration = sceneEventIsCurrent ? sceneEvent.text : (lastChat?.from==='npc' ? lastChat.text : (state.ui.lastActionResult || `${place.desc} Ты можешь осмотреться, поговорить с тем, кто рядом, или отправиться дальше.`));
   const dialogueLog = history.length ? `<section class="rp-dialogue-log" aria-label="История последнего разговора"><div class="rp-dialogue-log-head"><span>ПОСЛЕДНИЕ РЕПЛИКИ</span><small>${escapeHTML(activeCharacter?.name||'')}</small></div><div class="rp-dialogue-log-list">${history.map(entry=>`<div class="rp-dialogue-bubble ${entry.from==='player'?'from-player':'from-npc'}"><small>${entry.from==='player'?'ТЫ':escapeHTML(activeCharacter?.name||'СОБЕСЕДНИК')}</small><p>${escapeHTML(entry.text)}</p></div>`).join('')}</div></section>` : '';
+  const localComposerActions={
+    'craft-workshop':{label:'Ремонт',text:'Ремонтирую снаряжение.',placeholder:'Например: Ремонтирую снаряжение / Помогаю мастеру'},
+    'flower-shop':{label:'Витрина',text:'Осматриваю витрину.',placeholder:'Например: Осматриваю витрину / Изучаю семена'},
+    library:{label:'Справочник',text:'Изучаю книгу.',placeholder:'Например: Изучаю книгу / Ищу справочник по чакре'},
+    academy:{label:'Тренировка',text:'Тренируюсь на учебных мишенях.',placeholder:'Например: Тренируюсь на учебных мишенях'},
+    dojo:{label:'Стойка',text:'Отрабатываю защитную стойку.',placeholder:'Например: Отрабатываю защитную стойку'}
+  }[place.id] || null;
+  const localComposerButton=localComposerActions?`<button type="button" data-sample="${escapeHTML(localComposerActions.text)}">✦ ${escapeHTML(localComposerActions.label)}</button>`:'';
   const dangerMap = {forest:'forest-ambusher',gate:'road-rogue',campsite:'masked-scout'};
   const enemyId = dangerMap[place.id] || '';
   const enemyVisible = Boolean(enemyId && ((state.world.day * 13 + state.world.actions * 7 + state.world.minute) % 4 === 1));
@@ -87,7 +123,7 @@ function renderWorld(state) {
   if (place.id==='library' && !state.collectibles?.magazineFound) secretSearch='<button class="secret-find-btn" data-action="discover-magazine">🔎 Осмотреть старый стеллаж</button>';
   else if (place.id==='archive' && state.collectibles?.magazineFound && !foundIssues.includes('issue-02')) secretSearch='<button class="secret-find-btn" data-action="find-magazine-issue" data-id="issue-02">📜 Проверить папку старых заметок</button>';
   else if (place.id==='tea-house' && foundIssues.includes('issue-02') && !foundIssues.includes('issue-03')) secretSearch='<button class="secret-find-btn" data-action="find-magazine-issue" data-id="issue-03">🍵 Поговорить о старых выпусках</button>';
-  return `<section class="rp-full-scene" aria-label="Игровая сцена">
+  return `<div class="rp-world-page" style="--world-page-bg:url('${escapeHTML(sceneImage||'assets/backgrounds/konoha-main.webp')}')"><section class="rp-full-scene" aria-label="Игровая сцена">
       <img class="rp-full-bg" src="${escapeHTML(sceneImage||'assets/backgrounds/konoha-main.webp')}" alt="${escapeHTML(place.name)}" loading="eager" decoding="async">
       <div class="rp-full-vignette"></div>
       <div class="rp-hud-top"><span class="rp-chip"><img src="assets/ui/generated/location.png" alt="">${escapeHTML(place.name)}</span><span class="rp-chip">${weather.icon} ${weather.label} · ${seasonLabel(state)} · ${clockLabel(state.world.minute)}</span><span class="rp-chip">День ${state.world.day}</span>${state.settings?.localAI!==false?'<span class="ai-engine-chip">ИИ · память и инициативы</span>':''}</div>
@@ -101,17 +137,16 @@ function renderWorld(state) {
     ${dialogueLog}
     ${aiInitiatives}
     <section class="rp-control-deck">
-      <form id="world-action-form" class="rp-text-action"><label><span>ДЕЙСТВИЕ В МИРЕ</span><small>Перемещение, осмотр, тренировка, жест или взаимодействие со сценой</small></label><textarea name="action" rows="2" maxlength="700" placeholder="Например: осматриваю витрину, затем захожу в цветочную лавку…" required>${escapeHTML(state.ui.lastActionText||'')}</textarea><button class="btn btn-primary" type="submit">Выполнить ↗</button></form>
-      <form id="world-dialogue-form" class="rp-text-dialogue"><label><span>РАЗГОВОР</span><small>${activeCharacter?`Отдельная реплика для ${escapeHTML(activeCharacter.name)} · не расходует действие мира`:'Рядом сейчас никого нет'}</small></label>${activeCharacter?`<input type="hidden" name="characterId" value="${activeCharacter.id}"><textarea name="message" rows="2" maxlength="700" placeholder="Напиши своими словами, что говоришь…" required></textarea><button class="btn btn-soft" type="submit">Сказать ➤</button>`:`<div class="rp-empty-talk">Персонаж появится в этой сцене, когда окажется в локации. Можно отправиться по карте или немного подождать.</div><button class="btn btn-soft" type="button" data-view="map">Открыть карту</button>`}</form>
+      ${renderUnifiedComposer({state,activeCharacter,localComposerActions})}
     </section>
-    <div class="rp-bottom-shortcuts"><button data-view="locations"><img src="assets/ui/generated/location.png" alt="">Локации</button><button data-view="map"><img src="assets/ui/generated/location.png" alt="">Карта</button><button data-view="scroll"><img src="assets/ui/generated/scroll-case.png" alt="">Задания</button><button data-view="gallery"><img src="assets/ui/generated/journal.png" alt="">Галерея</button><button data-view="achievements"><img src="assets/ui/generated/trophy.png" alt="">Достижения</button>${state.collectibles?.magazineFound?'<button data-view="magazine"><img src="assets/ui/generated/journal.png" alt="">Альманах</button>':''}${secretSearch}<button data-action="skip-time" data-hours="1"><img src="assets/ui/generated/pause.png" alt="">+1 час</button>${['training','forest','gate','campsite'].includes(place.id)?'<button data-action="patrol">🥋 Учебный патруль</button>':''}</div>`;
+    <div class="rp-bottom-shortcuts"><button data-view="locations"><img src="assets/ui/generated/location.png" alt="">Локации</button><button data-view="map"><img src="assets/ui/generated/location.png" alt="">Карта</button><button data-view="scroll"><img src="assets/ui/generated/scroll-case.png" alt="">Задания</button><button data-view="gallery"><img src="assets/ui/generated/journal.png" alt="">Галерея</button><button data-view="achievements"><img src="assets/ui/generated/trophy.png" alt="">Достижения</button>${state.collectibles?.magazineFound?'<button data-view="magazine"><img src="assets/ui/generated/journal.png" alt="">Альманах</button>':''}${secretSearch}<button data-action="skip-time" data-hours="1"><img src="assets/ui/generated/pause.png" alt="">+1 час</button>${['training','forest','gate','campsite'].includes(place.id)?'<button data-action="patrol">🥋 Учебный патруль</button>':''}</div></div>`;
 }
 function renderMap(state) {
   const place = getLocation(state.world.location);
   const coords = {
     'main-street':[49,48],'ichiraku':[30,37],'flower-shop':[66,37],market:[80,48],training:[76,73],hospital:[44,82],hokage:[51,17],
     'tea-house':[28,56],river:[15,83],forest:[7,51],memorial:[14,18],gate:[50,5],library:[20,39],garden:[34,70],home:[56,64],'music-hall':[88,48],
-    academy:[81,20],campsite:[6,83],bathhouse:[21,63],dojo:[89,76],archive:[19,29],residential:[64,55],rooftop:[69,22],greenhouse:[40,70]
+    academy:[81,20],campsite:[6,83],bathhouse:[21,63],dojo:[89,76],archive:[19,29],residential:[64,55],rooftop:[69,22],greenhouse:[40,70],'craft-workshop':[92,39],'sakura-grove':[35,88]
   };
   const visibleLocations=LOCATIONS.filter(location=>!location.hidden || state.discoveredLocations?.includes(location.id));
   const pins = visibleLocations.map(location=>{
@@ -254,7 +289,7 @@ function renderConversation(state,character) {
   const history=state.dialogues[character.id]||[];
   const lines=history.slice(-30).map(item=>`<article class="conversation-line ${item.from==='player'?'from-player':'from-npc'}"><b>${item.from==='player'?escapeHTML(state.player.name):escapeHTML(character.name)}</b><p>${escapeHTML(item.text)}</p><small>День ${item.day} · ${String(Math.floor((item.minute||0)/60)).padStart(2,'0')}:${String((item.minute||0)%60).padStart(2,'0')}</small></article>`).join('');
   const gestures=isHere?`<div class="conversation-actions" aria-label="Частые дружеские действия"><span>Частые действия</span><button class="btn btn-soft" data-action="conversation-gesture" data-type="wave">👋 Помахать</button><button class="btn btn-soft" data-action="conversation-gesture" data-type="handshake">🤝 Пожать руку</button><button class="btn btn-soft" data-action="conversation-gesture" data-type="highfive">✋ Дать пять</button><button class="btn btn-soft" data-action="conversation-gesture" data-type="hug">🫂 Попросить обнять</button></div><details class="conversation-action-library"><summary>Каталог действий · ${CONVERSATION_ACTIONS.length}</summary><div class="conversation-action-groups">${CONVERSATION_ACTION_GROUPS.map(group=>`<section class="conversation-action-group"><h4>${escapeHTML(group.label)}</h4><div>${group.actions.map(action=>`<button class="btn btn-soft" data-action="conversation-gesture" data-type="${escapeHTML(action.id)}">${escapeHTML(action.label)}</button>`).join('')}</div></section>`).join('')}</div></details>`:'';
-  const composer=canReply?`<form id="conversation-form" class="conversation-compose"><textarea name="message" rows="2" maxlength="500" placeholder="Напиши свою реплику вручную…" required></textarea><button class="btn btn-primary" type="submit">Отправить ↗</button></form>`:`<div class="chat-away-note">Сейчас она не рядом, поэтому личный разговор недоступен. Найди её на карте или дождись следующей встречи.</div><button class="btn btn-soft" data-action="open-map-to-character" data-id="${character.id}">Открыть карту</button>`;
+  const composer=canReply?renderUnifiedComposer({state,activeCharacter:character,context:'conversation'}):`<div class="chat-away-note">Сейчас ${character.gender==='male'?'он':'она'} не рядом. Личную встречу можно продолжить, когда вы окажетесь в одной локации; ответ на уже открытое сообщение доступен через смартфон.</div><button class="btn btn-soft" data-action="open-map-to-character" data-id="${character.id}">Открыть карту</button>`;
   return `${heading(`Разговор с ${escapeHTML(character.name)}`,`Личная беседа · ${isHere?'героиня находится рядом':remoteInvite?'ответ на её сообщение':'героиня сейчас в другом месте'}`)}
     <section class="conversation-shell panel-card">
       ${remoteInvite?`<div class="conversation-ai-banner"><span>✉</span><div><b>Сообщение от ${escapeHTML(character.gender==='male'?'знакомого':'знакомой')}</b><br>${character.gender==='male'?'Он':'Она'} написал${character.gender==='male'?'':'а'} тебе первым. Можно ответить здесь, даже если вы сейчас в разных местах.</div></div>`:''}
@@ -310,7 +345,8 @@ function renderPets(state) {
   const portrait = pet => getPetImage(pet) ? `<img src="${escapeHTML(getPetImage(pet))}" alt="${escapeHTML(pet.name)}" loading="lazy">` : `<span>${pet.icon||'🐾'}</span>`;
   return `${heading('Питомцы','Заводи животных, выбирай имена и ухаживай за ними. У каждого вида свой портрет, характер и привычки.')}
     <section class="panel-card pets-owned"><div class="card-head"><h3>Твои питомцы</h3><small>${owned.length} / 5</small></div>${owned.length?`<div class="pets-grid">${owned.map(pet=>`<article class="pet-card"><div class="pet-portrait">${portrait(pet)}</div><div><b>${escapeHTML(pet.name)}</b><small>${escapeHTML(pet.kind)} · ${escapeHTML(pet.temperament||'дружелюбный')}</small><p>Привязанность: ${pet.affection||0}/100 · Настроение: ${pet.mood??55}/100</p><small>Сытость: ${100-(pet.hunger??45)} · Энергия: ${pet.energy??80}</small><div class="bond-track"><i style="width:${pet.affection||0}%"></i></div><div class="pet-actions"><button class="mini-btn" data-action="pet-care" data-type="feed" data-id="${pet.uid}">Покормить</button><button class="mini-btn" data-action="pet-care" data-type="play" data-id="${pet.uid}">Поиграть</button><button class="mini-btn" data-action="pet-care" data-type="walk" data-id="${pet.uid}">Прогуляться</button></div><form class="pet-name-form" data-pet-id="${pet.uid}"><input name="name" maxlength="20" value="${escapeHTML(pet.name)}" aria-label="Имя питомца"><button class="mini-btn" type="submit">Переименовать</button></form></div></article>`).join('')}</div>`:'<div class="pets-empty"><img class="pets-empty-mascot" src="assets/ui/enot-mascot.webp" alt="Маскот Конохи"><h3>Пока дома тихо</h3><p>Выбери питомца в магазине ниже. У каждого свой характер и любимые занятия.</p></div>'}</section>
-    <section class="panel-card pet-shop-panel"><div class="card-head"><h3>Магазин животных</h3><small>БЮДЖЕТ: ${state.player.stats.coins} РЁ</small></div><div class="pets-grid">${PETS.map(pet=>`<article class="pet-shop-card"><div class="pet-shop-icon">${pet.image?`<img src="${escapeHTML(pet.image)}" alt="${escapeHTML(pet.name)}" loading="lazy">`:pet.icon}</div><h4>${escapeHTML(pet.name)}</h4><p>${escapeHTML(pet.desc)}</p><small>Темперамент: ${escapeHTML(pet.temperament)}</small><div class="pet-shop-footer"><b>${pet.price} рё</b><button class="btn btn-primary" data-action="buy-pet" data-id="${pet.id}" ${owned.length>=5?'disabled':''}>Завести</button></div></article>`).join('')}</div><p class="chat-hint">В доме может жить не больше пяти питомцев одновременно. Виды с собственными иллюстрациями отмечены отдельными портретами.</p></section>`;
+    <section class="panel-card pet-shop-panel"><div class="card-head"><h3>Магазин животных</h3><small>БЮДЖЕТ: ${state.player.stats.coins} РЁ</small></div><div class="pets-grid">${PETS.map(pet=>`<article class="pet-shop-card"><div class="pet-shop-icon">${pet.image?`<img src="${escapeHTML(pet.image)}" alt="${escapeHTML(pet.name)}" loading="lazy">`:pet.icon}</div><h4>${escapeHTML(pet.name)}</h4><p>${escapeHTML(pet.desc)}</p><small>Темперамент: ${escapeHTML(pet.temperament)}</small><div class="pet-shop-footer"><b>${pet.price} рё</b><button class="btn btn-primary" data-action="buy-pet" data-id="${pet.id}" ${owned.length>=5?'disabled':''}>Завести</button></div></article>`).join('')}</div><p class="chat-hint">В доме может жить не больше пяти питомцев одновременно. Виды с собственными иллюстрациями отмечены отдельными портретами.</p></section>
+    <section class="panel-card pet-supplies-panel"><div class="card-head"><h3>Уход и товары</h3><small>ПОКУПКА НА РЫНКЕ · ${state.inventory.filter(item=>item.kind==='pet').reduce((sum,item)=>sum+(item.qty||0),0)} В СУМКЕ</small></div><div class="pet-supplies-grid">${PET_SUPPLIES.map(supply=>{const stock=state.inventory.find(item=>item.id===supply.id)?.qty||0;return `<article class="pet-supply-card"><span class="pet-supply-icon">${supply.icon}</span><div class="pet-supply-copy"><b>${escapeHTML(supply.name)}</b><p>${escapeHTML(supply.desc)}</p><small>${stock?'В сумке: '+stock:'Нет в сумке'}</small></div><div class="pet-supply-buy"><b>${supply.price} рё</b><button class="mini-btn" data-action="buy-pet-supply" data-id="${supply.id}" ${state.world.location!=='market'||state.player.stats.coins<supply.price?'disabled':''}>Купить</button></div></article>`;}).join('')}</div><p class="chat-hint">Корм, игрушки и щётки продаются на рынке. Купленные товары можно применить к питомцу через инвентарь; обычный уход доступен в карточке каждого питомца.</p></section>`;
 }
 
 function renderScroll(state) {

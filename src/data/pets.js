@@ -12,3 +12,10 @@ export const PETS = [
   {id:'pond-frog',name:'Садовая лягушка',kind:'Лягушка',icon:'🐸',image:'assets/pets/frog.png',price:28,desc:'Неприхотливый обитатель маленького пруда. Любит влажную прохладу.',temperament:'неторопливый',likes:['вода','камни','дождь']}
 ];
 export const getPet = id => PETS.find(pet => pet.id === id);
+
+
+export const PET_SUPPLIES = [
+  {id:'pet-food',name:'Корм для питомца',kind:'pet',icon:'🥣',price:9,desc:'Питательный корм для повседневного ухода.',effect:'feed',minutes:8,useText:'поел и заметно повеселел.'},
+  {id:'pet-toy',name:'Игрушка для питомца',kind:'pet',icon:'🧶',price:14,desc:'Небольшая игрушка для совместной игры.',effect:'play',minutes:12,useText:'с удовольствием поиграл и стал бодрее.'},
+  {id:'pet-brush',name:'Щётка для ухода',kind:'pet',icon:'🪮',price:12,desc:'Мягкая щётка для спокойного ухода за шерстью.',effect:'groom',minutes:8,useText:'спокойно перенёс уход и стал доверчивее.'}
+];

@@ -4,6 +4,7 @@ import {CHARACTERS} from '../data/characters.js';
 import {ensureDailyBoard,recordDailyProgress,gainSkillXP} from './progression.js';
 import {maybeQueueRelationshipInitiative} from './relationships.js';
 import {maybeQueueNpcInitiative} from './ai-director.js';
+import {inspectLocation} from '../data/inspections.js';
 
 export function clockLabel(minute) {
   const h = Math.floor(minute / 60) % 24;
@@ -23,7 +24,7 @@ export function timePeriod(minute) {
 const MAP_COORDS = {
   'main-street':[49,48],'ichiraku':[30,37],'flower-shop':[66,37],market:[80,48],training:[76,73],hospital:[44,82],hokage:[51,17],
   'tea-house':[28,56],river:[15,83],forest:[7,51],memorial:[14,18],gate:[50,5],library:[20,39],garden:[34,70],home:[56,64],'music-hall':[88,48],
-  academy:[81,20],campsite:[6,83],bathhouse:[21,63],dojo:[89,76],archive:[19,29],residential:[64,55],rooftop:[69,22],greenhouse:[40,70]
+  academy:[81,20],campsite:[6,83],bathhouse:[21,63],dojo:[89,76],archive:[19,29],residential:[64,55],rooftop:[69,22],greenhouse:[40,70],'craft-workshop':[92,39],'sakura-grove':[35,88]
 };
 
 export function getLocationAccess(state,id) {
@@ -147,6 +148,10 @@ const WORLD_EVENTS = [
   {id:'greenhouse-labels',title:'Перепутанные таблички',desc:'В теплице ветер перемешал таблички с названиями растений. Смотритель просит помочь восстановить порядок.',place:'greenhouse',choices:[
     {id:'identify',label:'Сверить растения по справочнику',outcome:'Ты сверил листья со справочником и вернул таблички на места.',effects:{focus:6,renown:2},skill:'knowledge',xp:6},
     {id:'organize',label:'Подготовить новые таблички',outcome:'Ты подготовил новые таблички и разложил их по грядкам.',effects:{renown:1},item:{id:'paper',name:'Качественная бумага',desc:'Остаток материала после табличек.',kind:'material',qty:1},skill:'craft',xp:5}
+  ]},
+  {id:'sakura-ribbons',title:'Ленты на ветках сакуры',desc:'После вечерней прогулки у мостика остались ленты с пожеланиями. Несколько уже зацепились за низкие ветви и мешают новым посетителям.',place:'sakura-grove',choices:[
+    {id:'collect',label:'Аккуратно собрать старые ленты',outcome:'Ты снял ленты, не повредив ветви, и оставил их в коробке у смотрителя рощи.',effects:{renown:2,focus:3},skill:'support',xp:5},
+    {id:'ask',label:'Уточнить у смотрителя, какие оставить',outcome:'Смотритель объяснил местную традицию и вместе с тобой отметил, какие пожелания ещё участвуют в сезонной церемонии.',effects:{trust:2,renown:1},skill:'social',xp:5}
   ]}
 ];
 
@@ -184,6 +189,84 @@ export function resolveWorldSituation(state,entryId,choiceId) {
   entry.outcome=choice.outcome;
   addFeed(state,`${entry.title}: ${choice.outcome}`);
   return {ok:true,message:choice.outcome};
+}
+
+
+const INSPECTION_REWARDS = {
+  'main-street':{id:'tea',name:'Зелёный чай',desc:'Небольшой свёрток чая, оставленный у доски находок.',kind:'gift'},
+  ichiraku:{id:'paper',name:'Качественная бумага',desc:'Чистые листы для заметок из коробки у стойки.',kind:'material'},
+  'flower-shop':{id:'flower',name:'Полевые цветы',desc:'Свежие цветы, оставшиеся после сортировки букетов.',kind:'gift'},
+  market:{id:'tea',name:'Зелёный чай',desc:'Небольшой образец чая с торгового ряда.',kind:'gift'},
+  training:{id:'paper',name:'Качественная бумага',desc:'Лист с пометками о тренировке.',kind:'material'},
+  hospital:{id:'herb',name:'Лечебная трава',desc:'Пучок травы для медицинского корпуса.',kind:'material'},
+  hokage:{id:'paper',name:'Качественная бумага',desc:'Чистый лист из канцелярского запаса.',kind:'material'},
+  'tea-house':{id:'tea',name:'Зелёный чай',desc:'Небольшая порция чайного сбора.',kind:'gift'},
+  river:{id:'herb',name:'Лечебная трава',desc:'Пучок знакомых трав у берега.',kind:'material'},
+  forest:{id:'herb',name:'Лечебная трава',desc:'Пучок безопасно собранных лечебных трав.',kind:'material'},
+  memorial:{id:'flower',name:'Полевые цветы',desc:'Небольшой букет у дорожки.',kind:'gift'},
+  gate:{id:'paper',name:'Качественная бумага',desc:'Чистый лист, обронённый у поста.',kind:'material'},
+  library:{id:'paper',name:'Качественная бумага',desc:'Несколько чистых листов из общего запаса.',kind:'material'},
+  garden:{id:'flower',name:'Полевые цветы',desc:'Небольшой букет из общественного сада.',kind:'gift'},
+  'sakura-grove':{id:'flower',name:'Полевые цветы',desc:'Несколько аккуратно собранных цветов у пруда.',kind:'gift'},
+  home:{id:'paper',name:'Качественная бумага',desc:'Чистые листы, найденные в домашнем ящике.',kind:'material'},
+  academy:{id:'paper',name:'Качественная бумага',desc:'Чистый лист из учебного класса.',kind:'material'},
+  campsite:{id:'herb',name:'Лечебная трава',desc:'Пучок трав, растущих у привала.',kind:'material'},
+  bathhouse:{id:'tea',name:'Зелёный чай',desc:'Порция чая из комнаты отдыха.',kind:'gift'},
+  dojo:{id:'paper',name:'Качественная бумага',desc:'Лист с заметками по стойкам и разминке.',kind:'material'},
+  archive:{id:'paper',name:'Качественная бумага',desc:'Чистый лист для архивных пометок.',kind:'material'},
+  residential:{id:'tea',name:'Зелёный чай',desc:'Пакет чая, оставленный на общей полке.',kind:'gift'},
+  rooftop:{id:'paper',name:'Качественная бумага',desc:'Сложенный лист с заметками о видах деревни.',kind:'material'},
+  'music-hall':{id:'paper',name:'Качественная бумага',desc:'Лист с программой музыкального вечера.',kind:'material'},
+  greenhouse:{id:'herb',name:'Лечебная трава',desc:'Небольшой пучок полезных растений из оранжереи.',kind:'material'},
+  'craft-workshop':{id:'paper',name:'Качественная бумага',desc:'Чистая бумага для чертежей и эскизов.',kind:'material'}
+};
+
+/** Inspect the current location, reward one meaningful search per place/day, and resolve local lost-item incidents. */
+export function inspectCurrentLocation(state,focus='') {
+  if (!state?.world) return 'Сейчас нечего осматривать.';
+  const locationId=state.world.location;
+  const place=getLocation(locationId);
+  const day=Math.max(1,Number(state.world.day)||1);
+  state.world.inspections ||= {};
+  const dayKey=String(day);
+  const inspectedToday=Array.isArray(state.world.inspections[dayKey])?state.world.inspections[dayKey]:[];
+  const alreadyInspected=inspectedToday.includes(locationId);
+  const nearbyNames=CHARACTERS
+    .filter(character=>state.unlocked?.includes(character.id) && getNpcLocation(state,character.id)===locationId)
+    .slice(0,3).map(character=>character.name);
+  const seed=day*31+(Number(state.world.actions)||0)*7+Math.floor((Number(state.world.minute)||0)/30);
+  let result=inspectLocation(locationId,seed,{weather:state.world.weather,nearbyNames,focus});
+
+  // Lost-item incidents are checked on every visit, even if this place was already searched today.
+  const lostIncident=(state.world.incidents||[]).find(item=>item.kind==='lost' && !item.resolved && item.location===locationId);
+  if (lostIncident) {
+    lostIncident.resolved=true;
+    const quest=state.scroll?.find(item=>item.incidentId===lostIncident.id);
+    if (quest) { quest.done=true; quest.completedDay=day; }
+    result += ` После внимательного осмотра ты находишь пропавший предмет: ${lostIncident.item}. Запись в свитке закрыта.`;
+    addFeed(state,`Найдена пропажа: ${lostIncident.item} в месте «${place.name}».`);
+  }
+
+  if (!alreadyInspected) {
+    inspectedToday.push(locationId);
+    state.world.inspections[dayKey]=inspectedToday;
+    const reward=INSPECTION_REWARDS[locationId];
+    if (reward && !lostIncident) {
+      addItem(state,{...reward,qty:1});
+      result += ` Среди деталей ты находишь: ${reward.name}. Предмет добавлен в сумку.`;
+    }
+    recordDailyProgress(state,'search',1);
+    gainSkillXP(state,'fieldcraft',5);
+  } else if (!lostIncident) {
+    result += ' Ты уже внимательно осматривал это место сегодня; повторный осмотр не выдаёт ту же находку второй раз.';
+  }
+
+  // Keep a short inspection ledger in the save rather than growing it indefinitely.
+  for (const key of Object.keys(state.world.inspections)) {
+    if (Number(key)<day-7) delete state.world.inspections[key];
+  }
+  tickAction(state,8);
+  return result;
 }
 
 export function tickAction(state,minutes=20) {
@@ -259,7 +342,10 @@ export function travelTo(state,id) {
 
 export function doActivity(state,type) {
   const stats = state.player.stats;
-  const validTypes=new Set(['rest','meal','train','help','search','focus','barrier','cook','read','garden','clinic','tidy']);
+  // Searching is location-bound and must use inspectCurrentLocation so a generic
+  // activity can never generate arbitrary loot anywhere in the world.
+  if (type==='search') return 'Осмотр привязан к месту. Напиши «Осматриваюсь вокруг» или «Ищу следы», чтобы проверить именно текущую локацию.';
+  const validTypes=new Set(['rest','meal','train','help','focus','barrier','cook','read','garden','clinic','tidy']);
   if (!validTypes.has(type)) return 'Неизвестное занятие.';
   if (type==='meal' && stats.coins<12) return 'Не хватает 12 рё на полноценный обед. Время и деньги не потрачены.';
   if (type==='barrier' && stats.chakra<8) return 'Чакры маловато для защитного упражнения. Время не потрачено.';
@@ -272,15 +358,6 @@ export function doActivity(state,type) {
     case 'meal': stats.coins -= 12; stats.stamina = Math.min(100,stats.stamina+24); line = 'Горячий обед восстановил силы. Потрачено 12 рё.'; break;
     case 'train': stats.stamina = Math.max(0,stats.stamina-10); stats.chakra = Math.min(100,stats.chakra+9+masteryBonus('chakra')); stats.focus = Math.min(100,stats.focus+5); stats.renown = Math.min(100,stats.renown+1); line = 'Ты выполнил тренировочное упражнение на контроль чакры. Навыки немного улучшились.'; recordDailyProgress(state,'train'); gainSkillXP(state,'chakra',8); break;
     case 'help': stats.renown = Math.min(100,stats.renown+2); stats.focus = Math.min(100,stats.focus+3); addItem(state,{id:'herb',name:'Лечебная трава',desc:'Полезная находка для медицинского корпуса.',kind:'material',qty:1}); line = 'Ты помог местным жителям. Репутация выросла, а в сумке появилась лечебная трава.'; recordDailyProgress(state,'help'); gainSkillXP(state,'support',7); break;
-    case 'search': {
-      const drops = [
-        {id:'tea',name:'Зелёный чай',desc:'Ароматный чай для спокойного перерыва.',kind:'gift'},
-        {id:'flower',name:'Полевые цветы',desc:'Небольшой букет, собранный у дороги.',kind:'gift'},
-        {id:'paper',name:'Качественная бумага',desc:'Подойдёт для записок и оригами.',kind:'material'},
-        {id:'herb',name:'Лечебная трава',desc:'Полезная находка для медицинского корпуса.',kind:'material'}
-      ];
-      const item = drops[Math.floor(Math.random()*drops.length)]; addItem(state,{...item,qty:1}); line = `Во время осмотра территории ты нашёл: ${item.name}.`; recordDailyProgress(state,'search'); gainSkillXP(state,'fieldcraft',6); break;
-    }
     case 'focus': stats.chakra = Math.min(100,stats.chakra+14); stats.focus = Math.min(100,stats.focus+8); line = 'Ты спокойно сосредоточился и восстановил контроль над чакрой.'; gainSkillXP(state,'chakra',5); break;
     case 'barrier': stats.chakra -= 8; stats.focus = Math.min(100,stats.focus+5); line = 'Ты потренировал защитный барьер и безопасную эвакуацию команды. Упражнение завершено.'; gainSkillXP(state,'chakra',7); break;
     case 'cook': addItem(state,{id:'bento',name:'Домашний бэнто',desc:'Простой обед, приготовленный дома.',kind:'food',qty:1}); stats.stamina = Math.min(100,stats.stamina+8); line = 'Ты приготовил бэнто. В сумке появился обед.'; gainSkillXP(state,'craft',5); break;
@@ -333,17 +410,18 @@ export function getWorldMood(state) {
 const NPC_LIKE_LOCATIONS = {
   ramen:['ichiraku','market'], cooking:['ichiraku','home'], help:['hospital','home'], медицина:['hospital'],
   цветы:['flower-shop','garden'], мода:['market','flower-shop'], разговоры:['tea-house','main-street'],
-  стратегия:['library','hokage','gate'], тишина:['garden','tea-house','memorial'], чай:['tea-house','ichiraku'],
+  стратегия:['library','hokage','gate'], тишина:['garden','tea-house','memorial','sakura-grove'], чай:['tea-house','ichiraku'],
   книги:['library','tea-house'], исследования:['library','forest'], порядок:['hokage','library','home'],
-  оригами:['library','tea-house'], сад:['garden','flower-shop'], природа:['forest','river','garden'],
+  оригами:['library','tea-house'], сад:['garden','flower-shop'], природа:['forest','river','garden','sakura-grove'],
   семья:['home','ichiraku'], праздники:['market','festival'], документы:['hokage','library'],
   дипломатия:['hokage','tea-house'], тренировки:['training','academy'], долг:['hokage','gate'],
-  история:['library','memorial'], свитки:['library','hokage'], живопись:['garden','river'], прогулки:['garden','river','main-street'],
+  история:['library','memorial'], свитки:['library','hokage'], живопись:['garden','river'], прогулки:['garden','river','main-street','sakura-grove'],
   цели:['academy','library'], музыка:['tea-house','market'], свобода:['river','forest'], состязания:['training','academy'],
   ветер:['gate','river'], ремесло:['market','academy'], путешествия:['gate','market'], спокойствие:['garden','tea-house'],
   забота:['hospital','home'], наблюдение:['memorial','garden','library'], розыгрыши:['market','training'], соревнования:['training','academy'],
   острая:['ichiraku','market'], вызовы:['training','gate'], честность:['tea-house','training'],
   умения:['academy','training'], красота:['flower-shop','market'], внимание:['library','garden'],
+  ремеслен:['craft-workshop','market'], инструменты:['craft-workshop','training'], шитьё:['craft-workshop','market'],
   снежинки:['forest','river'], травы:['forest','hospital'],
 };
 
@@ -366,7 +444,7 @@ function locationChoicesFor(character,period,state) {
   for (const like of likes) for (const id of (NPC_LIKE_LOCATIONS[like] || [])) add(id);
   if (period === 'day') add(character.startLocation);
   const temperamentSpots = {
-    quiet:['garden','tea-house','library','memorial'], warm:['ichiraku','flower-shop','garden','home'],
+    quiet:['garden','tea-house','library','memorial','sakura-grove'], warm:['ichiraku','flower-shop','garden','home','sakura-grove'],
     playful:['market','training','main-street','academy'], sharp:['training','gate','hokage','library'],
     direct:['hokage','training','hospital','gate'], wise:['library','memorial','tea-house','hokage'],
     formal:['hokage','library','hospital','academy'], bright:['flower-shop','market','garden','ichiraku'],
@@ -381,7 +459,7 @@ function locationChoicesFor(character,period,state) {
     for (const id of ['home','tea-house','garden','ichiraku']) add(id);
     if (state?.discoveredLocations?.includes('music-hall')) add('music-hall');
   }
-  for (const id of ['main-street','market','garden','tea-house','library','home','training','river','ichiraku','flower-shop','hospital','gate','academy','hokage','forest','memorial','campsite','bathhouse','dojo','archive','residential','rooftop','greenhouse','music-hall']) add(id);
+  for (const id of ['main-street','market','garden','tea-house','library','home','training','river','ichiraku','flower-shop','hospital','gate','academy','hokage','forest','memorial','campsite','bathhouse','dojo','archive','residential','rooftop','greenhouse','music-hall','craft-workshop','sakura-grove']) add(id);
   return choices;
 }
 

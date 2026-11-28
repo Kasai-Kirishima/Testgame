@@ -82,8 +82,10 @@ assert.equal(migrated.ai.lastInitiativeDay,0);
 assert.ok(migrated.ai.lastOpeningByCharacter);
 
 // The new environment is locally bundled and assigned to the Academy map location.
+assert.ok(fs.existsSync(new URL('../assets/backgrounds/academy-courtyard.webp',import.meta.url)));
 assert.ok(fs.existsSync(new URL('../assets/backgrounds/academy-training-courtyard.webp',import.meta.url)));
-assert.equal(getLocation('academy').bg,'assets/backgrounds/academy-training-courtyard.webp');
+assert.equal(getLocation('dojo').bg,'assets/backgrounds/academy-training-courtyard.webp');
+assert.equal(getLocation('academy').bg,'assets/backgrounds/academy-courtyard.webp');
 const manifest=JSON.parse(fs.readFileSync(new URL('../assets/scene-manifest.json',import.meta.url),'utf8'));
 assert.equal(manifest.backgrounds['academy-training-courtyard'],'assets/backgrounds/academy-training-courtyard.webp');
 

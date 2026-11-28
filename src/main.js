@@ -1,6 +1,10 @@
 import {CHARACTERS,getCharacter,getUnlockedCharacterArts} from './data/characters.js';
 import {ENEMIES,getEnemy} from './data/enemies.js';
 import {ORIGINS,LOCATIONS,getLocation} from './data/world.js';
+import {findMentionedLocation,findMentionedLocations,findMovementLocations,classifyWorldInput,isLocationInspection,isWorldMovement} from './core/world-input.js';
+import {inspectCurrentLocation} from './core/life.js';
+import {giveGiftToCharacter} from './core/gifts.js';
+import {buyPetSupply,usePetSupply,careForPet} from './core/pet-care.js';
 import {createInitialState,loadState,saveState,clearSave,addFeed,updateBond,removeItem,addItem} from './core/store.js';
 import {talkToCharacter,npcOpeningLine,performConversationAction} from './core/gm.js';
 import {travelTo,doActivity,skipTime,sleepUntilMorning,assignDailyTask,tickAction,advanceTime,updateNpcPositions,getNpcLocation,resolveWorldSituation} from './core/life.js';
@@ -20,6 +24,7 @@ const PIXABAY_TRACK = 'https://pixabay.com/music/ambient-japanese-style-ambient-
 let state = loadState();
 let dialogueTypingTimer = null;
 let lastTypedDialogue = '';
+let creatorClothingDirty = false;
 let uiAudioContext = null;
 if (state) updateNpcPositions(state,true);
 const elements = {
@@ -44,6 +49,39 @@ const NAME_BANK = {
   female: ['Аой','Юна','Мэй','Рин','Хана','Акари','Саки','Мио','Нацуми','Кохару','Рэй','Ая'],
   other: ['Хару','Аки','Нао','Сора','Рин','Хикару','Рэн','Мити','Юки','Каору']
 };
+const CREATOR_LOOKS = {
+  male:[
+    {look:'casual',label:'Повседневный',file:'male-casual.png'},
+    {look:'shinobi',label:'Форма шиноби',file:'male-shinobi.png'},
+    {look:'festival',label:'Парадный',file:'male-formal.png'},
+    {look:'travel',label:'Дорожный',file:'male-travel.png'},
+    {look:'raincoat',label:'Для дождя',file:'male-raincoat.png'},
+    {look:'workwear',label:'Рабочий',file:'male-work.png'}
+  ],
+  female:[
+    {look:'shinobi',label:'Форма куноичи',file:'female-shinobi.png'},
+    {look:'festival',label:'Праздничное кимоно',file:'female-festival.png'},
+    {look:'travel',label:'Дорожный образ',file:'female-travel.png'}
+  ]
+};
+
+function renderCreatorLookGallery() {
+  const container=document.getElementById('creator-look-gallery');
+  if(!container) return;
+  const gender=document.getElementById('player-gender')?.value||'male';
+  const entries=gender==='female'?CREATOR_LOOKS.female:gender==='other'?[...CREATOR_LOOKS.female,...CREATOR_LOOKS.male]:CREATOR_LOOKS.male;
+  const selected=document.getElementById('player-look')?.value||'casual';
+  container.innerHTML=entries.map((entry,index)=>`<button type="button" class="creator-look-card ${selected===entry.look?'selected':''}" data-creator-look="${entry.look}" aria-pressed="${selected===entry.look}"><img src="assets/player/outfits/${entry.file}" alt="${entry.label}" loading="lazy" decoding="async"><span>${entry.label}</span></button>`).join('');
+}
+
+function chooseCreatorLook(look) {
+  const field=document.getElementById('player-look');
+  if(!field || !['casual','shinobi','festival','travel','raincoat','workwear'].includes(look)) return;
+  field.value=look;
+  creatorClothingDirty=false;
+  populateCreatorClothing(true);
+}
+
 const FAMILY_BANK = ['Морикава','Акияма','Фудзимото','Куросава','Мидзуно','Татибана','Хаяси','Кобаяси','Арата','Симидзу','Кандзаки','Хосино'];
 function randomPlayerName() {
   const gender=document.getElementById('player-gender')?.value || 'male';
@@ -76,27 +114,63 @@ function randomizeCreator() {
   }
   const name=document.getElementById('player-name');
   if (name) name.value=randomPlayerName();
+  populateCreatorClothing(true);
+  renderCreatorLookGallery();
   updateOriginNote();
   toast('Случайный персонаж создан полностью. Можно изменить любые параметры.');
   updateCreatorPreview();
 }
 
+function creatorPresetEquipment() {
+  const look=document.getElementById('player-look')?.value || 'casual';
+  return normalizeEquipment({},look);
+}
+
+function populateCreatorClothing(force=true) {
+  const preset=creatorPresetEquipment();
+  for (const slot of CLOTHING_SLOTS) {
+    const select=document.getElementById(`player-clothing-${slot.id}`);
+    if (!select) continue;
+    if (!select.options?.length) {
+      select.innerHTML=CLOTHING.filter(item=>item.slot===slot.id).map(item=>`<option value="${item.id}">${escapeHTML(item.name)}${item.starter?' · стартовая':` · ${item.price} рё`}</option>`).join('');
+    }
+    if (force || !creatorClothingDirty || !CLOTHING_BY_ID[select.value] || CLOTHING_BY_ID[select.value].slot!==slot.id) {
+      select.value=preset[slot.id];
+    }
+  }
+  if (force) creatorClothingDirty=false;
+  updateCreatorPreview();
+  renderCreatorLookGallery();
+}
+
+function getCreatorEquipment() {
+  const preset=creatorPresetEquipment();
+  const equipment={...preset};
+  for (const slot of CLOTHING_SLOTS) {
+    const select=document.getElementById(`player-clothing-${slot.id}`);
+    const item=CLOTHING_BY_ID[select?.value];
+    if (item?.slot===slot.id) equipment[slot.id]=item.id;
+  }
+  return equipment;
+}
+
 function updateCreatorPreview() {
   const gender=document.getElementById('player-gender')?.value || 'male';
   const hair=['short','medium','long','tied','wild'].includes(document.getElementById('player-hair')?.value)?document.getElementById('player-hair').value:'medium';
-  const look=document.getElementById('player-look')?.value || 'casual';
-  const equipment=normalizeEquipment({},look);
+  const equipment=getCreatorEquipment();
   const base=gender==='female'?'base-body-female.svg':'base-body.svg';
   const order=['bottom','shoes','top','outer','accessory','head'];
   const stage=document.getElementById('creator-avatar');
-  if(stage) stage.innerHTML=`<img class="wardrobe-avatar-base" src="assets/player/layers/${base}" alt="Основа персонажа"><img class="wardrobe-avatar-layer layer-hair" src="assets/player/layers/hair-${hair}.svg" alt="Причёска">${order.map(slot=>{const item=CLOTHING_BY_ID[equipment[slot]];return item?`<img class="wardrobe-avatar-layer layer-${slot}" src="${item.src}" alt="${item.name}">`:''}).join('')}`;
+  if(stage) stage.innerHTML=`<img class="wardrobe-avatar-base" src="assets/player/layers/${base}" alt="Основа персонажа"><img class="wardrobe-avatar-layer layer-hair" src="assets/player/layers/hair-${hair}.svg" alt="Причёска">${order.map(slot=>{const item=CLOTHING_BY_ID[equipment[slot]];return item?`<img class="wardrobe-avatar-layer layer-${slot}" src="${item.src}" alt="${escapeHTML(item.name)}">`:''}).join('')}`;
   const name=document.getElementById('creator-name-preview');
   if(name) name.textContent=(document.getElementById('player-name')?.value||'Твой персонаж').trim()||'Твой персонаж';
   const genderLabel=document.getElementById('creator-gender-preview');
-  if(genderLabel) genderLabel.textContent=gender==='female'?'Куноичи':gender==='other'?'Шиноби':'Шиноби';
+  if(genderLabel) genderLabel.textContent=gender==='female'?'Куноичи':gender==='other'?'Нейтральный образ':'Шиноби';
   const clan=document.getElementById('player-clan')?.value || 'none';
   const clanLabel=document.getElementById('creator-clan-preview');
   if(clanLabel) clanLabel.textContent=clan==='none'?'Без клана':`Клан ${clan}`;
+  const outfit=document.getElementById('creator-outfit-preview');
+  if(outfit) outfit.textContent=CLOTHING_SLOTS.map(slot=>CLOTHING_BY_ID[equipment[slot.id]]?.name).filter(Boolean).join(' · ');
 }
 
 function persist() {
@@ -278,68 +352,39 @@ function openHomeStorage(kind='fridge') {
 function openGiftPicker(itemId) {
   const item = state.inventory.find(entry=>entry.id===itemId);
   if (!item) return;
-  const people = CHARACTERS.filter(character=>state.unlocked.includes(character.id));
+  const people = CHARACTERS.filter(character=>state.unlocked.includes(character.id) && getNpcLocation(state,character.id)===state.world.location);
+  if (!people.length) { toast('Поблизости нет знакомых, которым можно передать подарок.'); return; }
   elements.modal.innerHTML = `<div class="modal-backdrop"><section class="modal-card"><div class="modal-head"><div><div class="eyebrow">ПОДАРОК</div><h3>${escapeHTML(item.name)}</h3></div><button class="close-button" data-action="close-modal">×</button></div><p>Кому передать этот предмет?</p><div class="gift-people">${people.map(character=>`<button class="gift-person" data-action="gift-to-person" data-id="${character.id}" data-item="${item.id}"><span>${character.icon}</span><b>${character.name}</b></button>`).join('')}</div></section></div>`;
 }
 
 function giveItemToPerson(characterId,itemId) {
-  const character = getCharacter(characterId);
-  const item = state.inventory.find(entry=>entry.id===itemId && entry.qty>0);
-  if (!character || !item) return;
-  state.ui.view = 'people';
-  state.ui.targetId = characterId;
-  state.ui.pendingGiftId = itemId;
-  state.metCharacters ||= []; if(!state.metCharacters.includes(characterId)) state.metCharacters.push(characterId);
-  state.meetingHistory ||= {}; state.meetingHistory[characterId] ||= {firstDay:state.world.day,firstLocation:state.world.location,firstMinute:state.world.minute};
-  const text = `Дарю тебе ${item.name}. Надеюсь, пригодится.`;
-  appendDialogue(characterId,'player',text);
-  state.giftHistory ||= {}; state.giftHistory[characterId] ||= [];
-  state.giftHistory[characterId].unshift({name:item.name,day:state.world.day,price:item.price||0});
-  state.metCharacters ||= []; if(!state.metCharacters.includes(characterId)) state.metCharacters.push(characterId);
-  state.meetingHistory ||= {}; state.meetingHistory[characterId] ||= {firstDay:state.world.day,firstLocation:state.world.location,firstMinute:state.world.minute};
-  const result = talkToCharacter(state,character,text);
-  appendDialogue(characterId,'npc',result.reply);
-  elements.modal.innerHTML = '';
-  toast(`${item.name}: подарок передан ${character.name}.`);
+  const result=giveGiftToCharacter(state,characterId,itemId);
+  if (!result.ok) { toast(result.message); return; }
+  elements.modal.innerHTML='';
+  state.ui.view='conversation';
+  state.ui.targetId=characterId;
+  state.ui.sceneCharacterId=characterId;
+  toast(result.message);
   render();
 }
 
-const LOCATION_ALIASES = [
-  ['main-street',['главную улицу','главной улице','главная улица','центральную улицу','центр деревни','центр']],
-  ['ichiraku',['ичираку','лапшичную','лапшичная','за раменом']],
-  ['flower-shop',['цветочную лавку','цветочная лавка','цветочный магазин','за цветами']],
-  ['market',['на рынок','рынок','торговый квартал','магазины']],
-  ['training',['тренировочную площадку','тренировочная площадка','полигон','на площадку']],
-  ['hospital',['в больницу','больницу','больница','госпиталь','медицинский корпус','медкорпус']],
-  ['hokage',['резиденцию хокаге','кабинет хокаге','резиденция хокаге','к хокаге']],
-  ['tea-house',['чайный домик','чайную','чайная','домик у сада']],
-  ['river',['берег реки','к реке','на реку','реку','набережную']],
-  ['forest',['лесную тропу','лесная тропа','в лес','к лесу','лес']],
-  ['memorial',['мемориальный парк','парк памяти','мемориал']],
-  ['gate',['главные ворота','к воротам','на ворота','ворота']],
-  ['library',['в библиотеку','библиотеку','библиотека','читальный зал','архив']],
-  ['garden',['общественный сад','в сад','к саду','сад']],
-  ['home',['домой','к себе домой','в свой дом','дом']],
-  ['academy',['в академию','академию','академия','учебный двор']],
-  ['campsite',['лесной привал','к привалу','в лагерь','лагерь','стоянку']]
-].flatMap(([id,aliases])=>aliases.map(alias=>({id,alias}))).sort((a,b)=>b.alias.length-a.alias.length);
-
-function findMentionedLocation(text) {
-  const clean = String(text || '').toLowerCase().replace(/ё/g,'е');
-  return LOCATION_ALIASES.find(entry=>clean.includes(entry.alias.replace(/ё/g,'е')))?.id || '';
-}
-
-function findMentionedLocations(text) {
-  const clean=String(text||'').toLowerCase().replace(/ё/g,'е');
-  const hits=LOCATION_ALIASES.map(entry=>({id:entry.id,index:clean.indexOf(entry.alias.replace(/ё/g,'е'))}))
-    .filter(entry=>entry.index>=0).sort((a,b)=>a.index-b.index);
-  const unique=[];
-  for(const hit of hits) if(!unique.some(item=>item.id===hit.id)) unique.push(hit);
-  return unique.map(item=>item.id);
+function openPetItemPicker(itemId) {
+  const item=state.inventory.find(entry=>entry.id===itemId && entry.kind==='pet' && entry.qty>0);
+  if (!item) { toast('Предмет для питомца не найден.'); return; }
+  const pets=state.pets||[];
+  if (!pets.length) { toast('Сначала заведи питомца в магазине животных.'); return; }
+  if (pets.length===1) {
+    const result=usePetSupply(state,pets[0].uid,itemId);
+    toast(result.message);
+    if (result.ok) render();
+    return;
+  }
+  elements.modal.innerHTML=`<div class="modal-backdrop"><section class="modal-card"><div class="modal-head"><div><div class="eyebrow">УХОД ЗА ПИТОМЦЕМ</div><h3>${escapeHTML(item.name)}</h3></div><button class="close-button" data-action="close-modal">×</button></div><p>Кому использовать этот предмет?</p><div class="gift-people">${pets.map(pet=>`<button class="gift-person" data-action="apply-pet-item" data-id="${escapeHTML(pet.uid)}" data-item="${escapeHTML(itemId)}"><span>${escapeHTML(pet.icon||'🐾')}</span><b>${escapeHTML(pet.name)}</b></button>`).join('')}</div></section></div>`;
 }
 
 function findMentionedCharacter(text) {
   const clean = String(text || '').toLocaleLowerCase('ru-RU').replace(/ё/g,'е');
+  const normalized=` ${clean.replace(/[^\p{L}\p{N}]+/gu,' ').replace(/\s+/g,' ').trim()} `;
   const variantsFor = name => {
     const base=name.toLocaleLowerCase('ru-RU').replace(/ё/g,'е');
     const variants=[base];
@@ -347,11 +392,21 @@ function findMentionedCharacter(text) {
       const stem=base.slice(0,-1);
       variants.push(stem,`${stem}у`,`${stem}е`,`${stem}ой`,`${stem}ою`,`${stem}ы`,`${stem}и`);
     } else if (/[ео]$/.test(base)) {
-      variants.push(base.slice(0,-1),base.slice(0,-1)+'е');
+      const stem=base.slice(0,-1);
+      variants.push(stem,`${stem}у`,`${stem}е`);
     }
     return [...new Set(variants)].filter(v=>v.length>=3).sort((a,b)=>b.length-a.length);
   };
-  return CHARACTERS.find(character => state.unlocked.includes(character.id) && variantsFor(character.name).some(variant => clean.includes(variant))) || null;
+  const candidates=[];
+  for (const character of CHARACTERS) {
+    if (!state.unlocked.includes(character.id)) continue;
+    for (const variant of variantsFor(character.name)) {
+      const index=normalized.indexOf(` ${variant} `);
+      if (index>=0) candidates.push({character,index,length:variant.length});
+    }
+  }
+  candidates.sort((a,b)=>a.index-b.index || b.length-a.length);
+  return candidates[0]?.character || null;
 }
 
 function setSceneEvent(speaker,text,characterId=null,type='action') {
@@ -376,25 +431,34 @@ function setActionResult(input,result) {
 }
 
 function getSceneCharacter() {
-  const id = state?.ui?.sceneCharacterId;
+  const id = state?.ui?.sceneCharacterId || (state?.ui?.view==='conversation'?state?.ui?.targetId:'');
   if (!id || !state?.unlocked?.includes(id)) return null;
   const character = getCharacter(id);
-  return character && getNpcLocation(state,id) === state.world.location ? character : null;
+  if (!character) return null;
+  const isPresent=getNpcLocation(state,id)===state.world.location;
+  const remoteThread=state?.ui?.view==='conversation' && (state.ai?.inbox||[]).some(item=>item.characterId===id && ['opened','answered'].includes(item.status));
+  return isPresent || remoteThread ? character : null;
 }
 
 function extractSpokenText(rawText,character) {
   const raw = String(rawText || '').trim();
   const verbPattern = /(?:спрашиваю|спросить|спросил(?:а)?|говорю|сказал(?:а)?|рассказываю|объясняю|сообщаю|отвечаю|обращаюсь|произношу)\s*/iu;
   const match = verbPattern.exec(raw);
-  if (!match) return raw;
-  let spoken = raw.slice(match.index + match[0].length).trim();
-  spoken = spoken.replace(/^[,;:—–-]+\s*/u,'');
-  // Remove a recipient phrase ("у Хинаты,", "Мэй:") without relying on Latin word-boundary matching for Cyrillic text.
-  spoken = spoken.replace(/^(?:(?:у|с|к)\s+)?[А-ЯЁа-яё-]{2,28}\s*[,;:—–]\s*/u,'');
+  // Direct natural-language input is itself the spoken sentence.
+  let spoken = match ? raw.slice(match.index + match[0].length).trim() : raw;
+  if (match) {
+    spoken = spoken.replace(/^[,;:—–-]+\s*/u,'');
+    // Remove recipient phrases without relying on Latin-style word boundaries.
+    spoken = spoken.replace(/^(?:(?:у|с|к)\s+)?[А-ЯЁа-яё-]{2,28}\s*[,;:—–]\s*/u,'');
+  } else if (character && findMentionedCharacter(raw)?.id===character.id) {
+    spoken = spoken.replace(/^[А-ЯЁа-яё-]{2,28}\s*[,;:—–]\s*/u,'');
+  }
   spoken = spoken.replace(/^[«"'“”]+|[»"'“”]+$/gu,'').trim();
   if (!spoken) return raw;
   spoken = spoken.charAt(0).toLocaleUpperCase('ru-RU') + spoken.slice(1);
-  if (/^(?:как|что|почему|зачем|где|когда|кто|сколько|какой|какая|какие|можешь|расскажешь)(?=$|\s)/iu.test(spoken) && !/[?？]$/.test(spoken)) spoken = spoken.replace(/[.!]$/u,'') + '?';
+  const questionStart=/^(?:как|что|почему|зачем|где|когда|кто|сколько|какой|какая|какие|можешь|поможешь|помоги|помочь|расскажешь|подскажешь|ответишь|научишь|покажешь|не\s+мог(?:ла)?\s+бы|можно\s+ли|есть\s+ли)(?=$|\s)/iu;
+  if (questionStart.test(spoken) && !/[?？]$/.test(spoken)) spoken = spoken.replace(/[.!]$/u,'') + '?';
+  else if (!/[.!?…]$/.test(spoken)) spoken += '.';
   return spoken.slice(0,500);
 }
 
@@ -423,7 +487,7 @@ function resolveSceneGesture(target,action,rawText) {
   const result = performConversationAction(state,target,action);
   state.ui.sceneCharacterId = target.id;
   state.ui.targetId = target.id;
-  state.ui.view = 'world';
+  state.ui.view = state.ui.view==='conversation'?'conversation':'world';
   appendDialogue(target.id,'player',result.playerText);
   appendDialogue(target.id,'npc',result.reply);
   state.ui.lastActionText = '';
@@ -465,13 +529,16 @@ function executeFreeAction(rawText) {
       : `Похоже, пора поесть. Сейчас ты в «${here.name}». В Ичираку можно заказать рамен, а дома проверить холодильник.`;
     tickAction(state,3); setActionResult(raw,line); render(); return;
   }
-  const movement = /(?:^|\s)(иду|идем|идём|пойду|пойти|схожу|сходить|пошел|пошёл|пошла|направляюсь|отправляюсь|отправился|отправилась|двигаюсь|возвращаюсь|захожу|зайду|зайти|перехожу|перемещаюсь|прогуляюсь|бегу|подхожу|выхожу|вышел|вышла|ищу|навещаю|встречаю|посещаю|посетить)(?:\s|$)/i.test(clean);
+  const movement = isWorldMovement(raw);
   const mentionedCharacter = findMentionedCharacter(clean);
+  const seekingCharacter = Boolean(mentionedCharacter && /(?:ищу|разыскиваю|пытаюсь\s+найти|хочу\s+встретить)/i.test(clean));
   const mentionedNpcPlace = mentionedCharacter ? getNpcLocation(state,mentionedCharacter.id) : '';
   const explicitLocation = findMentionedLocation(clean);
-  const locationsInText = findMentionedLocations(clean);
-  const destinationId = explicitLocation || (mentionedNpcPlace && /(?:иду|пойду|ищу|навещаю|встречаю|подхожу)/i.test(clean) ? mentionedNpcPlace : '');
-  if (destinationId && (movement || /^(?:в|на|к)\s/.test(clean))) {
+  const locationsInText = findMovementLocations(raw);
+  const bareDestinationCommand = /^(?:в|во|на|к)\s/.test(clean) && !/[?？]/.test(raw);
+  const movementDestination = movement ? (locationsInText[0] || '') : explicitLocation;
+  const destinationId = movementDestination || (mentionedNpcPlace && (movement || seekingCharacter) ? mentionedNpcPlace : '');
+  if (destinationId && (movement || bareDestinationCommand || seekingCharacter)) {
     const route = movement && locationsInText.length ? locationsInText : [destinationId];
     for (const stopId of route) {
       const destination = getLocation(stopId);
@@ -485,6 +552,7 @@ function executeFreeAction(rawText) {
 
   const character = mentionedCharacter;
   const sceneCharacter = getSceneCharacter();
+  const worldInputKind=classifyWorldInput(raw,{hasSceneCharacter:Boolean(sceneCharacter),hasMentionedCharacter:Boolean(character)});
   const gestureAction = detectGestureAction(raw);
   // Short commands such as "Обнять" have no NPC name. In the RP screen they
   // should target the person already selected in the scene, never become a
@@ -493,9 +561,7 @@ function executeFreeAction(rawText) {
     resolveSceneGesture(character || sceneCharacter,gestureAction,raw);
     return;
   }
-  const speechIntent = /(?:говорю|сказал|сказала|спрашиваю|спросил|спросила|поговорить|поговорю|обращаюсь|здороваюсь|приветствую|поздоровал|привет|здравствуй|зову|отвечаю|передаю|предлагаю помощь|приглашаю|дарю|рассказываю|объясняю|сообщаю|отвечаю ей|отвечаю ему)/i;
-  const hasDialogueQuestion = /[?？]/.test(raw) && !movement;
-  const dialogueCharacter = character || ((speechIntent.test(clean) || hasDialogueQuestion) ? sceneCharacter : null);
+  const dialogueCharacter = character || (worldInputKind==='dialogue' ? sceneCharacter : null);
   const waitForCharacter = character && /(жду|ожидаю|подожду|дожидаюсь|сижу и жду)/i.test(clean);
   if (waitForCharacter) {
     tickAction(state,20);
@@ -506,12 +572,14 @@ function executeFreeAction(rawText) {
     state.ui.sceneCharacterId = stillHere ? character.id : state.ui.sceneCharacterId;
     setActionResult(raw,line); render(); return;
   }
-  const observingCharacter = character && /(наблюдаю за|смотрю на|замечаю|издалека наблюдаю|оглядываюсь в сторону)/i.test(clean);
+  const observingCharacter = character && /(наблюдаю за|смотрю на|замечаю|издалека наблюдаю|оглядываюсь в сторону|осматриваю|разглядываю)/i.test(clean);
   if (observingCharacter) {
     const present = getNpcLocation(state,character.id) === state.world.location;
     tickAction(state,6);
     let line;
-    if (!present) line = `Ты оглядываешься в поисках ${character.name}, но сейчас её не видно. Ты не знаешь, где она находится, пока не встретишь её или не спросишь напрямую.`;
+    const npcPronoun=character.gender==='male'?'его':'её';
+    const npcVisible=character.gender==='male'?'видно':'видно';
+    if (!present) line = `Ты оглядываешься в поисках ${character.name}, но сейчас ${npcPronoun} не ${npcVisible}. Ты не знаешь, где ${character.gender==='male'?'он':'она'} находится, пока не встретишь ${npcPronoun} или не спросишь напрямую.`;
     else {
       const mood = Number(state.bonds?.[character.id]?.irritation || 0);
       const style = character.style;
@@ -528,24 +596,16 @@ function executeFreeAction(rawText) {
     }
     setActionResult(raw,line); render(); return;
   }
-  const observing = !character && /(оглядываюсь|осматриваюсь|смотрю вокруг|осматриваю обстановку|прислушиваюсь|внимательно осматриваю|наблюдаю за прохожими)/i.test(clean);
+  const observing = !character && (worldInputKind==='inspection' || isLocationInspection(raw) || /(оглядываюсь|осматриваюсь|смотрю вокруг|осматриваю обстановку|прислушиваюсь|внимательно осматриваю|наблюдаю за прохожими)/i.test(clean));
   if (observing) {
-    tickAction(state,8);
-    const sceneNotes = {
-      'main-street':'Улица живёт своим ритмом: торговцы выставляют товары, прохожие обсуждают новости, а у доски объявлений кто-то задержался прочитать свежую запись.',
-      market:'На рынке шумно. Один торговец спорит о цене, другой раскладывает свежий товар; неподалёку висит объявление о подработке.',
-      forest:'Лес кажется спокойным, но после дождя на земле хорошо видны следы животных и недавних путников. Ты не можешь пока сказать, кому они принадлежат.',
-      training:'На площадке несколько шиноби отрабатывают базовые упражнения. Инструктор поправляет стойку ученика, а у мишеней никого нет.',
-      hospital:'В коридоре слышны шаги медиков и тихие голоса. Персонал занят, поэтому лучше не мешать проходу.',
-      library:'В читальном зале тихо. За дальним столом оставили раскрытый справочник, а библиотекарь разбирает стопку свитков.',
-      memorial:'В саду почти нет посетителей. Ветер шевелит листья, а у каменной плиты лежат недавно принесённые цветы.',
-      rooftop:'С высоты хорошо видны крыши и улицы. По движению людей можно понять, какие районы сейчас оживлённее.',
-      garden:'В саду кто-то недавно полил клумбы. На скамье остался забытый платок; стоит отнести его смотрителю, а не забирать себе.',
-      home:'Дома тихо. Можно осмотреть вещи, приготовить еду или привести комнату в порядок.'
-    };
-    const line = sceneNotes[state.world.location] || `Ты внимательно осматриваешь место. ${getLocation(state.world.location).desc} Ничего необычного пока не происходит.`;
-    setActionResult(raw,line); render(); return;
+    const place=getLocation(state.world.location);
+    const nearby=CHARACTERS.filter(item=>state.unlocked.includes(item.id) && getNpcLocation(state,item.id)===state.world.location).map(item=>item.name);
+    const line=inspectCurrentLocation(state,raw);
+    state.ui.sceneCharacterId=nearby.length?(CHARACTERS.find(item=>item.name===nearby[0])?.id||''):'';
+    setActionResult(raw,line || `${place.name}: ${place.desc}`);
+    render(); return;
   }
+
   if (!character && /(стучу в дверь|постучал в дверь|звоню в дверь|нажимаю на звонок)/i.test(clean)) {
     tickAction(state,5);
     const line = ['home','residential'].includes(state.world.location)
@@ -553,7 +613,7 @@ function executeFreeAction(rawText) {
       : 'Ты оглядываешься в поисках двери, но здесь нет жилого входа. Возможно, стоит направиться в жилой переулок.';
     setActionResult(raw,line); render(); return;
   }
-  const speaksToCharacter = Boolean(dialogueCharacter && (speechIntent.test(clean) || hasDialogueQuestion || /(?:говорю|спрашиваю|спросить|поговорить|обращаюсь|рассказываю|объясняю)/i.test(clean)));
+  const speaksToCharacter = Boolean(dialogueCharacter && worldInputKind==='dialogue');
   if (speaksToCharacter) {
     sendWorldDialogue(dialogueCharacter.id,extractSpokenText(raw,dialogueCharacter));
     return;
@@ -568,7 +628,8 @@ function executeFreeAction(rawText) {
     state.ui.sceneCharacterId = character.id;
     state.ui.targetId = character.id;
     state.ui.view = 'world';
-    const approach = `Ты подходишь к ${character.name}. Она замечает тебя и готова поговорить.`;
+    const pronoun=character.gender==='male'?'Он':'Она';
+    const approach = `Ты подходишь к ${character.name}. ${pronoun} замечает тебя и готов${character.gender==='male'?'':'а'} поговорить.`;
     appendDialogue(character.id,'player',`Ты подходишь к ${character.name}.`);
     appendDialogue(character.id,'npc',approach);
     state.ui.lastActionText = '';
@@ -608,7 +669,6 @@ function executeFreeAction(rawText) {
 
   const activityRules = [
     ['train',/(тренир|тренировка|отрабатываю прием|отрабатываю технику|контроль чакры)/i],
-    ['search',/(осматрива|обыскива|ищу вещи|исследую|проверяю окрестности|собираю находки)/i],
     ['rest',/(отдыхаю|прилег|сажусь отдохнуть|расслабляюсь|сижу на скамейке)/i],
     ['meal',/(ем|перекусываю|заказываю рамен|обедаю|ужинаю|поесть)/i],
     ['focus',/(медитир|сосредоточиваюсь|концентрируюсь)/i],
@@ -616,6 +676,7 @@ function executeFreeAction(rawText) {
     ['cook',/(готовлю|приготовить еду|варю чай|готовлю бэнто)/i],
     ['read',/(читаю|изучаю свиток|изучаю книгу|занимаюсь в библиотеке)/i],
     ['garden',/(поливаю|ухаживаю за садом|сажаю цветы|собираю цветы)/i],
+    ['workshop',/(?:чиню|ремонтирую|собираю|изготавливаю).{0,35}(?:снаряж|инструмент|подсум|креплен|ремонтн)|помогаю\s+мастеру|работаю\s+в\s+мастерской/i],
     ['tidy',/(убираю|наводю порядок|наводжу порядок|прибираюсь|мою пол|мою посуду|вытираю пыль)/i],
     ['read',/(учу|повторяю конспект|занимаюсь языком|пишу заметки)/i],
     ['garden',/(собираю урожай|сажаю рассаду|подстригаю кусты)/i]
@@ -623,17 +684,6 @@ function executeFreeAction(rawText) {
   const activityTypes=activityRules.filter(([,pattern])=>pattern.test(clean)).map(([type])=>type);
   const openIncident=(state.world.incidents||[]).find(item=>!item.resolved);
   let incidentActionResolved=false;
-  if (openIncident && activityTypes.includes('search')) {
-    if (openIncident.kind==='lost' && state.world.location===openIncident.location) {
-      openIncident.resolved=true;
-      const incidentQuest=state.scroll.find(item=>item.incidentId===openIncident.id);
-      if (incidentQuest) { incidentQuest.done=true; incidentQuest.completedDay=state.world.day; }
-      addFeed(state,`Ты нашёл пропавшую вещь: ${openIncident.item}. Запись в свитке закрыта.`);
-      resultParts.push(`После внимательного осмотра ты находишь ${openIncident.item}. Хорошо, что удалось вернуться в нужное место.`);
-    } else if (openIncident.kind==='lost') {
-      resultParts.push(`Здесь нет следов ${openIncident.item}. Последний раз вещь видели в «${getLocation(openIncident.location).name}».`);
-    }
-  }
   if (openIncident && openIncident.kind==='repair' && /(нахожу владельца|признаюсь владельцу|извиняюсь за поломку|предлагаю возместить|оплатить ущерб)/i.test(clean)) {
     openIncident.resolved=true;
     const incidentQuest=state.scroll.find(item=>item.incidentId===openIncident.id);
@@ -642,16 +692,14 @@ function executeFreeAction(rawText) {
     addFeed(state,'Ты признал случайную поломку и договорился исправить ущерб.');
     incidentActionResolved=true;
   }
-  const pet = (state.pets || []).find(item => clean.includes(String(item.name||'').toLowerCase()) || /(питомц|животн|кот|собак|кролик|ястреб|черепах)/i.test(clean));
+  const pet = (state.pets || []).find(item => clean.includes(String(item.name||'').toLowerCase()) || /(питомц|животн|кот|собак|кролик|ястреб|черепах|лисен|танук)/i.test(clean));
+  let petActionDone=false;
   if (pet && /(кормлю|накормил|накормлю|даю корм|кормить)/i.test(clean)) {
-    pet.hunger = Math.max(0,(pet.hunger ?? 45)-35); pet.affection = Math.min(100,(pet.affection||0)+3); tickAction(state,8);
-    resultParts.push(`Ты покормил ${pet.name}. Питомец спокойно доедает и выглядит довольным.`);
+    const care=careForPet(state,pet.uid,'feed'); resultParts.push(care.message); petActionDone=true;
   } else if (pet && /(играю|поиграю|играть|бросаю мяч)/i.test(clean)) {
-    pet.mood = Math.min(100,(pet.mood ?? 55)+18); pet.affection = Math.min(100,(pet.affection||0)+8); tickAction(state,12);
-    resultParts.push(`Ты поиграл с ${pet.name}. Настроение питомца улучшилось, а доверие к тебе выросло.`);
+    const care=careForPet(state,pet.uid,'play'); resultParts.push(care.message); petActionDone=true;
   } else if (pet && /(гуляю|прогулк|вывожу|вожу гулять)/i.test(clean)) {
-    pet.energy = Math.max(0,(pet.energy ?? 80)-12); pet.affection = Math.min(100,(pet.affection||0)+6); tickAction(state,18);
-    resultParts.push(`Ты прогулялся с ${pet.name}. Свежий воздух пошёл вам обоим на пользу.`);
+    const care=careForPet(state,pet.uid,'walk'); resultParts.push(care.message); petActionDone=true;
   }
   if (/(ложусь спать|иду спать|засыпаю|отправляюсь спать)/i.test(clean)) {
     sleepUntilMorning(state);
@@ -676,9 +724,12 @@ function executeFreeAction(rawText) {
   }
   for (const activityType of activityTypes) {
     if (activityType==='help' && state.world.location==='hospital') resultParts.push(doActivity(state,'clinic'));
-    else resultParts.push(doActivity(state,activityType));
+    else if (activityType==='workshop') {
+      if (state.world.location!=='craft-workshop') resultParts.push('Для ремонта и сборки снаряжения отправляйся в мастерскую ремесленника. Сейчас материалы и время не расходуются.');
+      else if (state.player.stats.stamina<4) resultParts.push('Ты слишком устал для аккуратной работы. Сначала восстанови силы.');
+      else { state.player.stats.stamina=Math.max(0,state.player.stats.stamina-4); tickAction(state,18); gainSkillXP(state,'craft',9); state.player.stats.focus=Math.min(100,state.player.stats.focus+2); resultParts.push('Ты проверяешь крепления, подгоняешь детали и аккуратно ремонтируешь снаряжение. Навык ремесла немного вырос.'); }
+    } else resultParts.push(doActivity(state,activityType));
   }
-  const petActionDone = Boolean(pet && /(кормлю|накормил|накормлю|даю корм|кормить|играю|поиграю|играть|бросаю мяч|гуляю|прогулк|вывожу|вожу гулять)/i.test(clean));
   if (!purchaseMatch && !activityTypes.length && !destinationId && !petActionDone && !incidentActionResolved) {
     tickAction(state,12);
     const place=getLocation(state.world.location);
@@ -942,6 +993,8 @@ function importSaveFile(file) {
 
 // Click delegation keeps the game modular and works with dynamically rendered cards.
 document.addEventListener('click',event=>{
+  const creatorLook = event.target.closest('[data-creator-look]');
+  if (creatorLook?.dataset?.creatorLook) { chooseCreatorLook(creatorLook.dataset.creatorLook); return; }
   const sample = event.target.closest('[data-sample]');
   if (sample?.dataset?.sample) { const input = document.querySelector('#world-action-form textarea[name=action]'); if (input) { input.value = sample.dataset.sample || ''; input.focus(); } return; }
   const button = event.target.closest('[data-action]');
@@ -950,7 +1003,7 @@ document.addEventListener('click',event=>{
   const {action,id,type,hours,item} = button.dataset;
   if (action!=='view-art' && action!=='close-modal') playUiSound(action==='new-game'||action==='continue'?'success':'tap');
   switch (action) {
-    case 'new-game': populateOrigins(); showScreen('creation'); updateCreatorPreview(); break;
+    case 'new-game': populateOrigins(); showScreen('creation'); populateCreatorClothing(true); renderCreatorLookGallery(); updateCreatorPreview(); break;
     case 'random-name': { const field=document.getElementById('player-name'); if(field) field.value=randomPlayerName(); updateCreatorPreview(); break; }
     case 'random-character': randomizeCreator(); break;
     case 'continue': { const loaded = loadState(); if (loaded) { state=loaded; showScreen('game'); } else toast('Сохранение не найдено.'); break; }
@@ -983,7 +1036,10 @@ document.addEventListener('click',event=>{
     case 'video-back': state.phone.activeVideo=''; render(); break;
     case 'phone-like': { const post=state.phone.posts.find(item=>item.id===id); if(post){post.liked=!post.liked;post.likes=Math.max(0,(post.likes||0)+(post.liked?1:-1));render();} break; }
     case 'buy-pet': { const pet=getPet(id); if(!pet) break; if((state.pets||[]).length>=5){toast('Можно завести не больше пяти питомцев.');break;} if(state.player.stats.coins<pet.price){toast('Не хватает рё.');break;} state.player.stats.coins-=pet.price; const names={ 'konoha-cat':['Мару','Юки','Сора'],'ninja-dog':['Ака','Кума','Рэй'],'white-rabbit':['Момо','Широ','Хана'],'courier-hawk':['Хая','Тори','Казэ'],'pond-turtle':['Каме','Тама','Нори'],'tanuki-companion':['Тану','Куру','Мидзу'],'red-fox':['Кицу','Юдзу','Ака'],'black-cat-companion':['Куро','Суми','Кагэ'],'white-cat-companion':['Широ','Юки','Момо'],'courier-crow':['Кара','Хая','Куро'],'pond-frog':['Гэро','Ао','Мидори']}; const choices=names[id]||['Тама']; const name=choices[Math.floor(Math.random()*choices.length)]; state.pets.push({...pet,uid:`pet-${Date.now()}`,name,affection:5,hunger:45,mood:55,energy:80}); addFeed(state,`В доме появился новый питомец: ${name} (${pet.kind}).`); render();toast(`${name} теперь твой питомец!`); break; }
-    case 'pet-care': { const pet=state.pets.find(item=>item.uid===id); if(pet){ if(type==='feed'){pet.hunger=Math.max(0,(pet.hunger??45)-35);pet.affection=Math.min(100,(pet.affection||0)+3);tickAction(state,8);} else if(type==='walk'){pet.energy=Math.max(0,(pet.energy??80)-12);pet.affection=Math.min(100,(pet.affection||0)+6);tickAction(state,18);} else {pet.mood=Math.min(100,(pet.mood??55)+18);pet.affection=Math.min(100,(pet.affection||0)+8);tickAction(state,12);} addFeed(state,`Ты позаботился о питомце ${pet.name}.`); render();toast(`${pet.name} рад вниманию.`);} break; }
+    case 'buy-pet-supply': { const result=buyPetSupply(state,id); toast(result.message); if(result.ok)render(); break; }
+    case 'pet-item': openPetItemPicker(id); break;
+    case 'apply-pet-item': { const result=usePetSupply(state,id,item); toast(result.message); elements.modal.innerHTML=''; if(result.ok)render(); break; }
+    case 'pet-care': { const result=careForPet(state,id,type); toast(result.message); if(result.ok)render(); break; }
     case 'close-modal': elements.modal.innerHTML=''; break;
     case 'skip-time': skipTime(state,Number(hours)||1); render(); break;
     case 'sleep': sleepUntilMorning(state); render(); toast('Наступило утро.'); break;
@@ -1002,7 +1058,7 @@ document.addEventListener('click',event=>{
       const where=getNpcLocation(state,character.id);
       const aiThread=(state.ai?.inbox||[]).some(item=>item.characterId===character.id && ['opened','answered'].includes(item.status));
       if(where!==state.world.location && !aiThread){toast(`${character.name} сейчас не здесь.`);break;}
-      state.ui.view='conversation'; state.ui.targetId=id;
+      state.ui.view='conversation'; state.ui.targetId=id; state.ui.sceneCharacterId=id;
       const opening=aiThread?'':npcOpeningLine(state,character);
       if(opening) appendDialogue(character.id,'npc',opening);
       render(); break;
@@ -1076,7 +1132,10 @@ document.addEventListener('click',event=>{
     case 'choose-gift': openGiftPicker(id); break;
     case 'gift-to-person': giveItemToPerson(id,item); break;
     case 'use-food': {
-      if (removeItem(state,id,1)) { state.player.stats.stamina=Math.min(100,state.player.stats.stamina+16); tickAction(state,10); addFeed(state,'Ты съел домашний бэнто и восстановил силы.'); toast('Перекус помог восстановиться.'); render(); }
+      const food=state.inventory.find(entry=>entry.id===id && entry.kind==='food' && entry.qty>0);
+      if(!food){toast('Эта еда уже закончилась.');break;}
+      if((state.player.stats.stamina||0)>=100){toast('Ты уже полон сил. Сохрани еду на потом.');break;}
+      if(removeItem(state,id,1)){state.player.stats.stamina=Math.min(100,state.player.stats.stamina+16);tickAction(state,10);addFeed(state,`Ты съел: ${food.name}. Выносливость восстановлена.`);toast(`${food.name}: +16 выносливости.`);render();}
       break;
     }
     case 'outfit': {
@@ -1119,23 +1178,12 @@ document.addEventListener('submit',event=>{
   if (event.target.id === 'creation-form') {
     event.preventDefault();
     const form = new FormData(event.target);
-    startGame({name:String(form.get('name')||'').trim() || randomPlayerName(),origin:form.get('origin'),style:form.get('style'),look:form.get('look'),mark:form.get('mark'),gender:form.get('gender'),age:form.get('age'),clan:form.get('clan'),chakra:form.get('chakra'),specialty:form.get('specialty'),hair:form.get('hair'),eyes:form.get('eyes'),goal:form.get('goal'),village:form.get('village'),signatureTool:form.get('signatureTool')});
+    const equipment=getCreatorEquipment();
+    startGame({name:String(form.get('name')||'').trim() || randomPlayerName(),origin:form.get('origin'),style:form.get('style'),look:form.get('look'),equipment,ownedClothing:Object.values(equipment),mark:form.get('mark'),gender:form.get('gender'),age:form.get('age'),clan:form.get('clan'),chakra:form.get('chakra'),specialty:form.get('specialty'),hair:form.get('hair'),eyes:form.get('eyes'),goal:form.get('goal'),village:form.get('village'),signatureTool:form.get('signatureTool')});
   }
   if (event.target.id === 'world-action-form') {
     event.preventDefault();
     executeFreeAction(new FormData(event.target).get('action'));
-    return;
-  }
-  if (event.target.id === 'world-dialogue-form') {
-    event.preventDefault();
-    const form = new FormData(event.target);
-    sendWorldDialogue(form.get('characterId'),form.get('message'));
-    return;
-  }
-  if (event.target.id === 'conversation-form') {
-    event.preventDefault();
-    const form = new FormData(event.target);
-    sendWorldDialogue(state?.ui?.targetId,form.get('message'));
     return;
   }
   if (event.target.id === 'social-post-form') { event.preventDefault(); publishPhonePost(new FormData(event.target).get('post'),event.target.dataset.platform||'konohagram'); }
@@ -1145,8 +1193,11 @@ document.addEventListener('submit',event=>{
   if (event.target.id === 'promise-form') { event.preventDefault(); addCustomPromise(new FormData(event.target).get('promise')); }
 });
 
+document.addEventListener('focusin',event=>{ if(event.target?.id==='world-unified-input') document.documentElement.classList.add('rp-keyboard-mode'); });
+document.addEventListener('focusout',event=>{ if(event.target?.id==='world-unified-input') document.documentElement.classList.remove('rp-keyboard-mode'); });
+
 document.addEventListener('input',event=>{
-  if (['player-name','player-gender','player-hair','player-look','player-clan'].includes(event.target.id)) updateCreatorPreview();
+  if (['player-name','player-gender','player-hair','player-look','player-clan'].includes(event.target.id) || event.target.dataset.creatorSlot) updateCreatorPreview();
   if (event.target.dataset.titleSetting && ['musicVolume','sfxVolume'].includes(event.target.dataset.titleSetting)) {
     const output=event.target.parentElement?.querySelector('output'); if(output) output.textContent=`${event.target.value}%`;
     const prefs=getTitlePreferences(); prefs[event.target.dataset.titleSetting]=Number(event.target.value); localStorage.setItem(TITLE_PREF_KEY,JSON.stringify(prefs));
@@ -1155,7 +1206,10 @@ document.addEventListener('input',event=>{
 
 document.addEventListener('change',event=>{
   if (event.target.id === 'player-origin') updateOriginNote();
-  if (['player-name','player-gender','player-hair','player-look','player-clan'].includes(event.target.id)) updateCreatorPreview();
+  if (event.target.dataset.creatorSlot) creatorClothingDirty=true;
+  if (event.target.id==='player-gender') { creatorClothingDirty=false; populateCreatorClothing(true); renderCreatorLookGallery(); }
+  if (event.target.id==='player-look' && !creatorClothingDirty) populateCreatorClothing(false);
+  if (['player-name','player-gender','player-hair','player-look','player-clan'].includes(event.target.id) || event.target.dataset.creatorSlot) updateCreatorPreview();
   if (event.target.dataset.titleSetting) {
     const prefs=getTitlePreferences(); const key=event.target.dataset.titleSetting;
     prefs[key]=event.target.type==='checkbox'?event.target.checked:Number(event.target.value);
@@ -1184,6 +1238,9 @@ window.NEG_TEST = {
   action: text => executeFreeAction(text),
   dialogue: (id,text) => sendWorldDialogue(id,text),
   gesture: text => detectGestureAction(text),
+  classifyInput: (text,opts={}) => classifyWorldInput(text,opts),
+  findLocation: text => findMentionedLocation(text),
+  findLocations: text => findMentionedLocations(text),
   spokenText: (text,id='hinata') => extractSpokenText(text,getCharacter(id)),
   randomize: () => randomizeCreator(),
   patrol: enemyId => startPatrol(enemyId || ''),

@@ -36,7 +36,7 @@ export function createInitialState(player = {}) {
       signatureTool: player.signatureTool || 'kunai',
       stats: {...origin.stats, hp:100, stamina: origin.stats.stamina, chakra: origin.stats.chakra, focus: origin.stats.focus}
     },
-    world: {location:'main-street',day:1,minute:8*60,season:0,weather:'sunny',actions:0},
+    world: {location:'main-street',day:1,minute:8*60,season:0,weather:'sunny',actions:0,inspections:{}},
     dailyBoard: null,
     dailyBoardHistory: [],
     skills: {chakra:{xp:0,level:1},fieldcraft:{xp:0,level:1},support:{xp:0,level:1},knowledge:{xp:0,level:1},social:{xp:0,level:1},craft:{xp:0,level:1}},
@@ -98,7 +98,7 @@ export function normalizeState(input) {
     dialogueMeta: input.dialogueMeta && typeof input.dialogueMeta === 'object' ? input.dialogueMeta : {},
     companions: Array.isArray(input.companions) ? input.companions : [],
     player: {...base.player,...input.player,equipment:normalizeEquipment(input.player?.equipment,input.player?.look||base.player.look),ownedClothing:[...new Set([...STARTER_CLOTHING,...(Array.isArray(input.player?.ownedClothing)?input.player.ownedClothing:[]),...Object.values(normalizeEquipment(input.player?.equipment,input.player?.look||base.player.look))])],ownedLooks:Array.isArray(input.player?.ownedLooks)?[...new Set([...input.player.ownedLooks,input.player?.look||base.player.look])]:[...new Set([...base.player.ownedLooks,input.player?.look||base.player.look])],workShifts:Number(input.player?.workShifts)||0,workShiftsTotal:Math.max(0,Number(input.player?.workShiftsTotal)||0),lastWorkDay:Number(input.player?.lastWorkDay)||0,stats:{...base.player.stats,...input.player?.stats,hp:Number(input.player?.stats?.hp??base.player.stats.hp)}},
-    world: {...base.world,...input.world},
+    world: {...base.world,...input.world,inspections:input.world?.inspections&&typeof input.world.inspections==='object'?input.world.inspections:{}},
     dailyBoard: input.dailyBoard && typeof input.dailyBoard==='object' ? input.dailyBoard : base.dailyBoard,
     dailyBoardHistory: Array.isArray(input.dailyBoardHistory) ? input.dailyBoardHistory.slice(0,14) : [],
     skills: {...base.skills,...(input.skills||{})},

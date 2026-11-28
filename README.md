@@ -1,51 +1,36 @@
-# Naruto Enot Garem v1.5.9
+# Naruto Enot Garem v1.6.3
 
-A local/offline fan-made social visual novel set in Konoha.
+Локальная фанатская социальная визуальная новелла о повседневной жизни в Конохе. Основные системы и ИИ работают без API-ключа и сетевого подключения; внешний музыкальный ресурс остаётся необязательной ссылкой.
 
-## Run the game
+## Запуск
 
-1. Extract the ZIP to a folder.
-2. On Windows, double-click `start-local.bat`.
-3. Open the local address shown in the terminal.
+1. Распакуй архив в отдельную папку.
+2. В Windows запусти `start-local.bat`.
+3. Открой локальный адрес, который появится в терминале.
 
-You can also serve this folder with any static HTTP server. Keep `index.html`, `standalone.js` and the `assets` folder together.
+Также игру можно открыть через любой статический HTTP-сервер. Сохраняй рядом `index.html`, `standalone.js`, `manifest.webmanifest` и папку `assets`.
 
-## v1.5.9 highlights
+## Что обновлено в v1.6.3
 
-- Added 6 upgraded pet cutouts, 22 separate object/inventory PNGs and 7 decorative UI frames/panels. Every extracted file is a true RGBA PNG with transparent pixels; no checkerboard or solid backdrop is baked in.
-- Updated existing pet art in place for Tanuki, cats, fox, frog and crow, preserving item paths and saved pet ownership.
-- Inventory now uses matching item art for tea, flowers, paper, bento, gifts, field kits, ramen, tools and collectible props; pet cards and scene panels use the same integrated sprite set.
-- Pet cards use the floral portrait frame; live scene dialogue and the scene footer use the new transparent panel frames behind accessible HTML controls.
-- Added `assets/sprite-atlas-manifest.json` and expanded generated-art metadata with sizes and transparency fields.
-- No duplicate menu mockups were added. Existing game scenes, character art, outfit layers, local AI, save key and old saves are preserved.
+- Переработал осмотр: он зависит от текущей локации, фокус-объекта и погоды; одна и та же точка не выдаёт повторную находку в тот же день, а пропажи можно обнаружить даже при повторном осмотре.
+- Удалил глобальный случайный поиск предметов из `doActivity`: поиск теперь проходит только через систему осмотра конкретной локации и засчитывает ежедневный прогресс и опыт.
+- Исправил двойное списание подарков: теперь передача предмета и реакция NPC выполняются через единый gift-flow, который списывает ровно один экземпляр и допускает передачу только находящемуся рядом персонажу.
+- Объединил обычные действия питомца и свободный текст с общими проверками: усталому питомцу нельзя навязать игру или прогулку; корм/игрушки/щётки можно купить на рынке и применить через инвентарь.
+- Добавил в раздел питомцев отдельную витрину средств ухода с количеством в сумке, ценой и доступностью покупки.
+- Исправил распознавание русских форм «пропавшую» и «закладку», которые раньше могли не распознаться как осмотр.
+- Повторно проверил единый ввод действий и реплик, 26 локаций, 49 слоёв гардероба, 9 полнофигурных внешностей, 28 персонажей, NPC/ИИ, романтические события, задания, крафт, питомцев, смартфон, достижения, галерею, боевую систему, магазин и сохранения.
+- Проверил, что каждый action-контрол в отрисовываемом интерфейсе имеет обработчик. Старые сохранения и ключ локального сохранения сохранены.
 
-See `CHANGELOG.md` for the complete history and `QA-REPORT-v1.5.9.md` for the current test report. The full automated suite reports 19/19 passing cases; a full interactive browser playthrough is not claimed.
+Полный перечень изменений находится в `CHANGELOG.md`, результаты текущей проверки — в `QA-REPORT-v1.6.3.md`.
 
-## v1.5.6 highlights
+## Разработка и проверка
 
-- Fixed free-text routing so mixed movement/dialogue commands travel first and send only the spoken sentence to the NPC.
-- Fixed scene narration so the latest world action replaces stale NPC dialogue; NPC/player messages now appear in a compact horizontal conversation history.
-- Added direct recognition for short social gestures such as asking for a hug, handshake, high-five and wave; results are recorded in the dialogue transcript and respect character boundaries/cooldowns.
-- Improved question punctuation and Russian speech extraction; processed commands clear from the action composer to prevent accidental resubmission.
-- Refined scene cards, action/dialogue composers, title menu, mobile navigation and the character preview layout using existing local art and CSS only.
-- Existing saves, character art, clothing catalog and dialogue corpus are preserved.
-
-## v1.5.5 highlights
-
-- Refreshed main menu and responsive mobile layout.
-- Redesigned character creator with live layered-avatar preview.
-- Adult-only, non-sexual romance routes for a female player character, with individual date preferences and occasional NPC invitations.
-- Compatible with existing v1.5.4 saves and the previous wardrobe/catalogue.
-
-See `CHANGELOG.md` for the complete history and `QA-REPORT-v1.5.7.md` for the current test report.
-
-## Development
-
-Edit the ES modules under `src/`, then rebuild the offline runtime:
+Редактируй ES-модули в `src/`, затем собирай автономный runtime и запускай полный набор проверок:
 
 ```bash
 node scripts/build-standalone.mjs
+node --check standalone.js
 node --test tests/*.mjs
 ```
 
-To regenerate the extracted sprite set from the original atlas, pass the atlas file explicitly to `python scripts/integrate_safe_sprite_atlas.py /path/to/atlas.png`. The atlas itself is not bundled; only the selected transparent cutouts used by the game are included.
+Сборка включает исходные модули, все используемые локальные игровые ресурсы, тесты и скрипт сборки. Внешний спрайт-атлас не включён; в игре лежат только отдельные ресурсы, которые действительно используются.

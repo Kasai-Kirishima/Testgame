@@ -1,3 +1,22 @@
+## v1.6.3
+- Rebuilt the inspection/search loop around the current location and focused object; first daily inspection per location grants its contextual discovery, fieldcraft XP and daily search progress without repeat farming. Lost-item incidents remain discoverable on a later pass even if the location was already inspected.
+- Removed the old global random-loot `search` activity; generic search requests now direct the player to the location-bound inspection system.
+- Fixed double gift consumption by handing the exact inventory id into the dialogue engine's gift intent; gift history and relationship response are retained, and gifts can only be handed to an unlocked NPC physically present at the current location.
+- Routed free-text pet care through the same guarded pet-care service as UI buttons; tired pets cannot be forced to play or walk. Added a visible market supply shelf for pet food, toys and grooming brushes, with stock and affordability feedback.
+- Expanded Russian inspection forms for lost-item searches and added a full mechanics audit across locations, actions, gifts, pet supplies, saves and UI handlers.
+- Preserved the previous save key, 26-location map, nine creator appearances, 49 modular clothing layers, character roster, AI state, progression, achievements and existing images.
+
+## v1.6.2
+- Consolidated world actions, scene dialogue and the dedicated character conversation screen into one shared composer and one classification path; short social gestures remain available as shortcuts.
+- Fixed mixed movement/speech routing so the destination is parsed only from the movement clause; a location mentioned in the spoken sentence no longer causes a false route.
+- Bound scene inspection to the player's actual location and focus target; all 26 locations now have location-specific inspection text and focus details. Added the Sakura Grove with an original SVG panorama, route aliases, NPC schedule choices, local activity, inspection focus and a small world event.
+- Integrated the creator's nine generated full-body looks with the existing six-slot modular wardrobe (49 compatible clothing layers), so appearance presets and individual pieces both appear in the live preview.
+- Expanded each of 20 major conversation topics to at least five reply variants, retaining character voice, mood, recent context, and memory-aware phrasing.
+- Unified the remote NPC-initiated message thread with the same composer, and corrected conversation view routing for replies and gestures.
+- Fixed vertical wrapping/scrolling for long conversation history, mobile keyboard spacing, and removed unused external font fetches so typography falls back locally when offline.
+- Cleaned the release root of stale QA files, temporary logs, the wardrobe debug preview and five unreferenced legacy SVG background drafts; retained active source modules, current tests and resource manifests.
+- Preserved legacy save migration and local save key. No duplicate menu mockups were added.
+
 ## v1.5.9
 - Reused the existing genuinely transparent atlas instead of generating duplicate title/menu mockups; sliced 6 pet illustrations, 22 everyday item/prop icons and 7 decorative UI pieces into independent PNG files with true RGBA alpha transparency.
 - Replaced the older low-resolution pet art with the new trimmed RGBA cutouts while keeping the same filenames, so existing pet save data and references remain valid.

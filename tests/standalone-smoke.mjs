@@ -90,7 +90,8 @@ assert.equal(context.window.NEG_TEST.state().player.signatureTool,'scroll','crea
 assert.equal(context.window.NEG_TEST.state().player.age,22,'creator should store age selection');
 assert.ok(getElement('view-root').innerHTML.includes('rp-full-scene'),'game screen must render the full-screen RP scene');
 assert.ok(getElement('view-root').innerHTML.includes('world-action-form'),'world screen must show free-text actions');
-assert.ok(getElement('view-root').innerHTML.includes('world-dialogue-form'),'world screen must show free-text dialogue');
+assert.ok(getElement('view-root').innerHTML.includes('rp-unified-composer'),'world screen must use one combined RP composer');
+assert.ok(!getElement('view-root').innerHTML.includes('world-dialogue-form'),'world screen must not render a duplicate dialogue form');
 assert.ok(getElement('view-root').innerHTML.includes('rp-scene-bottom'),'world screen must show the scene dialogue overlay');
 const worldActionForm = new FakeElement('world-action-form'); Object.assign(worldActionForm,{id:'world-action-form',data:{action:'Я иду в больницу.'}});
 submit({target:worldActionForm,preventDefault(){}});
@@ -119,16 +120,18 @@ context.window.NEG_TEST.action('Покупаю рамен.');
 assert.equal(context.window.NEG_TEST.state().player.stats.coins,coinsBeforeRamen-18,'Ramen purchase phrasing should use the restaurant order path');
 assert.match(context.window.NEG_TEST.state().ui.lastActionResult,/миска рамена/i,'Ramen purchase should create the restaurant scene');
 context.window.NEG_TEST.state().world.location='hospital';
-const worldDialogueForm = new FakeElement('world-dialogue-form'); context.window.NEG_TEST.state().npcLocations.sakura='hospital'; Object.assign(worldDialogueForm,{id:'world-dialogue-form',data:{characterId:'sakura',message:'Привет, Сакура! Как прошёл твой день?'}});
+const worldDialogueForm = new FakeElement('world-action-form'); context.window.NEG_TEST.state().npcLocations.sakura='hospital'; Object.assign(worldDialogueForm,{id:'world-action-form',data:{action:'Сакура, привет! Как прошёл твой день?'}});
 submit({target:worldDialogueForm,preventDefault(){}});
 assert.equal(context.window.NEG_TEST.state().ui.view,'world','free-text dialogue must stay on the RP home page');
 assert.ok(context.window.NEG_TEST.state().dialogues.sakura.some(message=>message.from==='player' && message.text.includes('Как прошёл')),'free-text dialogue must be saved in the character history');
+assert.ok(!getElement('view-root').innerHTML.includes('world-dialogue-form'),'the RP screen has one combined composer, not duplicate action/dialogue forms');
 const naturalActionForm = new FakeElement('world-action-form'); context.window.NEG_TEST.state().npcLocations.hinata='hospital'; Object.assign(naturalActionForm,{id:'world-action-form',data:{action:'Иду к Хинате и спрашиваю, как прошёл её день.'}});
 submit({target:naturalActionForm,preventDefault(){}});
 assert.equal(context.window.NEG_TEST.state().ui.targetId,'hinata','free-text RP must resolve an inflected character name');
 assert.ok(context.window.NEG_TEST.state().dialogues.hinata.some(message=>message.from==='player' && message.text==='Как прошёл её день?'),'mixed movement/dialogue text must be reduced to the actual spoken sentence');
 assert.equal(context.window.NEG_TEST.state().ui.lastActionText,'','a processed action must not remain in the action composer');
 assert.equal(context.window.NEG_TEST.state().ui.sceneEvent?.type,'dialogue','the scene should display the latest dialogue event');
+assert.match(context.window.NEG_TEST.state().ui.lastActionResult,/Как|день|дел/i,'the unified composer should process a natural-language NPC question');
 assert.equal(context.window.NEG_TEST.spokenText('Спрашиваю у Хинаты, как прошёл день?'),'Как прошёл день?','recipient phrases must not leak into the spoken text');
 assert.equal(context.window.NEG_TEST.spokenText('Говорю Хинате: Привет!'),'Привет!','a named dialogue command must retain only the speech');
 assert.equal(context.window.NEG_TEST.gesture('Обнять'),'hug','short gesture commands must be recognized as interaction, not generic action');
@@ -140,9 +143,15 @@ assert.equal(context.window.NEG_TEST.state().ui.lastActionText,'','gesture comma
 context.window.NEG_TEST.state().world.location='main-street';
 context.window.NEG_TEST.state().ui.sceneCharacterId='hinata';
 context.window.NEG_TEST.action('Оглядываюсь и прислушиваюсь.');
-assert.ok(context.window.NEG_TEST.state().ui.lastActionResult.includes('Улица живёт своим ритмом'),'observation should describe the current scene, not a random generic result');
+assert.match(context.window.NEG_TEST.state().ui.lastActionResult,/Главная улица:.*(торгов|выпечк|курьер)/i,'observation should describe the current location rather than a generic action');
 assert.equal(context.window.NEG_TEST.state().ui.sceneEvent?.type,'action','a later action must replace the previous NPC dialogue in the scene header');
 assert.equal(context.window.NEG_TEST.state().ui.sceneEvent?.speaker,'Игровой мастер','world actions must not keep the previous NPC as speaker');
+context.window.NEG_TEST.state().world.location='flower-shop'; context.window.NEG_TEST.action('Осматриваю витрину.');
+assert.match(context.window.NEG_TEST.state().ui.lastActionResult,/витрин/i,'inspection should describe the actual selected location object');
+context.window.NEG_TEST.state().world.location='craft-workshop'; context.window.NEG_TEST.state().player.stats.stamina=50; const craftXpBefore=context.window.NEG_TEST.state().skills.craft?.xp||0;
+context.window.NEG_TEST.action('Ремонтирую снаряжение.');
+assert.ok(context.window.NEG_TEST.state().skills.craft.xp>craftXpBefore,'workshop repair should grant crafting experience');
+assert.match(context.window.NEG_TEST.state().ui.lastActionResult,/ремонтируешь снаряжение/i,'the artisan workshop should have a working contextual activity');
 context.window.NEG_TEST.state().npcLocations.hinata='main-street';
 context.window.NEG_TEST.action('Жду Хинату.');
 assert.ok(/остаёшься на месте|подождал немного/i.test(context.window.NEG_TEST.state().ui.lastActionResult),'waiting for a character should resolve as a wait action');
@@ -281,7 +290,7 @@ const uiSprites = ['leaf-mark','flower','sun','location','coin','gem','settings'
 for (const sprite of uiSprites) {
   assert.ok(fs.existsSync(new URL(`../assets/ui/cropped/${sprite}.png`, import.meta.url)),`UI sprite ${sprite} must exist`);
 }
-assert.ok(fs.existsSync(new URL('../wardrobe-preview.jpg', import.meta.url)),'Current wardrobe preview must exist');
+assert.ok(!fs.existsSync(new URL('../wardrobe-preview.jpg', import.meta.url)),'Obsolete QA-only wardrobe preview must not ship in the release');
 
 
 // Work and wardrobe buttons must have real effects, not merely render.

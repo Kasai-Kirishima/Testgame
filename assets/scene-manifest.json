@@ -24,7 +24,9 @@
     "twilight-pavilion": "assets/backgrounds/twilight-pavilion.webp",
     "rain-training": "assets/backgrounds/rain-training.webp",
     "konoha-title-dusk": "assets/backgrounds/konoha-title-dusk.webp",
-    "konoha-nightmarket": "assets/backgrounds/konoha-nightmarket.webp"
+    "konoha-nightmarket": "assets/backgrounds/konoha-nightmarket.webp",
+    "craft-workshop": "assets/backgrounds/craft-workshop.webp",
+    "sakura-grove": "assets/backgrounds/sakura-grove.svg"
   },
   "enemies": [
     {
