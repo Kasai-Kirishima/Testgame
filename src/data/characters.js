@@ -36,7 +36,7 @@ const CLEAN_PORTRAIT_ART = new Set(['haku','hanabi','hinata','kurenai','kurotsuc
 const ALT_PORTRAIT_ART = new Set(['ino','temari','kurenai','tsunade','mirai','karin','tenten','shizune']);
 
 export const CHARACTERS = cast.map(([id,name,role,personality,notes,likes,icon,c1,c2,startLocation,style]) => ({
-  id,name,role,personality,notes,likes,icon,colors:[c1,c2],startLocation,style,
+  id,name,role,personality,notes,likes,icon,colors:[c1,c2],startLocation,style,gender:id==='haku'?'male':'female',
   intro:`${name} здесь. ${personality}`,
   art:TRIPTYCH_ART.has(id)
     ? ['daily','shinobi','festival'].map((variant,index)=>({

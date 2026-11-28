@@ -126,11 +126,23 @@ assert.ok(context.window.NEG_TEST.state().dialogues.sakura.some(message=>message
 const naturalActionForm = new FakeElement('world-action-form'); context.window.NEG_TEST.state().npcLocations.hinata='hospital'; Object.assign(naturalActionForm,{id:'world-action-form',data:{action:'Иду к Хинате и спрашиваю, как прошёл её день.'}});
 submit({target:naturalActionForm,preventDefault(){}});
 assert.equal(context.window.NEG_TEST.state().ui.targetId,'hinata','free-text RP must resolve an inflected character name');
-assert.ok(context.window.NEG_TEST.state().dialogues.hinata.some(message=>message.from==='player' && message.text.includes('спрашиваю')),'action text can include dialogue and resolve it to a character');
+assert.ok(context.window.NEG_TEST.state().dialogues.hinata.some(message=>message.from==='player' && message.text==='Как прошёл её день?'),'mixed movement/dialogue text must be reduced to the actual spoken sentence');
+assert.equal(context.window.NEG_TEST.state().ui.lastActionText,'','a processed action must not remain in the action composer');
+assert.equal(context.window.NEG_TEST.state().ui.sceneEvent?.type,'dialogue','the scene should display the latest dialogue event');
+assert.equal(context.window.NEG_TEST.spokenText('Спрашиваю у Хинаты, как прошёл день?'),'Как прошёл день?','recipient phrases must not leak into the spoken text');
+assert.equal(context.window.NEG_TEST.spokenText('Говорю Хинате: Привет!'),'Привет!','a named dialogue command must retain only the speech');
+assert.equal(context.window.NEG_TEST.gesture('Обнять'),'hug','short gesture commands must be recognized as interaction, not generic action');
+context.window.NEG_TEST.action('Обнять');
+assert.equal(context.window.NEG_TEST.state().ui.sceneEvent?.type,'gesture','a short gesture in an active NPC scene must resolve as a character interaction');
+assert.ok(context.window.NEG_TEST.state().dialogues.hinata.some(message=>message.from==='player' && message.text.includes('спрашиваю, можно ли')),'gesture actions must be added to the visible conversation history');
+assert.equal(context.window.NEG_TEST.state().ui.lastActionText,'','gesture commands should not remain in the action composer');
 // Context-sensitive GM actions: observing, waiting, losing and damaging something create distinct outcomes.
 context.window.NEG_TEST.state().world.location='main-street';
+context.window.NEG_TEST.state().ui.sceneCharacterId='hinata';
 context.window.NEG_TEST.action('Оглядываюсь и прислушиваюсь.');
 assert.ok(context.window.NEG_TEST.state().ui.lastActionResult.includes('Улица живёт своим ритмом'),'observation should describe the current scene, not a random generic result');
+assert.equal(context.window.NEG_TEST.state().ui.sceneEvent?.type,'action','a later action must replace the previous NPC dialogue in the scene header');
+assert.equal(context.window.NEG_TEST.state().ui.sceneEvent?.speaker,'Игровой мастер','world actions must not keep the previous NPC as speaker');
 context.window.NEG_TEST.state().npcLocations.hinata='main-street';
 context.window.NEG_TEST.action('Жду Хинату.');
 assert.ok(/остаёшься на месте|подождал немного/i.test(context.window.NEG_TEST.state().ui.lastActionResult),'waiting for a character should resolve as a wait action');
@@ -262,7 +274,7 @@ for (const characterId of detailedCharacters) {
     assert.ok(fs.existsSync(new URL(`../assets/characters/${characterId}/${variant}.webp`, import.meta.url)),`${characterId} ${variant} detailed art must exist`);
   }
 }
-for (const scene of ['konoha-main','training-ground','ichiraku','tatami-home','river-sunset','festival-street','clinic','library','flower-shop','hokage-office','village-gate','memorial-garden','market-street','academy-courtyard','bathhouse-garden','rainy-alley','mountain-trail','campsite','konoha-dawn','archive-glow','twilight-pavilion','rain-training']) assert.ok(fs.existsSync(new URL(`../assets/backgrounds/${scene}.webp`, import.meta.url)),`${scene} background must exist`);
+for (const scene of ['konoha-main','training-ground','ichiraku','tatami-home','river-sunset','festival-street','clinic','library','flower-shop','hokage-office','village-gate','memorial-garden','market-street','academy-courtyard','bathhouse-garden','rainy-alley','mountain-trail','campsite','konoha-dawn','archive-glow','twilight-pavilion','rain-training','academy-training-courtyard']) assert.ok(fs.existsSync(new URL(`../assets/backgrounds/${scene}.webp`, import.meta.url)),`${scene} background must exist`);
 for (const enemy of ['masked-scout','road-rogue','armored-guard','forest-ambusher','chakra-adept','stone-guardian']) assert.ok(fs.existsSync(new URL(`../assets/enemies/${enemy}.webp`, import.meta.url)),`${enemy} enemy art must exist`);
 
 const uiSprites = ['leaf-mark','flower','sun','location','coin','gem','settings','save','chat','training','gift','outfit','heart','home','sleep','promise','mood'];
@@ -315,4 +327,4 @@ assert.equal(wardrobeState.player.equipment.bottom,'bottom-formal','Date preset 
 assert.ok(getElement('view-root').innerHTML.includes('wardrobe-avatar-stage'),'The wardrobe should render a layered player preview');
 assert.ok(fs.readFileSync(new URL('../assets/css/style.css',import.meta.url),'utf8').includes('aspect-ratio:9 / 18.5'),'Phone must retain a vertical 9:18.5 aspect ratio');
 
-console.log('OK: start, text actions/dialogue, 28 portraits, triptychs, 22 backgrounds, combat, smartphone, pets, jobs, wardrobe and UI sprites.');
+console.log('OK: start, text actions/dialogue, 28 portraits, triptychs, 23 backgrounds, combat, smartphone, pets, jobs, wardrobe and UI sprites.');

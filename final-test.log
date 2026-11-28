@@ -1,0 +1,133 @@
+TAP version 13
+# Achievements and secret magazine: passed.
+# Subtest: tests/achievements-magazine.mjs
+ok 1 - tests/achievements-magazine.mjs
+  ---
+  duration_ms: 56.878948
+  type: 'test'
+  ...
+# Character art audit passed: 28 portraits, 19 clean crops, 6 triptychs, 8 extra portraits; all files exist.
+# Subtest: tests/character-art-audit.mjs
+ok 2 - tests/character-art-audit.mjs
+  ---
+  duration_ms: 34.746269
+  type: 'test'
+  ...
+# PASS: 50 reply categories, 800 dialogue prompts, 100 unique actions.
+# PASS: every action returns narration and an NPC response.
+# PASS: hidden music venue is absent from map/travel until discovered through RP, then appears and is reachable.
+# Subtest: tests/content-counts.mjs
+ok 3 - tests/content-counts.mjs
+  ---
+  duration_ms: 108.09104
+  type: 'test'
+  ...
+# PASS: 500/500 phrases passed first-contact checks; 14000/14,000 established-conversation checks passed across all 28 characters.
+# PASS: reply variation verified in 15/15 social categories; first-contact, name memory, greeting cooldown and emotional consequences verified.
+# Subtest: tests/dialogue-corpus.mjs
+ok 4 - tests/dialogue-corpus.mjs
+  ---
+  duration_ms: 4280.729447
+  type: 'test'
+  ...
+# PASS: 500/500 new phrases, 500 first-contact responses, 14000 established conversations across 28 characters.
+# PASS: 20 intent-specific response banks, three-way variation, NPC-initiated conversation cooldown, and consent-aware social actions.
+# Subtest: tests/dialogue-expansion.mjs
+ok 5 - tests/dialogue-expansion.mjs
+  ---
+  duration_ms: 4262.684118
+  type: 'test'
+  ...
+# PASS: daily contracts, skill progression, resource validation, crafting, consumables, choice-based world situations, new-day rollover and UI rendering.
+# Subtest: tests/gameplay-expansion.mjs
+ok 6 - tests/gameplay-expansion.mjs
+  ---
+  duration_ms: 80.472286
+  type: 'test'
+  ...
+# PASS: NPC-led prompts, natural follow-up answers, player-fact memory, proactive memory callback, response variation, and anti-farming action cooldown verified.
+# Subtest: tests/gm-upgrade.mjs
+ok 7 - tests/gm-upgrade.mjs
+  ---
+  duration_ms: 88.55237
+  type: 'test'
+  ...
+# PASS: local AI context, player memory, proactive NPC inbox, message state transitions, and AI settings toggle verified.
+# Subtest: tests/local-ai-director.mjs
+ok 8 - tests/local-ai-director.mjs
+  ---
+  duration_ms: 85.052378
+  type: 'test'
+  ...
+# v1.5.8 menu/creator and relationship routes passed: live creator preview, adult-only lesbian romance routes, character-specific preferences, initiative, mood/energy effects, consent-aware decline and save migration.
+# Subtest: tests/romance-routes.mjs
+ok 9 - tests/romance-routes.mjs
+  ---
+  duration_ms: 56.733548
+  type: 'test'
+  ...
+# PASS: 12 unusual situations; follow-up memory, relationship-dependent decisions, anger, repeat cooldown and 28 character responses verified.
+# Subtest: tests/situational-gm.mjs
+ok 10 - tests/situational-gm.mjs
+  ---
+  duration_ms: 131.635652
+  type: 'test'
+  ...
+# OK: core systems, local GM, memory, gifting, daily plans, quests, season cycle and view rendering.
+# Subtest: tests/smoke.mjs
+ok 11 - tests/smoke.mjs
+  ---
+  duration_ms: 126.958
+  type: 'test'
+  ...
+# OK: start, text actions/dialogue, 28 portraits, triptychs, 23 backgrounds, combat, smartphone, pets, jobs, wardrobe and UI sprites.
+# Subtest: tests/standalone-smoke.mjs
+ok 12 - tests/standalone-smoke.mjs
+  ---
+  duration_ms: 123.573624
+  type: 'test'
+  ...
+# v1.5.2 visual expansion passed: 8 extra character portraits, 5 medal assets, mascot art and unlock rules.
+# Subtest: tests/v152-visual-expansion.mjs
+ok 13 - tests/v152-visual-expansion.mjs
+  ---
+  duration_ms: 37.980468
+  type: 'test'
+  ...
+# v1.5.4 generated-art integration passed: 9 outfits, layered avatar with 49 clothing layers, 6 transparent pet sprites, 23 transparent UI assets.
+# Subtest: tests/v154-generated-assets.mjs
+ok 14 - tests/v154-generated-assets.mjs
+  ---
+  duration_ms: 45.441928
+  type: 'test'
+  ...
+# v1.5.8 local AI memory, gendered dialogue, weather-aware NPC initiatives, once-per-day limits, legacy migration, dossier memory UI, and new Academy art passed.
+# Subtest: tests/v158-ai-and-scenes.mjs
+ok 15 - tests/v158-ai-and-scenes.mjs
+  ---
+  duration_ms: 97.549162
+  type: 'test'
+  ...
+# Visual asset audit passed: 32 location variants, 28 character art references, 25 scene manifest backgrounds, local CSS URLs and gallery unlock rendering.
+# Subtest: tests/visual-assets.mjs
+ok 16 - tests/visual-assets.mjs
+  ---
+  duration_ms: 39.412053
+  type: 'test'
+  ...
+# Modular wardrobe passed: 49 items, 6 slots, arrow preview, slot validation, purchases, presets and legacy-save migration.
+# Subtest: tests/wardrobe-modular.mjs
+ok 17 - tests/wardrobe-modular.mjs
+  ---
+  duration_ms: 55.429968
+  type: 'test'
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 9724.735821

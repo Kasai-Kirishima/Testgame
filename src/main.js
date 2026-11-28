@@ -13,6 +13,7 @@ import {CLOTHING,CLOTHING_BY_ID,CLOTHING_SLOTS,STARTER_CLOTHING,PRESET_EQUIPMENT
 import {cycleWardrobePreview,equipClothing,purchaseClothing,applyWardrobePreset} from './core/wardrobe.js';
 import {normalizeEquipment} from './data/clothing.js';
 import {canRomance,completeRomanticDate,confessFeelings,resolveInitiative} from './core/relationships.js';
+import {markNpcMessageOpened,resolveNpcMessage} from './core/ai-director.js';
 import {renderView,renderStatus,populateOrigins,updateOriginNote,renderSettings,escapeHTML} from './ui/render.js';
 
 const PIXABAY_TRACK = 'https://pixabay.com/music/ambient-japanese-style-ambient-475587/';
@@ -353,10 +354,86 @@ function findMentionedCharacter(text) {
   return CHARACTERS.find(character => state.unlocked.includes(character.id) && variantsFor(character.name).some(variant => clean.includes(variant))) || null;
 }
 
+function setSceneEvent(speaker,text,characterId=null,type='action') {
+  if (!state) return;
+  state.ui.sceneEvent = {
+    speaker: String(speaker || 'Игровой мастер').slice(0,80),
+    text: String(text || '').slice(0,700),
+    characterId: characterId || null,
+    type,
+    day: state.world.day,
+    minute: state.world.minute
+  };
+}
+
 function setActionResult(input,result) {
-  state.ui.lastActionText = String(input).slice(0,420);
-  state.ui.lastActionResult = result;
-  addFeed(state,result);
+  // The action field is a command composer, not a transcript: clear it after
+  // processing so an old command cannot be accidentally submitted twice.
+  state.ui.lastActionText = '';
+  state.ui.lastActionResult = String(result || 'Действие завершено.');
+  setSceneEvent('Игровой мастер',state.ui.lastActionResult,null,'action');
+  addFeed(state,state.ui.lastActionResult);
+}
+
+function getSceneCharacter() {
+  const id = state?.ui?.sceneCharacterId;
+  if (!id || !state?.unlocked?.includes(id)) return null;
+  const character = getCharacter(id);
+  return character && getNpcLocation(state,id) === state.world.location ? character : null;
+}
+
+function extractSpokenText(rawText,character) {
+  const raw = String(rawText || '').trim();
+  const verbPattern = /(?:спрашиваю|спросить|спросил(?:а)?|говорю|сказал(?:а)?|рассказываю|объясняю|сообщаю|отвечаю|обращаюсь|произношу)\s*/iu;
+  const match = verbPattern.exec(raw);
+  if (!match) return raw;
+  let spoken = raw.slice(match.index + match[0].length).trim();
+  spoken = spoken.replace(/^[,;:—–-]+\s*/u,'');
+  // Remove a recipient phrase ("у Хинаты,", "Мэй:") without relying on Latin word-boundary matching for Cyrillic text.
+  spoken = spoken.replace(/^(?:(?:у|с|к)\s+)?[А-ЯЁа-яё-]{2,28}\s*[,;:—–]\s*/u,'');
+  spoken = spoken.replace(/^[«"'“”]+|[»"'“”]+$/gu,'').trim();
+  if (!spoken) return raw;
+  spoken = spoken.charAt(0).toLocaleUpperCase('ru-RU') + spoken.slice(1);
+  if (/^(?:как|что|почему|зачем|где|когда|кто|сколько|какой|какая|какие|можешь|расскажешь)(?=$|\s)/iu.test(spoken) && !/[?？]$/.test(spoken)) spoken = spoken.replace(/[.!]$/u,'') + '?';
+  return spoken.slice(0,500);
+}
+
+function detectGestureAction(text) {
+  const clean = String(text || '').toLocaleLowerCase('ru-RU').replace(/ё/g,'е');
+  if (/(?:можно\s+(?:тебя\s+)?обнять|давай\s+обнимемся|хочу\s+тебя\s+обнять|обнять(?:\s+тебя)?|обниму\s+тебя)/i.test(clean)) return 'hug';
+  if (/(?:обнимаю(?:\s+тебя)?|обнял(?:а)?(?:\s+тебя)?|хватаю\s+в\s+объятия)/i.test(clean)) return 'hug-unasked';
+  if (/(?:рукопожатие|пожимаю\s+(?:тебе\s+)?руку|предлагаю\s+руку|протягиваю\s+руку)/i.test(clean)) return 'handshake';
+  if (/(?:дай\s+пять|даю\s+пять|давай\s+пять|стукнемся\s+ладонями)/i.test(clean)) return 'highfive';
+  if (/(?:машу\s+(?:тебе\s+)?рукой|помахать\s+рукой|приветственно\s+машу)/i.test(clean)) return 'wave';
+  return '';
+}
+
+function resolveSceneGesture(target,action,rawText) {
+  if (!target) {
+    setActionResult(rawText,'С кем ты хочешь взаимодействовать? Выбери персонажа, который находится рядом, или сначала подойди к нему.');
+    render();
+    return true;
+  }
+  const presentAt = getNpcLocation(state,target.id);
+  if (presentAt !== state.world.location) {
+    setActionResult(rawText,`${target.name} сейчас не рядом. Она находится в другой локации. Сначала встреться с ней лично.`);
+    render();
+    return true;
+  }
+  const result = performConversationAction(state,target,action);
+  state.ui.sceneCharacterId = target.id;
+  state.ui.targetId = target.id;
+  state.ui.view = 'world';
+  appendDialogue(target.id,'player',result.playerText);
+  appendDialogue(target.id,'npc',result.reply);
+  state.ui.lastActionText = '';
+  state.ui.lastActionResult = result.reply;
+  setSceneEvent(target.name,result.reply,target.id,'gesture');
+  addFeed(state,`${state.player.name}: ${result.playerText} ${target.name}: ${result.reply}`);
+  recordDailyProgress(state,'talk',1);
+  gainSkillXP(state,'social',2);
+  render();
+  return true;
 }
 
 function executeFreeAction(rawText) {
@@ -364,7 +441,7 @@ function executeFreeAction(rawText) {
   if (!raw || !state) return;
   const clean = raw.toLowerCase().replace(/ё/g,'е');
   state.ui.lastActionText = raw;
-  if (/(ищу работу|хочу устроиться|подработк|посмотреть вакансии|найти работу)/i.test(clean)) { state.ui.view='work'; state.ui.lastActionResult='Ты открываешь список доступных подработок. Выбери занятие, отправляйся по адресу и поговори с работодателем.'; addFeed(state,state.ui.lastActionResult); render(); return; }
+  if (/(ищу работу|хочу устроиться|подработк|посмотреть вакансии|найти работу)/i.test(clean)) { state.ui.view='work'; state.ui.lastActionText=''; state.ui.lastActionResult='Ты открываешь список доступных подработок. Выбери занятие, отправляйся по адресу и поговори с работодателем.'; setSceneEvent('Игровой мастер',state.ui.lastActionResult,null,'action'); addFeed(state,state.ui.lastActionResult); render(); return; }
   let resultParts = [];
   const foodOrderIntent = /(я\s+голоден|я\s+голодна|проголодал|заказал\s+еду|заказала\s+еду|заказываю\s+еду|хочу\s+заказать\s+(?:рамен|еду)|заказал\s+рамен|заказала\s+рамен|заказываю\s+рамен|покупаю\s+рамен|куплю\s+рамен|покупаю\s+еду|перекусить)/i.test(clean);
   if (foodOrderIntent) {
@@ -375,7 +452,7 @@ function executeFreeAction(rawText) {
         state.player.stats.stamina=Math.min(100,state.player.stats.stamina+18);
         tickAction(state,16);
         const ayameHere=getNpcLocation(state,'ayame')==='ichiraku';
-        const serve=ayameHere?'Аяме принимает заказ и через несколько минут ставит перед тобой горячую миску.':'Через несколько минут перед тобой появляется горячая миска рамена.';
+        const serve=ayameHere?'Аяме принимает заказ и через несколько минут перед тобой появляется горячая миска рамена.':'Через несколько минут перед тобой появляется горячая миска рамена.';
         const line=`Ты устраиваешься у стойки Ичираку и заказываешь рамен. ${serve} Бульон согревает, и голод наконец отпускает. Потрачено ${cost} рё.`;
         setActionResult(raw,line); render(); return;
       }
@@ -407,6 +484,18 @@ function executeFreeAction(rawText) {
   }
 
   const character = mentionedCharacter;
+  const sceneCharacter = getSceneCharacter();
+  const gestureAction = detectGestureAction(raw);
+  // Short commands such as "Обнять" have no NPC name. In the RP screen they
+  // should target the person already selected in the scene, never become a
+  // generic world action.
+  if (gestureAction) {
+    resolveSceneGesture(character || sceneCharacter,gestureAction,raw);
+    return;
+  }
+  const speechIntent = /(?:говорю|сказал|сказала|спрашиваю|спросил|спросила|поговорить|поговорю|обращаюсь|здороваюсь|приветствую|поздоровал|привет|здравствуй|зову|отвечаю|передаю|предлагаю помощь|приглашаю|дарю|рассказываю|объясняю|сообщаю|отвечаю ей|отвечаю ему)/i;
+  const hasDialogueQuestion = /[?？]/.test(raw) && !movement;
+  const dialogueCharacter = character || ((speechIntent.test(clean) || hasDialogueQuestion) ? sceneCharacter : null);
   const waitForCharacter = character && /(жду|ожидаю|подожду|дожидаюсь|сижу и жду)/i.test(clean);
   if (waitForCharacter) {
     tickAction(state,20);
@@ -464,25 +553,9 @@ function executeFreeAction(rawText) {
       : 'Ты оглядываешься в поисках двери, но здесь нет жилого входа. Возможно, стоит направиться в жилой переулок.';
     setActionResult(raw,line); render(); return;
   }
-  const speaksToCharacter = character && /(?:говорю|сказал|спрашиваю|спросил|поговорить|поговорю|обращаюсь|здороваюсь|приветствую|поздоровал|привет|здравствуй|зову|отвечаю|передаю|предлагаю помощь|помогаю|приглашаю|дарю|рассказываю|спрашиваю у)/i.test(clean);
+  const speaksToCharacter = Boolean(dialogueCharacter && (speechIntent.test(clean) || hasDialogueQuestion || /(?:говорю|спрашиваю|спросить|поговорить|обращаюсь|рассказываю|объясняю)/i.test(clean)));
   if (speaksToCharacter) {
-    const currentNpcPlace=getNpcLocation(state,character.id);
-    if (currentNpcPlace !== state.world.location) {
-      const remoteLine=`${character.name} сейчас не здесь${currentNpcPlace?` — она находится в «${getLocation(currentNpcPlace).name}»`: ' и занята своими делами'}. Чтобы поговорить лично, отправляйся туда или напиши ей через смартфон, если вы уже обменялись контактами.`;
-      setActionResult(raw,remoteLine); render(); return;
-    }
-    state.ui.sceneCharacterId = character.id;
-    state.ui.targetId = character.id;
-    state.ui.view = 'world';
-    appendDialogue(character.id,'player',raw);
-    const response = talkToCharacter(state,character,raw);
-    appendDialogue(character.id,'npc',response.reply);
-    const line = `${character.name} замечает тебя и отвечает: ${response.reply}`;
-    state.ui.lastActionText = raw;
-    state.ui.lastActionResult = line;
-    addFeed(state,`${state.player.name}: ${raw}`);
-    recordDailyProgress(state,'talk',1); gainSkillXP(state,'social',5);
-    render();
+    sendWorldDialogue(dialogueCharacter.id,extractSpokenText(raw,dialogueCharacter));
     return;
   }
 
@@ -496,9 +569,11 @@ function executeFreeAction(rawText) {
     state.ui.targetId = character.id;
     state.ui.view = 'world';
     const approach = `Ты подходишь к ${character.name}. Она замечает тебя и готова поговорить.`;
-    appendDialogue(character.id,'player',raw);
+    appendDialogue(character.id,'player',`Ты подходишь к ${character.name}.`);
     appendDialogue(character.id,'npc',approach);
+    state.ui.lastActionText = '';
     state.ui.lastActionResult = approach;
+    setSceneEvent('Игровой мастер',approach,character.id,'action');
     addFeed(state,`${state.player.name}: ${raw}`);
     render();
     return;
@@ -629,9 +704,11 @@ function sendWorldDialogue(characterId,rawText) {
   const text = String(rawText || '').trim().slice(0,500);
   if (!character || !state.unlocked.includes(character.id) || !text) return;
   const npcPlace = getNpcLocation(state,character.id);
-  if (npcPlace !== state.world.location) {
-    state.ui.lastActionText = text;
+  const openedAiMessage=(state.ai?.inbox||[]).some(item=>item.characterId===character.id && ['opened','answered'].includes(item.status));
+  if (npcPlace !== state.world.location && !openedAiMessage) {
+    state.ui.lastActionText = '';
     state.ui.lastActionResult = `${character.name} сейчас не здесь. Она находится в ${npcPlace ? getLocation(npcPlace).name : 'другой части деревни'}. Напиши ей через смартфон или отправляйся туда.`;
+    setSceneEvent('Игровой мастер',state.ui.lastActionResult,null,'action');
     render(); toast('Персонаж сейчас в другой локации.'); return;
   }
   state.ui.sceneCharacterId = character.id;
@@ -648,10 +725,12 @@ function sendWorldDialogue(characterId,rawText) {
   state.ui.profileArtIndex = 0;
   appendDialogue(character.id,'player',text);
   const response = talkToCharacter(state,character,text);
+  if (openedAiMessage) resolveNpcMessage(state,character.id,'answered');
   appendDialogue(character.id,'npc',response.reply);
-  state.ui.lastActionText = text;
-  state.ui.lastActionResult = `${character.name}: ${response.reply}`;
-  addFeed(state,`${state.player.name} поговорил с ${character.name}.`);
+  state.ui.lastActionText = '';
+  state.ui.lastActionResult = response.reply;
+  setSceneEvent(character.name,response.reply,character.id,'dialogue');
+  addFeed(state,`${state.player.name} поговорил с ${character.name}: ${text}`);
   recordDailyProgress(state,'talk',1); gainSkillXP(state,'social',5);
   render();
 }
@@ -921,11 +1000,24 @@ document.addEventListener('click',event=>{
     case 'open-conversation': {
       const character=getCharacter(id); if(!character)break;
       const where=getNpcLocation(state,character.id);
-      if(where!==state.world.location){toast(`${character.name} сейчас не здесь.`);break;}
+      const aiThread=(state.ai?.inbox||[]).some(item=>item.characterId===character.id && ['opened','answered'].includes(item.status));
+      if(where!==state.world.location && !aiThread){toast(`${character.name} сейчас не здесь.`);break;}
       state.ui.view='conversation'; state.ui.targetId=id;
-      const opening=npcOpeningLine(state,character);
+      const opening=aiThread?'':npcOpeningLine(state,character);
       if(opening) appendDialogue(character.id,'npc',opening);
       render(); break;
+    }
+    case 'open-ai-message': {
+      const message=markNpcMessageOpened(state,id); if(!message)break;
+      const character=getCharacter(message.characterId); if(!character)break;
+      appendDialogue(character.id,'npc',message.text);
+      state.ui.view='conversation'; state.ui.targetId=character.id; state.ui.sceneCharacterId=character.id;
+      render(); toast(`Открыт разговор с ${character.name}.`); break;
+    }
+    case 'dismiss-ai-message': {
+      const message=(state.ai?.inbox||[]).find(item=>item.id===id && item.status==='pending');
+      if(message){message.status='dismissed';message.resolvedDay=state.world.day;const person=getCharacter(message.characterId);addFeed(state,`Ты отложил сообщение от ${person?.name||'знакомой'} на потом.`);render();}
+      break;
     }
     case 'conversation-gesture': sendConversationAction(state?.ui?.targetId,type); break;
     case 'back-profile': state.ui.view='profile'; state.ui.targetId=id; render(); break;
@@ -1091,9 +1183,12 @@ window.NEG_TEST = {
   render: () => render(),
   action: text => executeFreeAction(text),
   dialogue: (id,text) => sendWorldDialogue(id,text),
+  gesture: text => detectGestureAction(text),
+  spokenText: (text,id='hinata') => extractSpokenText(text,getCharacter(id)),
   randomize: () => randomizeCreator(),
   patrol: enemyId => startPatrol(enemyId || ''),
-  combat: move => combatMove(move)
+  combat: move => combatMove(move),
+  ai: () => state?.ai || null
 };
 
 showScreen(state ? 'title' : 'title');

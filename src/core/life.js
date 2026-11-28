@@ -3,6 +3,7 @@ import {getBond,updateBond,addFeed,addItem,removeItem} from './store.js';
 import {CHARACTERS} from '../data/characters.js';
 import {ensureDailyBoard,recordDailyProgress,gainSkillXP} from './progression.js';
 import {maybeQueueRelationshipInitiative} from './relationships.js';
+import {maybeQueueNpcInitiative} from './ai-director.js';
 
 export function clockLabel(minute) {
   const h = Math.floor(minute / 60) % 24;
@@ -98,6 +99,7 @@ export function advanceTime(state,minutes) {
   }
   updateNpcPositions(state,false);
   maybeQueueRelationshipInitiative(state,oldDay,oldMinute);
+  maybeQueueNpcInitiative(state,oldDay,oldMinute);
   return state;
 }
 

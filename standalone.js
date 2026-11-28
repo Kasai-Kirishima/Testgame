@@ -42,7 +42,7 @@ const CLEAN_PORTRAIT_ART = new Set(['haku','hanabi','hinata','kurenai','kurotsuc
 const ALT_PORTRAIT_ART = new Set(['ino','temari','kurenai','tsunade','mirai','karin','tenten','shizune']);
 
 const CHARACTERS = cast.map(([id,name,role,personality,notes,likes,icon,c1,c2,startLocation,style]) => ({
-  id,name,role,personality,notes,likes,icon,colors:[c1,c2],startLocation,style,
+  id,name,role,personality,notes,likes,icon,colors:[c1,c2],startLocation,style,gender:id==='haku'?'male':'female',
   intro:`${name} здесь. ${personality}`,
   art:TRIPTYCH_ART.has(id)
     ? ['daily','shinobi','festival'].map((variant,index)=>({
@@ -103,7 +103,7 @@ const ORIGINS = [
 ];
 
 const LOCATIONS = [
-  {id:'main-street',name:'Главная улица',icon:'🏮',area:'Центр',desc:'Шумная улица с лавками, прохожими и городскими новостями.',bg:'assets/backgrounds/konoha-dawn.webp',rainBg:'assets/backgrounds/rainy-alley.webp',nightBg:'assets/backgrounds/festival-street.webp',activities:['Прогуляться','Осмотреть витрины','Поговорить с жителями']},
+  {id:'main-street',name:'Главная улица',icon:'🏮',area:'Центр',desc:'Шумная улица с лавками, прохожими и городскими новостями.',bg:'assets/backgrounds/konoha-dawn.webp',rainBg:'assets/backgrounds/rainy-alley.webp',nightBg:'assets/backgrounds/konoha-nightmarket.webp',activities:['Прогуляться','Осмотреть витрины','Поговорить с жителями']},
   {id:'ichiraku',name:'Ичираку',icon:'🍜',area:'Центр',desc:'Знаменитая лапшичная. Здесь всегда уютно и пахнет бульоном.',bg:'assets/backgrounds/ichiraku.webp',activities:['Поесть рамен','Помочь на кухне','Отдохнуть']},
   {id:'flower-shop',name:'Цветочная лавка',icon:'🌸',area:'Торговый квартал',desc:'Цветы, семена и небольшие подарки для друзей.',bg:'assets/backgrounds/flower-shop.webp',activities:['Купить цветы','Помочь с букетами','Изучить растения']},
   {id:'market',name:'Рынок',icon:'🧺',area:'Торговый квартал',desc:'Торговцы, ремесленники и полезные мелочи для повседневной жизни.',bg:'assets/backgrounds/market-street.webp',nightBg:'assets/backgrounds/festival-street.webp',activities:['Купить предметы','Помочь торговцам','Осмотреть товары']},
@@ -118,7 +118,7 @@ const LOCATIONS = [
   {id:'library',name:'Библиотека',icon:'📚',area:'Запад',desc:'Книги по истории, медицине, природе и контролю чакры.',bg:'assets/backgrounds/archive-glow.webp',activities:['Почитать','Изучить свитки','Навести порядок']},
   {id:'garden',name:'Общественный сад',icon:'🌿',area:'Юг',desc:'Тихий сад с дорожками, скамейками и сезонными цветами.',bg:'assets/backgrounds/bathhouse-garden.webp',activities:['Полить растения','Прогуляться','Посидеть в тишине']},
   {id:'home',name:'Твой дом',icon:'🏡',area:'Жилой квартал',desc:'Небольшой дом, где можно готовить, отдыхать и планировать день.',bg:'assets/backgrounds/tatami-home.webp',activities:['Приготовить еду','Убраться','Отдохнуть']},
-  {id:'academy',name:'Академия',icon:'🎓',area:'Восток',desc:'Учебный двор, классы и тренировочные занятия для шиноби.',bg:'assets/backgrounds/academy-courtyard.webp',activities:['Посетить занятие','Повторить основы','Помочь ученикам']},
+  {id:'academy',name:'Академия',icon:'🎓',area:'Восток',desc:'Учебный двор, классы и тренировочные занятия для шиноби.',bg:'assets/backgrounds/academy-training-courtyard.webp',activities:['Посетить занятие','Повторить основы','Помочь ученикам']},
   {id:'campsite',name:'Лесной привал',icon:'🏕️',area:'За воротами',desc:'Тихая стоянка у реки для короткого отдыха во время вылазок.',bg:'assets/backgrounds/campsite.webp',activities:['Разбить лагерь','Приготовить ужин','Отдохнуть у костра']},
   {id:'bathhouse',name:'Термальный сад',icon:'♨️',area:'Юг',desc:'Тихая общественная зона отдыха с каменными дорожками и горячими источниками.',bg:'assets/backgrounds/bathhouse-garden.webp',activities:['Отдохнуть','Послушать воду','Поговорить']},
   {id:'dojo',name:'Зал додзё',icon:'🥋',area:'Восток',desc:'Крытый зал для спокойных упражнений, растяжки и командной подготовки.',bg:'assets/backgrounds/rain-training.webp',activities:['Отработать стойку','Тренировать контроль','Наблюдать за занятием']},
@@ -298,6 +298,7 @@ function createInitialState(player = {}) {
     companions: [],
     memories: {},
     dialogues: {},
+    ai: {version:2,enabled:true,turns:0,inbox:[],lastInitiativeByCharacter:{},characterContext:{},lastInitiativeDay:0,initiativeCount:0,lastOpeningByCharacter:{}},
     storage: {fridge:[]},
     inventory: [
       {id:'tea',name:'Зелёный чай',desc:'Ароматный чай для спокойного перерыва.',qty:2,kind:'gift'},
@@ -321,8 +322,8 @@ function createInitialState(player = {}) {
     npcShuffle: Math.floor(Math.random()*100000),
     pets: [],
     phone: {app:'home',tab:'feed',posts:[],messages:[],videoViews:[],activeVideo:'',lastPostAction:0},
-    settings: {autosave:true,animations:true,textSize:'normal',contrast:'normal',musicLink:true,confirmReset:true,showNames:true,musicVolume:55,effectVolume:70,languageIndex:0,romanceFadeToBlack:true,hideSensitiveText:true},
-    ui: {screen:'world',view:'world',targetId:'',sceneCharacterId:'hinata',lastActionText:'',lastActionResult:'Ты прибыл в Коноху. Напиши, куда хочешь пойти, что сделать или с кем поговорить.',showHelp:true,drawerOpen:false,questTab:'active',bagTab:'all',selectedItemId:'',profileArtIndex:0}
+    settings: {autosave:true,animations:true,localAI:true,textSize:'normal',contrast:'normal',musicLink:true,confirmReset:true,showNames:true,musicVolume:55,effectVolume:70,languageIndex:0,romanceFadeToBlack:true,hideSensitiveText:true},
+    ui: {screen:'world',view:'world',targetId:'',sceneCharacterId:'hinata',sceneEvent:null,lastActionText:'',lastActionResult:'Ты прибыл в Коноху. Напиши, куда хочешь пойти, что сделать или с кем поговорить.',showHelp:true,drawerOpen:false,questTab:'active',bagTab:'all',selectedItemId:'',profileArtIndex:0}
   };
 }
 
@@ -352,6 +353,7 @@ function normalizeState(input) {
     relationships: input.relationships && typeof input.relationships === 'object' ? input.relationships : {},
     memories: input.memories && typeof input.memories === 'object' ? input.memories : {},
     dialogues: input.dialogues && typeof input.dialogues === 'object' ? input.dialogues : {},
+    ai: {version:2,enabled:input.ai?.enabled!==false,turns:Math.max(0,Number(input.ai?.turns)||0),inbox:Array.isArray(input.ai?.inbox)?input.ai.inbox.slice(-20):[],lastInitiativeByCharacter:input.ai?.lastInitiativeByCharacter&&typeof input.ai.lastInitiativeByCharacter==='object'?input.ai.lastInitiativeByCharacter:{},characterContext:input.ai?.characterContext&&typeof input.ai.characterContext==='object'?input.ai.characterContext:{},lastInitiativeDay:Math.max(0,Number(input.ai?.lastInitiativeDay)||0),initiativeCount:Math.max(0,Number(input.ai?.initiativeCount)||0),lastOpeningByCharacter:input.ai?.lastOpeningByCharacter&&typeof input.ai.lastOpeningByCharacter==='object'?input.ai.lastOpeningByCharacter:{}},
     inventory: Array.isArray(input.inventory) ? input.inventory : base.inventory,
     scroll: Array.isArray(input.scroll) ? input.scroll : base.scroll,
     feed: Array.isArray(input.feed) ? input.feed : base.feed,
@@ -689,12 +691,222 @@ function maybeQueueRelationshipInitiative(state,oldDay,oldMinute) {
 
 return { ROMANCE_PROFILES, DATE_ACTIVITIES, canRomance, getRelationship, completeRomanticDate, confessFeelings, resolveInitiative, maybeQueueRelationshipInitiative };
 },
+"src/core/ai-director.js": function(__require) {
+const { CHARACTERS } = __require("src/data/characters.js");
+const { getBond,addFeed } = __require("src/core/store.js");
+const { getLocation } = __require("src/data/world.js");
+
+
+
+const LOCAL_AI_VERSION = 2;
+const LOCAL_AI_LABEL = 'Локальный ИИ-мастер';
+
+function ensureAIState(state) {
+  if (!state || typeof state !== 'object') return null;
+  const current = state.ai && typeof state.ai === 'object' ? state.ai : {};
+  current.version = LOCAL_AI_VERSION;
+  current.enabled = current.enabled !== false;
+  current.turns = Math.max(0, Number(current.turns) || 0);
+  current.inbox = Array.isArray(current.inbox) ? current.inbox.slice(-20) : [];
+  current.lastInitiativeByCharacter = current.lastInitiativeByCharacter && typeof current.lastInitiativeByCharacter === 'object' ? current.lastInitiativeByCharacter : {};
+  current.characterContext = current.characterContext && typeof current.characterContext === 'object' ? current.characterContext : {};
+  current.lastInitiativeDay = Math.max(0, Number(current.lastInitiativeDay) || 0);
+  current.initiativeCount = Math.max(0, Number(current.initiativeCount) || 0);
+  current.lastOpeningByCharacter = current.lastOpeningByCharacter && typeof current.lastOpeningByCharacter === 'object' ? current.lastOpeningByCharacter : {};
+  state.ai = current;
+  return current;
+}
+
+const hash = value => [...String(value)].reduce((n,ch)=>((n*31)+ch.charCodeAt(0))|0,17);
+const dayPart = minute => {
+  const hour = Math.floor((Number(minute) || 0) / 60) % 24;
+  return hour < 5 ? 'ночью' : hour < 11 ? 'утром' : hour < 17 ? 'днём' : hour < 21 ? 'вечером' : 'поздно вечером';
+};
+const isFemale = value => (value?.gender || value?.player?.gender) !== 'male';
+const playerForm = (state, feminine, masculine) => isFemale(state?.player) ? feminine : masculine;
+const npcForm = (character, feminine, masculine) => isFemale(character) ? feminine : masculine;
+
+function getNpcContextOpening(state, character, bond, meta = {}) {
+  if (!state || !character || state.settings?.localAI === false || state.ai?.enabled === false) return '';
+  const stamina = Number(state.player?.stats?.stamina) || 0;
+  const hour = Math.floor((Number(state.world?.minute) || 0) / 60) % 24;
+  const weather = state.world?.weather || 'sunny';
+  const place = getLocation(state.world?.location);
+  const recent = (meta.recent || []).at(-1);
+  const facts = meta.playerFacts || {};
+  const seed = Math.abs(hash(`${character.id}:${state.world?.day}:${state.world?.minute}:${meta.turnCount || 0}:${bond?.friendship || 0}:${bond?.trust || 0}`));
+
+  if ((bond.irritation || 0) >= 28) {
+    return npcForm(character, 'Я не хочу давить на тебя. Если захочешь поговорить, я готова выслушать.', 'Я не хочу давить на тебя. Если захочешь поговорить, я готов выслушать.');
+  }
+  if (stamina <= 22 && (bond.friendship || 0) >= 18) {
+    const tired = playerForm(state, 'уставшей', 'уставшим');
+    const rested = playerForm(state, 'успела', 'успел');
+    return [
+      `Ты сегодня выглядишь ${tired}. Не загоняй себя — передышка тоже часть хорошей подготовки. Как самочувствие?`,
+      `У тебя, кажется, выдался насыщенный день. Ты ${rested} хоть немного отдохнуть?`,
+      `Судя по всему, сил осталось немного. Может, сначала найдём спокойное место и переведём дух?`
+    ][seed % 3];
+  }
+
+  if (recent && recent.kind === 'conflict' && Number(state.world?.day) - Number(recent.day) <= 1) {
+    return npcForm(character, 'Я ещё вспоминала наш прошлый разговор. Надеюсь, у тебя получилось немного разобраться в той ситуации. Как всё теперь?', 'Я ещё вспоминал наш прошлый разговор. Надеюсь, у тебя получилось немного разобраться в той ситуации. Как всё теперь?');
+  }
+  if (recent && ['danger','unexpected','news'].includes(recent.kind) && Number(state.world?.day) - Number(recent.day) <= 1) {
+    return `Кстати, я помню, что ты ${playerForm(state,'рассказывала','рассказывал')} о недавнем происшествии. Появились какие-нибудь новости?`;
+  }
+  if ((bond.friendship || 0) >= 22 && Number(meta.lastFactMentionDay ?? -99) !== Number(state.world?.day)) {
+    if (facts.goal) return `Как продвигается твоя цель — ${facts.goal}? Получилось сделать ещё один шаг?`;
+    if (facts.worry) return `Ты недавно говорил о том, что тебя беспокоит: ${facts.worry}. Стало хоть немного легче?`;
+    if (facts.skill) return `Я помню, что у тебя хорошо получается ${facts.skill}. Удалось применить это в последнее время?`;
+    if (facts.favorite) return `Ты ${playerForm(state,'рассказывала','рассказывал')}, что особенно любишь ${facts.favorite}. Недавно ${playerForm(state,'находила','находил')} время для этого?`;
+    if (facts.hobby) return `Как продвигается твоё увлечение — ${facts.hobby}? Всё ещё приносит удовольствие?`;
+    if (facts.plan) return `Ты ${playerForm(state,'собиралась','собирался')} ${facts.plan}. Получилось продвинуться с этим планом?`;
+    if (facts.pet) return `Как поживает твой питомец? Ты ${playerForm(state,'рассказывала','рассказывал')}, что у тебя есть ${facts.pet}.`;
+    if (facts.work) return `Как сейчас дела на работе — ${facts.work}? Не стало слишком много забот?`;
+    if (facts.home) return `Ты ${playerForm(state,'рассказывала','рассказывал')}, что родом из ${facts.home}. Часто вспоминаешь это место?`;
+    if (facts.likes) return npcForm(character, `Я запомнила, что тебе нравится ${facts.likes}. Всё ещё увлекаешься этим?`, `Я запомнил, что тебе нравится ${facts.likes}. Всё ещё увлекаешься этим?`);
+    if (facts.family) return `Как поживают твои близкие? Ты ${playerForm(state,'рассказывала','рассказывал')} мне о своей семье.`;
+  }
+  if (weather === 'rain' && !['home','hospital','library','hokage','ichiraku','tea-house'].includes(place.id)) {
+    return npcForm(character, `Похоже, дождь сегодня не собирается прекращаться. Я бы не отказалась от горячего чая и спокойного разговора. А ты как переносишь такую погоду?`, `Похоже, дождь сегодня не собирается прекращаться. Я бы не отказался от горячего чая и спокойного разговора. А ты как переносишь такую погоду?`);
+  }
+  if (weather === 'snow' && ['main-street','market','gate','garden'].includes(place.id)) {
+    return `Сегодня всё вокруг припорошило снегом. Красиво, но на дорожках нужно быть внимательнее. Ты уже ${playerForm(state,'успела','успел')} прогуляться?`;
+  }
+  if (hour >= 17 && hour < 22 && ['tea-house','garden','river','rooftop'].includes(place.id)) {
+    return `Вечером здесь особенно спокойно. Я иногда прихожу сюда, чтобы привести мысли в порядок. А ты часто выбираешься сюда?`;
+  }
+  if (place.id === 'library' && (character.likes || []).some(item => /книг|истор|свитк|исслед/i.test(item))) {
+    return `Я как раз присматривала здесь кое-что интересное. Ты ищешь конкретную книгу или просто решил заглянуть?`;
+  }
+  if (place.id === 'training' && (character.likes || []).some(item => /тренир|вызов|состязан/i.test(item))) {
+    return `На площадке сегодня тихо. Есть желание немного потренироваться или ты пришёл по другому делу?`;
+  }
+  if (recent && Number(state.world?.day) - Number(recent.day) === 0 && recent.kind === 'interests') {
+    return `Я всё ещё думаю о том, что ты рассказал о своих увлечениях. Здорово, когда у человека есть занятие, которое по-настоящему его захватывает.`;
+  }
+  return '';
+}
+
+function activityFromCharacter(character, state) {
+  const likes = (character.likes || []).join(' ').toLocaleLowerCase('ru-RU');
+  const weather = state?.world?.weather || 'sunny';
+  const hour = Math.floor((Number(state?.world?.minute) || 0) / 60) % 24;
+  const choices = [
+    [/цвет|сад|растен/, {label:'прогулка по саду', place:'сад', indoor:false}],
+    [/книг|истор|свитк|исслед/, {label:'поиск интересной книги', place:'библиотека', indoor:true}],
+    [/чай|кулин|рамен|ед/, {label:'чай и спокойный разговор', place:'чайная', indoor:true}],
+    [/тренир|вызов|состязан/, {label:'небольшая тренировка', place:'площадка', indoor:false}],
+    [/музык|живопис|искусств/, {label:'музыка и творчество', place:'музыкальный зал', indoor:true}],
+    [/рын|ремес|путешеств/, {label:'поход по торговому ряду', place:'рынок', indoor:false}]
+  ];
+  const matched = choices.find(([pattern]) => pattern.test(likes))?.[1];
+  let activity = matched || {label:'небольшая прогулка', place:'главная улица', indoor:false};
+  if (['rain','snow','fog'].includes(weather) && !activity.indoor) {
+    activity = {label:'чай и разговор в тёплом помещении', place:'чайная', indoor:true};
+  }
+  if (hour >= 21 && !activity.indoor) {
+    activity = {label:'спокойный разговор в чайном домике', place:'чайная', indoor:true};
+  }
+  return activity;
+}
+
+function initiativeText(character, activity, state) {
+  const isF = character.gender !== 'male';
+  const playerFree = playerForm(state, 'свободна', 'свободен');
+  const lines = {
+    playful: `Эй, у меня появилась идея: устроить ${activity.label}. Составишь компанию? Думаю, скучно не будет.`,
+    bold: `Я собираюсь заняться делом: ${activity.label}. Если ты ${playerFree}, присоединяйся.`,
+    quiet: `Я ${isF?'хотела':'хотел'} немного выбраться и ${activity.label}. Если тебе тоже хочется спокойной компании, буду ${isF?'рада':'рад'}.`,
+    gentle: `Я подумал${isF?'а':''}, что нам обоим может быть полезно немного отвлечься. Не хочешь вместе устроить ${activity.label}?`,
+    warm: `У меня наконец появилось свободное время. Может, вместе устроим ${activity.label}?`,
+    bright: `У меня есть небольшой план: ${activity.label}! Как тебе идея провести время вместе?`,
+    sharp: `Мне нужен второй взгляд на одну вещь. Предлагаю ${activity.label}. Найдёшь время?`,
+    direct: `Предлагаю ${activity.label}. Если ты ${playerFree}, приходи.` ,
+    formal: `У меня освободилось немного времени. Буду ${isF?'рада':'рад'}, если присоединишься: можно устроить ${activity.label}.`,
+    wise: `Иногда полезно сменить обстановку. Я собираюсь на ${activity.label}. Может быть, это будет кстати и тебе?`,
+    mysterious: `Кажется, сегодня подходящий день для небольшой вылазки. Я думаю про ${activity.label}. Рискнёшь составить компанию?`
+  };
+  return lines[character.style] || lines.warm;
+}
+
+function maybeQueueNpcInitiative(state, oldDay, oldMinute) {
+  if (!state || state.settings?.localAI === false) return null;
+  const ai = ensureAIState(state);
+  if (!ai?.enabled) return null;
+  const day = Number(state.world?.day) || 1;
+  const minute = Number(state.world?.minute) || 0;
+  const crossedNoon = oldDay === day ? oldMinute < 12 * 60 && minute >= 12 * 60 : minute >= 12 * 60;
+  const crossedEvening = oldDay === day ? oldMinute < 18 * 60 && minute >= 18 * 60 : minute >= 18 * 60;
+  if (!crossedNoon && !crossedEvening) return null;
+  if (ai.lastInitiativeDay === day) return null;
+  if (ai.inbox.some(item => item.status === 'pending' || item.status === 'opened')) return null;
+
+  const candidates = CHARACTERS.filter(character => {
+    if (!state.unlocked?.includes(character.id)) return false;
+    const bond = getBond(state, character.id);
+    const lastDay = Number(ai.lastInitiativeByCharacter[character.id] || 0);
+    const hasMet = (bond.meetings || 0) > 0 || state.metCharacters?.includes(character.id);
+    return hasMet && (bond.friendship || 0) >= 28 && (bond.trust || 0) >= 16 && (lastDay === 0 || day - lastDay >= 2);
+  });
+  if (!candidates.length) return null;
+  const roll = Math.abs(hash(`${state.npcShuffle || 0}:${day}:${state.world.actions || 0}:social`)) % 100;
+  if (roll >= 38) return null;
+  const pick = Math.abs(hash(`${day}:${state.world.actions || 0}:${state.world.location}:${candidates.map(item=>item.id).join('|')}`)) % candidates.length;
+  const character = candidates[pick];
+  const activity = activityFromCharacter(character, state);
+  const message = {
+    id: `ai-${day}-${character.id}-${state.world.minute}`,
+    characterId: character.id,
+    day,
+    minute,
+    status: 'pending',
+    title: `Сообщение от ${character.name}`,
+    text: initiativeText(character, activity, state),
+    activityLabel: activity.label,
+    placeHint: activity.place
+  };
+  ai.inbox.unshift(message);
+  ai.inbox = ai.inbox.slice(0, 20);
+  ai.lastInitiativeByCharacter[character.id] = day;
+  ai.lastInitiativeDay = day;
+  ai.initiativeCount += 1;
+  addFeed(state, `${character.name} ${character.gender === 'male' ? 'сам' : 'сама'} написал${character.gender === 'male' ? '' : 'а'} тебе: «${message.text}»`);
+  return message;
+}
+
+function getPendingNpcMessages(state) {
+  return (state?.ai?.inbox || []).filter(item => item.status === 'pending' || item.status === 'opened');
+}
+
+function markNpcMessageOpened(state, messageId) {
+  const ai = ensureAIState(state);
+  const message = ai?.inbox.find(item => item.id === messageId);
+  if (!message || message.status !== 'pending') return null;
+  message.status = 'opened';
+  return message;
+}
+
+function resolveNpcMessage(state, characterId, status = 'answered') {
+  const ai = ensureAIState(state);
+  const message = ai?.inbox.find(item => item.characterId === characterId && (item.status === 'opened' || item.status === 'pending'));
+  if (!message) return null;
+  message.status = status;
+  message.resolvedDay = state.world.day;
+  return message;
+}
+
+return { LOCAL_AI_VERSION, LOCAL_AI_LABEL, ensureAIState, getNpcContextOpening, maybeQueueNpcInitiative, getPendingNpcMessages, markNpcMessageOpened, resolveNpcMessage };
+},
 "src/core/life.js": function(__require) {
 const { WEATHER,SEASONS,LOCATIONS,getLocation } = __require("src/data/world.js");
 const { getBond,updateBond,addFeed,addItem,removeItem } = __require("src/core/store.js");
 const { CHARACTERS } = __require("src/data/characters.js");
 const { ensureDailyBoard,recordDailyProgress,gainSkillXP } = __require("src/core/progression.js");
 const { maybeQueueRelationshipInitiative } = __require("src/core/relationships.js");
+const { maybeQueueNpcInitiative } = __require("src/core/ai-director.js");
+
 
 
 
@@ -794,6 +1006,7 @@ function advanceTime(state,minutes) {
   }
   updateNpcPositions(state,false);
   maybeQueueRelationshipInitiative(state,oldDay,oldMinute);
+  maybeQueueNpcInitiative(state,oldDay,oldMinute);
   return state;
 }
 
@@ -2500,13 +2713,15 @@ const { tickAction,getNpcLocation } = __require("src/core/life.js");
 const { getLocation } = __require("src/data/world.js");
 const { EXPANDED_DIALOGUE_LOOKUP,ALL_EXPANDED_REPLY_BANK,ALL_RECIPROCAL_QUESTIONS } = __require("src/data/dialogue-expansion.js");
 const { CONVERSATION_ACTIONS,ACTION_REPLY_BANK } = __require("src/data/conversation-actions.js");
+const { ensureAIState,getNpcContextOpening } = __require("src/core/ai-director.js");
+
 
 
 
 
 
 const INTENTS = [
-  ['howAre',/(?:как\s+(?:у\s+тебя\s+)?дела|как\s+ты(?:\s+себя\s+(?:чувствуешь|ощущаешь))?(?![а-яё])(?!\s+(?:считаешь|думаешь|полагаешь|обычно|принимаешь|предпочитаешь|хочешь|можешь|умеешь|проводишь|отдыхаешь|занимаешься|выбираешь|относишься|сохраняешь|понимаешь))|как\s+поживаешь|как\s+настроение|как\s+самочувствие|как\s+проходит\s+день|как\s+жизнь|как\s+ты\s+сегодня|как\s+самочувствие\s+после|как\s+прошла\s+эта\s+неделя|как\s+прошел\s+этот\s+день|как\s+прошёл\s+этот\s+день|не\s+слишком\s+устал|не\s+слишком\s+устала|удалось\s+сегодня.*отдохнуть|смогла\s+отдохнуть|у\s+тебя\s+сегодня\s+хорошее\s+настроение|все\s+ли\s+у\s+тебя\s+хорошо|всё\s+ли\s+у\s+тебя\s+хорошо)/i],
+  ['howAre',/(?:как\s+(?:у\s+тебя\s+)?дела|как\s+ты(?:\s+себя\s+(?:чувствуешь|ощущаешь))?(?![а-яё])(?!\s+(?:считаешь|думаешь|полагаешь|обычно|принимаешь|предпочитаешь|хочешь|можешь|умеешь|проводишь|отдыхаешь|занимаешься|выбираешь|относишься|сохраняешь|понимаешь))|как\s+поживаешь|как\s+настроение|как\s+самочувствие|как\s+проходит\s+день|как\s+прошел\s+(?:твой\s+)?день|как\s+прошёл\s+(?:твой\s+)?день|как\s+прошла\s+(?:твоя\s+)?смена|как\s+жизнь|как\s+ты\s+сегодня|как\s+самочувствие\s+после|как\s+прошла\s+эта\s+неделя|как\s+прошел\s+этот\s+день|как\s+прошёл\s+этот\s+день|не\s+слишком\s+устал|не\s+слишком\s+устала|удалось\s+сегодня.*отдохнуть|смогла\s+отдохнуть|у\s+тебя\s+сегодня\s+хорошее\s+настроение|все\s+ли\s+у\s+тебя\s+хорошо|всё\s+ли\s+у\s+тебя\s+хорошо)/i],
   ['insult',/(заткнись|отстань|ненавижу|тупая|дура|идиот|бесполезн|молчи уже|замолчи|надоело.*слушать|поступил.*неприятно|не хочу.*видеть|глупо.*с твоей стороны|ты переходишь границ|не собираюсь.*терпеть|не разговаривай.*тоном|ты мне противна|ты ведешь себя грубо|ты ведёшь себя грубо)/i],
   ['boundary',/(пошл|неприлич|интим|секс|раздень|раздевай|покажи тело|эрот|неуместн|неудобный вопрос|личн.*вопрос|границ|некомфорт|смен(им|ить) тему|не хочу обсуждать|не спрашивай|неприятно.*обсуждать|уважительн.*общен|друг(ую|ую)? тему|поговорим.*другом|чем-нибудь другом|грудь|трогаю тебя|трогать тебя|лапа(ю|ть)|прикасаюсь к телу|попытк.*поцел|поцелуй)/i],
   ['introduce',/(меня зовут|зови меня|можно просто звать|можешь звать меня|я по имени|представлюсь|представиться|меня обычно называют|давай познакомимся|давай знакомиться|позволь представиться|для друзей я|мое имя|моё имя|я [а-яё-]{2,24}, приятно познакомиться|позволь назвать свое имя|позволь назвать своё имя)/i],
@@ -2560,6 +2775,38 @@ const EFFECTS = {
 };
 
 const normalize = value => String(value || '').toLocaleLowerCase('ru-RU').replace(/ё/g,'е').trim();
+
+function npcGenderize(text,char) {
+  if (char?.gender !== 'male') return text;
+  const replacements = [
+    ['Она ', 'Он '], ['она ', 'он '], ['Её ', 'Его '], ['её ', 'его '],
+    ['согласилась', 'согласился'], ['вспоминала', 'вспоминал'], ['собиралась', 'собирался'],
+    ['закончила', 'закончил'], ['позволила', 'позволил'], ['рассказала', 'рассказал'],
+    ['хотела', 'хотел'], ['могла', 'мог'], ['решила', 'решил'], ['предпочла', 'предпочёл'],
+    ['Поняла', 'Понял'], ['поняла', 'понял'], ['Рада ', 'Рад '], ['рада ', 'рад '],
+    ['готова', 'готов'], ['сама ', 'сам '], ['имела в виду', 'имел в виду'],
+    ['отказалась', 'отказался'], ['написала', 'написал']
+  ];
+  let result=String(text||'');
+  for (const [from,to] of replacements) result=result.split(from).join(to);
+  return result;
+}
+
+function addressPlayer(text,player) {
+  if (player?.gender !== 'female') return text;
+  const forms = {
+    'устал':'устала','уставшим':'уставшей','уставший':'уставшая','успел':'успела',
+    'пришёл':'пришла','пришел':'пришла','приехал':'приехала','прибыл':'прибыла',
+    'рассказал':'рассказала','сказал':'сказала','поделился':'поделилась','готов':'готова',
+    'предпочёл':'предпочла','предпочел':'предпочла','согласен':'согласна','один':'одна',
+    'сам':'сама','занимался':'занималась','решил':'решила','выбрал':'выбрала','забыл':'забыла',
+    'опоздал':'опоздала','потерял':'потеряла','заблудился':'заблудилась','родился':'родилась'
+  };
+  let result=String(text||'');
+  result=result.replace(/(ты\s+(?:(?:уже|сегодня|вчера|наконец|сам|наверное|действительно)\s+){0,3})([а-яё-]+)(?=$|[\s.,!?…])/giu,(match,prefix,word)=>prefix+(forms[word.toLocaleLowerCase('ru-RU')]||word));
+  result=result.replace(/(выглядишь\s+)уставшим/giu,'$1уставшей').replace(/(этому\s+)научился/giu,'$1научилась').replace(/(к\s+этому\s+)пришёл/giu,'$1пришла');
+  return result;
+}
 const choose = (list,seed=0) => list[Math.abs(seed) % list.length];
 const hash = value => [...String(value)].reduce((n,ch)=>((n*31)+ch.charCodeAt(0))|0,7);
 const replySeed = (state,char,kind,raw,meta={}) => hash(`${char.id}:${kind}:${raw}:${meta.turnCount||0}:${state?.world?.day||1}:${state?.world?.minute||0}`);
@@ -2571,17 +2818,24 @@ function trimFact(value) {
 function capturePlayerFact(raw,meta={},kind='default') {
   const text=String(raw||'').trim();
   const rules=[
+    ['worry',/(?:меня\s+(?:беспокоит|тревожит)|я\s+переживаю\s+из-за|я\s+волнуюсь\s+из-за)\s+([^.!?]{2,90})/i],
+    ['skill',/(?:я\s+умею|у\s+меня\s+хорошо\s+получается|моя\s+сильная\s+сторона\s*[-—:]?\s*)([^.!?]{2,90})/i],
+    ['favorite',/(?:мой\s+любимый\s+[^.!?]{1,35}\s+(?:это|—|-)\s*|моя\s+любимая\s+[^.!?]{1,35}\s+(?:это|—|-)\s*|мне\s+больше\s+всего\s+нравится\s+)([^.!?]{2,90})/i],
+    ['hobby',/(?:я\s+увлекаюсь|моё\s+увлечение\s*[-—:]?\s*|мое\s+увлечение\s*[-—:]?\s*)([^.!?]{2,90})/i],
     ['likes',/(?:я\s+(?:очень\s+)?(?:люблю|обожаю|предпочитаю)|мне\s+(?:очень\s+)?нравится)\s+([^.!?]{2,90})/i],
     ['goal',/(?:я\s+мечтаю\s+(?:о|стать|заняться)?\s*|моя\s+мечта\s*[-—:]?\s*|моя\s+цель\s*[-—:]?\s*|я\s+хочу\s+стать\s+)([^.!?]{2,90})/i],
     ['home',/(?:я\s+(?:родом|приехал|приехала|прибыл|прибыла)\s+из|я\s+(?:недавно\s+)?(?:приехал|приехала|прибыл|прибыла)\s+из|я\s+из)\s+([^.!?]{2,70})/i],
     ['pet',/(?:у\s+меня\s+есть|завел(?:а)?\s+себе|мой\s+питомец\s*[-—:]?\s*)(?=[^.!?]{0,45}(?:кот|кошк|собак|щен|кролик|черепах|ястреб|птиц|питом|животн))([^.!?]{2,70})/i],
-    ['work',/(?:я\s+работаю\s+(?:в|на|как)|моя\s+работа\s*[-—:]?\s*)([^.!?]{2,70})/i]
+    ['work',/(?:я\s+работаю\s+(?:в|на|как)|моя\s+работа\s*[-—:]?\s*)([^.!?]{2,70})/i],
+    ['plan',/(?:сегодня|завтра|на\s+выходных|после\s+работы)?\s*я\s+(?:планирую|собираюсь)\s+([^.!?]{2,80})|я\s+хочу\s+(?:пойти|посетить|зайти|встретиться|тренироваться|учиться|купить|переехать|путешествовать|освоить)\s+([^.!?]{2,80})/i],
+    ['family',/(?:у\s+меня\s+есть|я\s+живу\s+с|моя\s+семья\s*[-—:]?\s*)([^.!?]{2,70}(?:семь[яе]|брат|сестр|родител|дочер|сын|бабуш|дедуш|семь[ею]))/i]
   ];
   for (const [key,pattern] of rules) {
+    if (key==='plan' && /представиться|познакомиться/i.test(text)) continue;
     if (key==='likes' && ['compliment','boundary','pet','joke','disagree','news','insult'].includes(kind)) continue;
     const match=text.match(pattern);
     if (!match) continue;
-    const value=trimFact(match[1]);
+    const value=trimFact(match[1] || match[2]);
     if (!value) continue;
     const facts={...(meta.playerFacts||{}),[key]:value,lastUpdatedAt:Date.now()};
     return {key,value,playerFacts:facts};
@@ -2589,25 +2843,33 @@ function capturePlayerFact(raw,meta={},kind='default') {
   return null;
 }
 
-function playerFactAcknowledgement(char,fact,seed=0) {
+function playerFactAcknowledgement(char,fact,seed=0,player={}) {
+  const playerFemale=player.gender==='female';
   const lines={
-    likes:[`Запомню, что тебе нравится ${fact.value}. Интересно, давно это стало твоим увлечением?`,`Значит, тебе по душе ${fact.value}. А что в этом нравится больше всего?`,`Хорошо, буду иметь в виду: ${fact.value}. Расскажешь, как ты к этому пришёл?`],
-    goal:[`Ты стремишься к тому, чтобы ${fact.value}. Это серьёзная цель. Что уже сделал для неё?`,`Поняла, твоя цель — ${fact.value}. Что сейчас больше всего помогает двигаться к ней?`,`Мне нравится, что у тебя есть направление. Почему именно ${fact.value}?`],
-    home:[`Значит, ты родом из места: ${fact.value}. Сильно отличается от Конохи?`,`Теперь понимаю, откуда ты приехал: ${fact.value}. Чего тебе здесь пока не хватает?`,`Интересно. Что из родных мест ты вспоминаешь чаще всего?`],
+    worry:[`Спасибо, что ${playerFemale?'поделилась':'поделился'} тем, что тебя беспокоит: ${fact.value}. Не обязательно решать всё сразу.`,`Понимаю, что ${fact.value} может занимать мысли. Хочешь спокойно разобрать это по шагам?`,`Я услышала тебя. Что в этой ситуации сейчас кажется самым трудным?`],
+    skill:[`Запомню, что ты умеешь ${fact.value}. Это может пригодиться в наших делах.`,`Значит, твоя сильная сторона — ${fact.value}. Давно этим занимаешься?`,`Здорово, когда знаешь, на что можешь опереться. Где ты этому ${playerFemale?'научилась':'научился'}?`],
+    favorite:[`Запомню, что тебе особенно нравится ${fact.value}. В следующий раз учту это.`,`Теперь знаю кое-что о твоих предпочтениях: ${fact.value}. Часто находишь для этого время?`,`Интересный выбор. Что тебе в этом нравится больше всего?`],
+    hobby:[`Здорово, что ты увлекаешься ${fact.value}. Как давно это стало частью твоей жизни?`,`Буду иметь в виду твоё увлечение — ${fact.value}. Что тебе нравится в нём больше всего?`,`Интересно! Ты занимаешься этим регулярно или когда появляется свободное время?`],
+    likes:[`Запомню, что тебе нравится ${fact.value}. Интересно, давно это стало твоим увлечением?`,`Значит, тебе по душе ${fact.value}. А что в этом нравится больше всего?`,`Хорошо, буду иметь в виду: ${fact.value}. Расскажешь, как ты к этому ${playerFemale?'пришла':'пришёл'}?`],
+    goal:[`Ты стремишься к тому, чтобы ${fact.value}. Это серьёзная цель. Что уже ${playerFemale?'сделала':'сделал'} для неё?`,`Поняла, твоя цель — ${fact.value}. Что сейчас больше всего помогает двигаться к ней?`,`Мне нравится, что у тебя есть направление. Почему именно ${fact.value}?`],
+    home:[`Значит, ты родом из места: ${fact.value}. Сильно отличается от Конохи?`,`Теперь понимаю, откуда ты ${playerFemale?'приехала':'приехал'}: ${fact.value}. Чего тебе здесь пока не хватает?`,`Интересно. Что из родных мест ты вспоминаешь чаще всего?`],
     pet:[`У тебя есть ${fact.value}? Какой у него характер?`,`Здорово, питомцы часто становятся настоящими членами семьи. Как ты о нём заботишься?`,`Запомню. Как давно ${fact.value} живёт рядом с тобой?`],
-    work:[`Значит, ты работаешь: ${fact.value}. Тебе нравится это занятие?`,`Теперь я знаю, чем ты занимаешься: ${fact.value}. Что в этой работе самое интересное?`,`Это многое объясняет. Как ты вообще пришёл к такой работе?`]
+    work:[`Значит, ты работаешь: ${fact.value}. Тебе нравится это занятие?`,`Теперь я знаю, чем ты занимаешься: ${fact.value}. Что в этой работе самое интересное?`,`Это многое объясняет. Как ты вообще пришёл к такой работе?`],
+    plan:[`Значит, ты собираешься ${fact.value}. Уже ${playerFemale?'решила':'решил'}, с чего начнёшь?`,`Запомню твой план: ${fact.value}. Надеюсь, всё получится. Что может помешать?`,`Хорошая мысль. Как поймёшь, что план выполнен?`],
+    family:[`Ты ${playerFemale?'рассказала':'рассказал'} о близких: ${fact.value}. Похоже, они для тебя важны.`,`Спасибо, что ${playerFemale?'поделилась':'поделился'} семейной историей. Вы часто видитесь?`,`Теперь я немного лучше понимаю, кто тебя поддерживает.`]
   };
-  if (fact.key==='goal') return choose([
-    `Поняла, это твоя большая цель: ${fact.value}. Что уже получилось сделать на этом пути?`,
+  const understood = char.gender === 'male' ? 'Понял' : 'Поняла';
+  if (fact.key==='goal') return addressPlayer(npcGenderize(choose([
+    `${understood}, это твоя большая цель: ${fact.value}. Что уже получилось сделать на этом пути?`,
     `Значит, ты хочешь добиться следующего: ${fact.value}. Что сейчас самый трудный шаг?`,
     `Запомню твою цель. Что вдохновило тебя выбрать именно это направление?`
-  ],seed);
-  if (fact.key==='home') return choose([
+  ],seed),char),player);
+  if (fact.key==='home') return addressPlayer(npcGenderize(choose([
     `Теперь знаю, что ты приехал из ${fact.value}. Что тебе больше всего запомнилось оттуда?`,
     `Интересно, значит, твои корни связаны с ${fact.value}. Часто вспоминаешь родные места?`,
-    `Поняла. Коноха сильно отличается от ${fact.value}?`
-  ],seed);
-  return choose(lines[fact.key]||lines.likes,seed);
+    `${understood}. Коноха сильно отличается от ${fact.value}?`
+  ],seed),char),player);
+  return addressPlayer(npcGenderize(choose(lines[fact.key]||lines.likes,seed),char),player);
 }
 
 function pendingQuestionReply(char,raw,meta,state,bond) {
@@ -2618,18 +2880,22 @@ function pendingQuestionReply(char,raw,meta,state,bond) {
   const fact=capturePlayerFact(raw,meta,'contextAnswer');
   if (fact) {
     meta.playerFacts=fact.playerFacts;
-    return playerFactAcknowledgement(char,fact,replySeed(state,char,'answer',raw,meta));
+    return playerFactAcknowledgement(char,fact,replySeed(state,char,'answer',raw,meta),state.player);
   }
   const positive=/^(да|ага|конечно|скорее да|пожалуй)/i.test(clean);
   const negative=/^(нет|неа|скорее нет|пока нет|не совсем)/i.test(clean);
+  const understood=char.gender==='male'?'Понял':'Поняла';
+  const heard=char.gender==='male'?'услышал':'услышала';
+  const ready=char.gender==='male'?'готов':'готова';
   if (positive) return choose([
-    `Поняла. Тогда расскажи немного подробнее — мне интересно, что ты об этом думаешь.`,
-    `Хорошо, я тебя услышала. А что подтолкнуло тебя к такому ответу?`,
-    `Ясно. Не буду торопить тебя с подробностями, но готова послушать.`
+    `${understood}. Тогда расскажи немного подробнее — мне интересно, что ты об этом думаешь.`,
+    `Хорошо, я тебя ${heard}. А что подтолкнуло тебя к такому ответу?`,
+    `Ясно. Не буду торопить тебя с подробностями, но ${ready} послушать.`
   ],replySeed(state,char,'yes',raw,meta));
+  
   if (negative) return choose([
     `Хорошо, значит, пока не так. Не стану настаивать. Что тебе ближе вместо этого?`,
-    `Поняла. Спасибо за честный ответ. А как бы ты предпочёл поступить?`,
+    `${understood}. Спасибо за честный ответ. А как бы ты ${state.player?.gender==='female'?'предпочла':'предпочёл'} поступить?`,
     `Ничего страшного. Иногда ответ меняется со временем. Хочешь объяснить почему?`
   ],replySeed(state,char,'no',raw,meta));
   return choose([
@@ -2641,7 +2907,7 @@ function pendingQuestionReply(char,raw,meta,state,bond) {
 
 function latestPlayerFact(meta={}) {
   const facts=meta.playerFacts||{};
-  const order=['goal','likes','pet','home','work'];
+  const order=['goal','worry','hobby','skill','favorite','likes','pet','home','work'];
   for (const key of order) if (facts[key]) return {key,value:facts[key]};
   return null;
 }
@@ -2770,7 +3036,7 @@ function reciprocalQuestion(char,kind,raw,state,meta={}) {
   let index=Math.abs(replySeed(state,char,kind,raw,meta))%list.length;
   const previous=meta.lastNpcQuestion;
   if (list.length>1 && list[index]===previous) index=(index+1)%list.length;
-  return list[index];
+  return addressPlayer(list[index],state.player);
 }
 
 function ensureNpcQuestion(reply,char,kind,raw,state,meta={}) {
@@ -2807,9 +3073,10 @@ function npcOpeningLine(state,char) {
   const firstLines=first
     ? [`Привет. Я ${char.name}. Кажется, мы раньше не встречались. Как тебя зовут?`,`Здравствуй. Меня зовут ${char.name}. Ты недавно в Конохе?`,`О, новый знакомый! Я ${char.name}. Что привело тебя сюда?`]
     : (fresh[char.style]||fresh.warm);
-  const line=personalized
+  const aiOpening = !first ? getNpcContextOpening(state,char,bond,meta) : '';
+  const line=addressPlayer(npcGenderize(personalized
     ? `Кстати, я помню, ты говорил, что ${familiar.value}. Как у тебя с этим сейчас?`
-    : choose(firstLines,replySeed(state,char,'opening',`${dayPart}:${minute}`,meta));
+    : aiOpening || choose(firstLines,replySeed(state,char,'opening',`${dayPart}:${minute}`,meta)),char),state.player);
   state.dialogueMeta[char.id]={...meta,lastNpcInitiationDay:day,lastNpcInitiationMinute:minute,lastNpcReply:line,pendingQuestion:/[?？]/.test(line)?line:'',lastNpcQuestion:/[?？]/.test(line)?line:'',...(personalized?{lastFactMentionDay:day}:{})};
   return line;
 }
@@ -2872,6 +3139,7 @@ function performConversationAction(state,char,action) {
   const actionHistory={...history,[action]:{day:state.world.day,minute:state.world.minute}};
   state.dialogueMeta[char.id]={...meta,actionHistory};
   tickAction(state,3);
+  reply=addressPlayer(npcGenderize(reply,char),state.player);
   return {playerText,reply,bond:getBond(state,char.id),action,onCooldown};
 }
 
@@ -2908,6 +3176,8 @@ function firstMeetAnswer(char,kind,raw,state) {
   const exactExpanded=EXPANDED_DIALOGUE_LOOKUP.get(normalize(raw).replace(/[!?.,;:…]+$/g,'').replace(/\s+/g,' '))===kind;
   const expanded=exactExpanded || !INTENTS.some(([intent])=>intent===kind) ? expandedReplyFor(char,kind,raw,state,{}) : '';
   if (expanded) return expanded;
+  const adaptive=localAdaptiveReply(char,kind,raw,state,{},{});
+  if (adaptive) return adaptive;
   switch(kind) {
     case 'howAre': return choose(['Спасибо, у меня всё довольно спокойно. День ещё не закончился, так что посмотрим, что будет дальше. А у тебя как?','Нормально, немного устала после дел, но ничего серьёзного. Ты как?','Всё в порядке, спасибо, что спросил. Сегодня много обычных забот.'],hash(char.id+raw+'first-howare'));
     case 'help': return 'Спасибо за предложение. Сначала расскажи, чем именно можешь помочь — я не люблю поручать дела наугад.';
@@ -2968,6 +3238,52 @@ function disposition(char,bond) {
   return 'neutral';
 }
 
+function localAdaptiveReply(char,kind,raw,state,bond,meta={}) {
+  if (state.settings?.localAI===false || state.ai?.enabled===false || !['question','default'].includes(kind)) return '';
+  const clean=normalize(raw);
+  const seed=replySeed(state,char,`adaptive-${kind}`,raw,meta);
+  const likes=char.likes||[];
+  const place=getLocation(state.world.location);
+  if (/(что нам делать|чем займемся|чем займёмся|куда пойдем|куда пойдем|куда пойд[её]м|есть идеи|предложи занятие)/i.test(clean)) {
+    const activity=likes[seed%Math.max(1,likes.length)]||'спокойную прогулку';
+    const suggestions={
+      playful:`Можно придумать что-нибудь с ${activity}: только предупреждаю, я могу превратить обычную прогулку в маленькое приключение.`,
+      quiet:`Я бы выбрала что-нибудь без спешки, связанное с ${activity}. Например, немного прогуляться и поговорить.`,
+      direct:`Предлагаю заняться тем, что нам обоим интересно: ${activity}. Не будем усложнять.`,
+      wise:`Сначала стоит понять, сколько у нас времени и сил. А потом можно выбрать ${activity} — это будет полезнее, чем спешить.`,
+      bright:`У меня есть идея! Давай устроим что-нибудь, связанное с ${activity}. Думаю, получится хороший день!`
+    };
+    return suggestions[char.style]||`У меня есть идея: можно заняться тем, что мне нравится, — ${activity}. Сейчас мы в месте «${place.name}», так что можем начать отсюда.`;
+  }
+  if (/(что ты умеешь|чем ты занимаешься|расскажи о своей работе|какая у тебя работа|твоя профессия)/i.test(clean)) {
+    return `Я ${char.role.toLowerCase()}. ${char.personality} В повседневных делах мне особенно помогают ${likes.slice(0,2).join(' и ')||'внимательность и опыт'}.`;
+  }
+  if (/(как мне поступить|что посоветуешь|дай совет|нужен твой совет|как лучше сделать)/i.test(clean)) {
+    const advice=char.style==='formal'||char.style==='wise'
+      ? 'Сначала отдели то, что точно известно, от предположений. Затем выбери один проверяемый следующий шаг.'
+      : char.style==='bold'||char.style==='direct'
+        ? 'Не откладывай решение, но сначала оцени последствия. Выбери вариант, за который готов отвечать.'
+        : char.style==='gentle'||char.style==='warm'
+          ? 'Не торопись требовать от себя идеального решения. Подумай, что поможет тебе и не навредит другим.'
+          : 'Собери факты, посмотри на ситуацию под другим углом и не бойся попросить помощи.';
+    return `${advice} Если расскажешь чуть больше о ситуации, я смогу ответить точнее.`;
+  }
+  if (/(что ты обо мне помнишь|что помнишь обо мне|что ты запомнила|что ты запомнил)/i.test(clean)) {
+    const facts=meta.playerFacts||{};
+    const entries=Object.entries(facts).filter(([key])=>key!=='lastUpdatedAt').map(([key,value])=>({likes:'твои интересы',goal:'твою цель',home:'откуда ты приехал',pet:'твоего питомца',work:'твою работу',plan:'твой план',family:'то, что ты рассказал о близких'}[key]||key)+`: ${value}`);
+    if (entries.length) return `Я помню то, чем ты сам поделился: ${entries.slice(0,3).join('; ')}. Если что-то изменилось, можешь меня поправить.`;
+    return 'Пока я помню только наши последние разговоры. Расскажи о себе немного больше — я постараюсь не забыть важное.';
+  }
+  if (/(что ты любишь|что тебе нравится больше всего|любимая тема|какие у тебя интересы)/i.test(clean)) {
+    return `Мне особенно интересны ${likes.slice(0,3).join(', ')||'спокойные занятия и новые впечатления'}. Это многое говорит о том, как я предпочитаю проводить свободное время.`;
+  }
+  if (/(какой сейчас день|который час|сколько времени|какое сегодня время)/i.test(clean)) {
+    const h=Math.floor(state.world.minute/60)%24,m=state.world.minute%60;
+    return `Сейчас ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}, день ${state.world.day}. В Конохе ${state.world.weather==='rain'?'идёт дождь':state.world.weather==='snow'?'идёт снег':state.world.weather==='sunny'?'ясная погода':'переменчивая погода'}.`;
+  }
+  return '';
+}
+
 function responseFor(char,kind,raw,state,bond,firstMeet=false) {
   const clean=normalize(raw);
   const liked=char.likes?.find(item=>clean.includes(normalize(item)));
@@ -2992,6 +3308,8 @@ function responseFor(char,kind,raw,state,bond,firstMeet=false) {
   const exactExpanded=EXPANDED_DIALOGUE_LOOKUP.get(normalize(raw).replace(/[!?.,;:…]+$/g,'').replace(/\s+/g,' '))===kind;
   const expanded=exactExpanded || !INTENTS.some(([intent])=>intent===kind) ? expandedReplyFor(char,kind,raw,state,bond,meta) : '';
   if (expanded) return expanded;
+  const adaptive=localAdaptiveReply(char,kind,raw,state,bond,meta);
+  if (adaptive) return adaptive;
   switch(kind) {
     case 'venueRumor': return 'Да, в Конохе появился небольшой музыкальный зал «Лунный фонарь». Там проходят открытые концерты, занятия танцами и творческие вечера — без особых правил, просто место для музыки и выступлений. Я видела афишу у главной улицы. Хочешь однажды заглянуть?';
     case 'howAre': {
@@ -3122,6 +3440,7 @@ function memoryFor(kind,raw) {
 }
 
 function talkToCharacter(state,char,text) {
+  const ai=ensureAIState(state);
   const {kind,raw}=analyzeText(text);
   if (!raw) return {kind:'default',reply:'Не расслышала. Повтори, пожалуйста.',bond:getBond(state,char.id),usedText:''};
   const gestureActions={gestureHugRequest:'hug',gestureHugUnasked:'hug-unasked',gestureHandshake:'handshake',gestureHighfive:'highfive',gestureWave:'wave'};
@@ -3168,18 +3487,20 @@ function talkToCharacter(state,char,text) {
   const contextualAnswer=(!capturedFact && ['default','question'].includes(kind)) ? pendingQuestionReply(char,raw,meta,state,bond) : '';
   let reply=repeatedGreeting
     ? 'Мы совсем недавно уже поздоровались. Ты хотел что-то обсудить?'
-    : capturedFact ? playerFactAcknowledgement(char,capturedFact,replySeed(state,char,'fact',raw,meta))
+    : capturedFact ? playerFactAcknowledgement(char,capturedFact,replySeed(state,char,'fact',raw,meta),state.player)
     : contextualAnswer || (firstMeet ? firstMeetReply(char,kind,raw,state) : responseFor(char,kind,raw,state,bond,false));
   if (firstMeet && !state.knownNames?.[char.id] && (capturedFact || contextualAnswer) && !/как тебя зовут|как мне тебя называть|как к тебе обращаться/i.test(reply)) reply += ' Кстати, как мне тебя называть?';
+  reply=addressPlayer(npcGenderize(reply,char),state.player);
   reply=ensureNpcQuestion(reply,char,kind,raw,state,meta);
   const recent = [...(meta.recent || []),{player:raw,npc:reply,kind,day:state.world.day,minute:state.world.minute}].slice(-8);
   const lastQuestion=(reply.match(/[^?？]*[?？]/g)||[]).at(-1)||'';
   state.dialogueMeta[char.id]={...meta,lastKind:kind,lastMinute:state.world.minute,lastDay:state.world.day,lastEncounterKey:encounterKey,lastPlayerText:raw,lastNpcReply:reply,lastNpcQuestion:lastQuestion.trim(),pendingQuestion:lastQuestion.trim(),recent,turnCount:(meta.turnCount||0)+1,...(kind==='greet'&&!repeatedGreeting?{lastGreetDay:state.world.day,lastGreetMinute:state.world.minute}:{})};
+  if (ai) { const prior=ai.characterContext[char.id]||{}; ai.turns += 1; ai.characterContext[char.id]={lastTopic:kind,lastPlayerText:raw.slice(0,140),lastReply:reply.slice(0,180),lastDay:state.world.day,lastMinute:state.world.minute,turnCount:(prior.turnCount||0)+1,recentTopics:[...(prior.recentTopics||[]),kind].slice(-6),lastMood:state.relationships?.[char.id]?.mood??prior.lastMood??null}; }
   const memory=memoryFor(kind,raw);
   if(memory) addMemory(state,char.id,memory);
   state.ui.targetId=char.id;
   state.ui.pendingGiftId=null;
-  return {kind,reply,bond,usedText:raw,knownName:Boolean(state.knownNames[char.id])};
+  return {kind,reply,bond,usedText:raw,knownName:Boolean(state.knownNames[char.id]),engine:'local-ai'};
 }
 
 return { analyzeText, npcOpeningLine, performConversationAction, talkToCharacter };
@@ -3381,6 +3702,8 @@ const { ACHIEVEMENTS,getAchievementProgress } = __require("src/core/achievements
 const { MAGAZINE_ISSUES } = __require("src/data/secret-magazine.js");
 const { CLOTHING,CLOTHING_BY_ID,CLOTHING_SLOTS,LOOK_TO_PRESET,normalizeEquipment } = __require("src/data/clothing.js");
 const { canRomance,getRelationship,DATE_ACTIVITIES,ROMANCE_PROFILES } = __require("src/core/relationships.js");
+const { getPendingNpcMessages } = __require("src/core/ai-director.js");
+
 
 
 
@@ -3447,15 +3770,23 @@ function renderWorld(state) {
     const src = activeCharacter.art?.[0]?.src;
     if (src && !state.gallerySeen.characters[activeCharacter.id].includes(src)) state.gallerySeen.characters[activeCharacter.id].push(src);
   }
-  const lastChat = activeCharacter ? (state.dialogues[activeCharacter.id]||[]).slice(-1)[0] : null;
-  const speaker = lastChat?.from==='npc' ? activeCharacter?.name : 'Игровой мастер';
-  const narration = lastChat?.from==='npc' ? lastChat.text : (state.ui.lastActionResult || `${place.desc} Ты можешь осмотреться, поговорить с тем, кто рядом, или отправиться дальше.`);
+  const history = activeCharacter ? (state.dialogues[activeCharacter.id]||[]).slice(-5) : [];
+  const lastChat = history.at(-1) || null;
+  const sceneEvent = state.ui.sceneEvent;
+  const sceneEventIsCurrent = Boolean(sceneEvent && (!sceneEvent.characterId || sceneEvent.characterId===activeCharacter?.id));
+  // A dialogue reply must not mask every later world action. The scene event
+  // is updated by both composers, while old saves fall back to their last chat.
+  const speaker = sceneEventIsCurrent ? sceneEvent.speaker : (lastChat?.from==='npc' ? activeCharacter?.name : 'Игровой мастер');
+  const narration = sceneEventIsCurrent ? sceneEvent.text : (lastChat?.from==='npc' ? lastChat.text : (state.ui.lastActionResult || `${place.desc} Ты можешь осмотреться, поговорить с тем, кто рядом, или отправиться дальше.`));
+  const dialogueLog = history.length ? `<section class="rp-dialogue-log" aria-label="История последнего разговора"><div class="rp-dialogue-log-head"><span>ПОСЛЕДНИЕ РЕПЛИКИ</span><small>${escapeHTML(activeCharacter?.name||'')}</small></div><div class="rp-dialogue-log-list">${history.map(entry=>`<div class="rp-dialogue-bubble ${entry.from==='player'?'from-player':'from-npc'}"><small>${entry.from==='player'?'ТЫ':escapeHTML(activeCharacter?.name||'СОБЕСЕДНИК')}</small><p>${escapeHTML(entry.text)}</p></div>`).join('')}</div></section>` : '';
   const dangerMap = {forest:'forest-ambusher',gate:'road-rogue',campsite:'masked-scout'};
   const enemyId = dangerMap[place.id] || '';
   const enemyVisible = Boolean(enemyId && ((state.world.day * 13 + state.world.actions * 7 + state.world.minute) % 4 === 1));
   const ambientEnemy = enemyVisible ? getEnemy(enemyId) : null;
   const ambientPet = state.pets?.[0];
   const foundIssues = state.collectibles?.unlockedIssues || [];
+  const aiMessages = getPendingNpcMessages(state);
+  const aiInitiatives = aiMessages.length ? `<section class="ai-initiative-stack" aria-label="Сообщения от знакомых">${aiMessages.slice(0,2).map(message=>{const person=getCharacter(message.characterId);return `<article class="ai-initiative-card"><span class="ai-initiative-icon">✉</span><div class="ai-initiative-copy"><small>ЛОКАЛЬНЫЙ ИИ · СООБЩЕНИЕ ОТ ${escapeHTML(person?.name||'ЗНАКОМОГО')}</small><b>${escapeHTML(message.title||'Новое сообщение')}</b><p>${escapeHTML(message.text)}</p></div><div class="ai-initiative-actions"><button class="btn btn-primary" data-action="open-ai-message" data-id="${escapeHTML(message.id)}">Ответить</button><button class="btn btn-ghost" data-action="dismiss-ai-message" data-id="${escapeHTML(message.id)}">Позже</button></div></article>`}).join('')}</section>` : '';
   let secretSearch='';
   if (place.id==='library' && !state.collectibles?.magazineFound) secretSearch='<button class="secret-find-btn" data-action="discover-magazine">🔎 Осмотреть старый стеллаж</button>';
   else if (place.id==='archive' && state.collectibles?.magazineFound && !foundIssues.includes('issue-02')) secretSearch='<button class="secret-find-btn" data-action="find-magazine-issue" data-id="issue-02">📜 Проверить папку старых заметок</button>';
@@ -3463,7 +3794,7 @@ function renderWorld(state) {
   return `<section class="rp-full-scene" aria-label="Игровая сцена">
       <img class="rp-full-bg" src="${escapeHTML(sceneImage||'assets/backgrounds/konoha-main.webp')}" alt="${escapeHTML(place.name)}" loading="eager" decoding="async">
       <div class="rp-full-vignette"></div>
-      <div class="rp-hud-top"><span class="rp-chip"><img src="assets/ui/generated/location.png" alt="">${escapeHTML(place.name)}</span><span class="rp-chip">${weather.icon} ${weather.label} · ${seasonLabel(state)} · ${clockLabel(state.world.minute)}</span><span class="rp-chip">День ${state.world.day}</span></div>
+      <div class="rp-hud-top"><span class="rp-chip"><img src="assets/ui/generated/location.png" alt="">${escapeHTML(place.name)}</span><span class="rp-chip">${weather.icon} ${weather.label} · ${seasonLabel(state)} · ${clockLabel(state.world.minute)}</span><span class="rp-chip">День ${state.world.day}</span>${state.settings?.localAI!==false?'<span class="ai-engine-chip">ИИ · память и инициативы</span>':''}</div>
       <div class="rp-health-hud"><span>♥ ${stats.hp??100} HP</span><span>◈ ${stats.stamina} EN</span></div>
       ${activeCharacter?`<button class="rp-cutout" data-action="open-person" data-id="${activeCharacter.id}" aria-label="Открыть досье: ${escapeHTML(activeCharacter.name)}"><img src="${escapeHTML(activeCharacter.art?.[0]?.src||'')}" alt="${escapeHTML(activeCharacter.name)}"><span class="rp-cutout-name"><b>${escapeHTML(activeCharacter.name)}</b><small>${escapeHTML(activeCharacter.role)}</small></span></button>`:''}
       ${ambientPet?`<div class="rp-full-pet" title="${escapeHTML(ambientPet.name)}">${getPetImage(ambientPet)?`<img src="${escapeHTML(getPetImage(ambientPet))}" alt="${escapeHTML(ambientPet.name)}">`:ambientPet.icon||'🐾'}</div>`:''}
@@ -3471,9 +3802,11 @@ function renderWorld(state) {
       <div class="rp-place-title"><small>СЕЙЧАС В КОНОХЕ</small><h2>${escapeHTML(place.name)}</h2><p>${escapeHTML(place.desc)}</p></div>
       <div class="rp-scene-bottom"><div class="rp-speaker-line"><b>${escapeHTML(speaker)}</b><span>${activeCharacter?`Рядом · ${escapeHTML(activeCharacter.name)}`:'Тихая сцена'}</span></div><p data-typewriter>${escapeHTML(narration)}</p></div>
     </section>
+    ${dialogueLog}
+    ${aiInitiatives}
     <section class="rp-control-deck">
-      <form id="world-action-form" class="rp-text-action"><label><span>СВОБОДНОЕ ДЕЙСТВИЕ</span><small>Пиши, что делаешь, куда идёшь или что исследуешь</small></label><textarea name="action" rows="2" maxlength="700" placeholder="Например: осматриваю витрину, затем захожу в цветочную лавку…" required>${escapeHTML(state.ui.lastActionText||'')}</textarea><button class="btn btn-primary" type="submit">Выполнить ↗</button></form>
-      <form id="world-dialogue-form" class="rp-text-dialogue"><label><span>ТВОЯ РЕПЛИКА</span><small>${activeCharacter?`Разговор с ${escapeHTML(activeCharacter.name)} · только ручной ввод`:'Рядом сейчас никого нет'}</small></label>${activeCharacter?`<input type="hidden" name="characterId" value="${activeCharacter.id}"><textarea name="message" rows="2" maxlength="700" placeholder="Напиши своими словами, что говоришь…" required></textarea><button class="btn btn-soft" type="submit">Сказать ➤</button>`:`<div class="rp-empty-talk">Персонаж появится в этой сцене, когда окажется в локации. Можно отправиться по карте или немного подождать.</div><button class="btn btn-soft" type="button" data-view="map">Открыть карту</button>`}</form>
+      <form id="world-action-form" class="rp-text-action"><label><span>ДЕЙСТВИЕ В МИРЕ</span><small>Перемещение, осмотр, тренировка, жест или взаимодействие со сценой</small></label><textarea name="action" rows="2" maxlength="700" placeholder="Например: осматриваю витрину, затем захожу в цветочную лавку…" required>${escapeHTML(state.ui.lastActionText||'')}</textarea><button class="btn btn-primary" type="submit">Выполнить ↗</button></form>
+      <form id="world-dialogue-form" class="rp-text-dialogue"><label><span>РАЗГОВОР</span><small>${activeCharacter?`Отдельная реплика для ${escapeHTML(activeCharacter.name)} · не расходует действие мира`:'Рядом сейчас никого нет'}</small></label>${activeCharacter?`<input type="hidden" name="characterId" value="${activeCharacter.id}"><textarea name="message" rows="2" maxlength="700" placeholder="Напиши своими словами, что говоришь…" required></textarea><button class="btn btn-soft" type="submit">Сказать ➤</button>`:`<div class="rp-empty-talk">Персонаж появится в этой сцене, когда окажется в локации. Можно отправиться по карте или немного подождать.</div><button class="btn btn-soft" type="button" data-view="map">Открыть карту</button>`}</form>
     </section>
     <div class="rp-bottom-shortcuts"><button data-view="locations"><img src="assets/ui/generated/location.png" alt="">Локации</button><button data-view="map"><img src="assets/ui/generated/location.png" alt="">Карта</button><button data-view="scroll"><img src="assets/ui/generated/scroll-case.png" alt="">Задания</button><button data-view="gallery"><img src="assets/ui/generated/journal.png" alt="">Галерея</button><button data-view="achievements"><img src="assets/ui/generated/trophy.png" alt="">Достижения</button>${state.collectibles?.magazineFound?'<button data-view="magazine"><img src="assets/ui/generated/journal.png" alt="">Альманах</button>':''}${secretSearch}<button data-action="skip-time" data-hours="1"><img src="assets/ui/generated/pause.png" alt="">+1 час</button>${['training','forest','gate','campsite'].includes(place.id)?'<button data-action="patrol">🥋 Учебный патруль</button>':''}</div>`;
 }
@@ -3512,6 +3845,7 @@ function renderSettingsPage(state) {
   return `${heading('Настройки','Тёмно-фиолетовая тема, розовые акценты и параметры сохранения.')}
     <section class="panel-card ref-settings-card settings-ornate"><div class="ref-section-title"><span class="ref-section-icon">⚙</span><div><small>ОБЩИЕ ПАРАМЕТРЫ</small><h3>Игровой процесс</h3></div></div>
       <label class="setting-row"><span><b>Автосохранение</b><small>Записывать прогресс после действий</small></span><input class="switch" type="checkbox" data-setting="autosave" ${s.autosave?'checked':''}></label>
+      <label class="setting-row"><span><b>Локальный ИИ-мастер</b><small>Контекстные ответы, память о разговорах и инициативы знакомых. Работает без API-ключа.</small></span><input class="switch" type="checkbox" data-setting="localAI" ${s.localAI!==false?'checked':''}></label>
       <label class="setting-row"><span><b>Показывать имена персонажей</b><small>Подписи над фигурами в игровых сценах</small></span><input class="switch" type="checkbox" data-setting="showNames" ${s.showNames!==false?'checked':''}></label>
       <label class="setting-row"><span><b>Анимации</b><small>Плавные переходы и эффекты сцены</small></span><input class="switch" type="checkbox" data-setting="animations" ${s.animations?'checked':''}></label>
       <label class="setting-row"><span><b>Скрывать романтические эпизоды</b><small>Нейтральный переход сцены без подробностей</small></span><input class="switch" type="checkbox" data-setting="romanceFadeToBlack" ${s.romanceFadeToBlack!==false?'checked':''}></label>
@@ -3579,6 +3913,13 @@ function renderPersonDetail(state,character) {
   if(currentArt?.src&&!state.gallerySeen.characters[character.id].includes(currentArt.src)) state.gallerySeen.characters[character.id].push(currentArt.src);
   const knownSince=state.meetingHistory?.[character.id]?.firstDay;
   const gifts=state.giftHistory?.[character.id]||[];
+  const hasAiThread=(state.ai?.inbox||[]).some(item=>item.characterId===character.id && ['opened','answered'].includes(item.status));
+  const remembered=state.dialogueMeta?.[character.id]?.playerFacts||{};
+  const rememberedLabels={goal:'Твоя цель',worry:'Что тебя беспокоит',hobby:'Увлечение',skill:'Умение',favorite:'Любимое',likes:'Интересы',pet:'Питомец',home:'Родные места',work:'Работа',plan:'План',family:'Семья'};
+  const rememberedEntries=Object.entries(remembered).filter(([key,value])=>key!=='lastUpdatedAt'&&rememberedLabels[key]&&typeof value==='string'&&value.trim());
+  const recentTopics=state.ai?.characterContext?.[character.id]?.recentTopics||[];
+  const topicLabels={howAre:'Самочувствие',greet:'Приветствия',about:'Личность',dreams:'Мечты',team:'Команда',missions:'Задания',village:'Коноха',clan:'Клан',values:'Принципы',favorites:'Предпочтения',routine:'Распорядок',feelings:'Чувства',friendship:'Дружба',learning:'Обучение',strategy:'Планы',nature:'Природа',festivals:'Праздники',books:'Книги',music:'Музыка',food:'Еда',travel:'Путешествия',memories:'Воспоминания',default:'Свободный разговор'};
+  const memoryPanel=rememberedEntries.length||recentTopics.length?`<section class="panel-card dossier-ai-memory"><div class="card-head"><h3>Что ${character.gender==='male'?'он':'она'} помнит о тебе</h3><small>ЛОКАЛЬНЫЙ ИИ · ${rememberedEntries.length} ФАКТОВ</small></div>${rememberedEntries.length?`<div class="dossier-ai-memory-grid">${rememberedEntries.map(([key,value])=>`<div><small>${rememberedLabels[key]}</small><b>${escapeHTML(value)}</b></div>`).join('')}</div>`:'<p>Пока сохранённых личных фактов нет. Они появятся здесь после разговора.</p>'}${recentTopics.length?`<div class="dossier-ai-topics"><small>ПОСЛЕДНИЕ ТЕМЫ РАЗГОВОРОВ</small><div>${[...new Set(recentTopics)].slice(-5).map(topic=>`<span>${escapeHTML(topicLabels[topic]||topic)}</span>`).join('')}</div></div>`:''}<p>Эти детали сохраняются в твоём локальном сохранении и помогают подбирать будущие реплики.</p></section>`:'';
   const stageValue=Math.max(bond.friendship||0,bond.trust||0,bond.respect||0);
   const stageClass=stageValue>=70?'high':stageValue>=35?'mid':'new';
   const meetingText=knownSince?`Знакомы с ${knownSince} дня`:'Дата знакомства пока неизвестна';
@@ -3592,6 +3933,7 @@ function renderPersonDetail(state,character) {
         <dl class="dossier-facts"><div><dt>Статус</dt><dd>${escapeHTML(bond.stage||'Знакомая')}</dd></div><div><dt>Встреч</dt><dd>${bond.meetings||0}</dd></div><div><dt>Знакомы</dt><dd>${escapeHTML(meetingText)}</dd></div><div><dt>Энергия</dt><dd>Неизвестна</dd></div><div><dt>Настроение</dt><dd>${isHere?'Можно понять по поведению':'Неизвестно'}</dd></div><div><dt>Личные деньги</dt><dd>Неизвестно</dd></div></dl>
         <div class="dossier-likes"><b>Что известно</b><p>Нравится: ${character.likes.map(escapeHTML).join(', ')||'Пока неизвестно'}</p><p>Характер: ${escapeHTML(character.personality)}</p><p>Не любит: ${escapeHTML(character.dislikes||'Пока не выяснено')}</p></div>
         ${state.companions?.includes(character.id)?'<div class="companion-state">Входит в ближний круг</div>':(bond.friendship>=35&&bond.trust>=25?`<button class="btn btn-soft full-width" data-action="invite-companion" data-id="${character.id}">Пригласить в ближний круг</button>`:'')}
+        ${(isHere||hasAiThread)?`<button class="btn btn-primary full-width" data-action="open-conversation" data-id="${character.id}">${hasAiThread?'Продолжить переписку':'Начать разговор'}</button>`:''}
         <button class="btn btn-ghost full-width" data-action="back-people">← К героям</button>
       </aside>
       <div class="dossier-main">
@@ -3600,6 +3942,7 @@ function renderPersonDetail(state,character) {
           <div class="dossier-art-dots">${art.map((item,i)=>`<button class="${i===index?'active':''}" data-action="profile-art-set" data-id="${character.id}" data-index="${i}" aria-label="${escapeHTML(item.label)}"></button>`).join('')}</div>${allArt.length>art.length?`<p class="art-unlock-hint">Следующие образы открываются по мере развития знакомства. Сейчас открыто ${art.length} из ${allArt.length}.</p>`:''}
         </section>
         ${renderRelationshipPanel(state,character,bond)}
+        ${memoryPanel}
         <section class="panel-card dossier-story"><div class="card-head"><h3>История знакомства</h3><small>${bond.meetings||0} встреч</small></div><p class="dossier-bio">${escapeHTML(character.notes||character.personality)}</p><div class="dossier-history">${lastMemories.length?lastMemories.slice(-8).reverse().map(item=>`<div class="dossier-history-line"><b>${escapeHTML(item.title||'Событие')}</b><p>${escapeHTML(item.text||'Вы провели время вместе.')}</p><small>${item.day?`День ${item.day}`:'Запись знакомства'}</small></div>`).join(''):`<p class="chat-hint">Пока нет важных событий. После встреч здесь появятся запомнившиеся моменты, договорённости и поступки.</p>`}</div></section>
         <section class="panel-card dossier-gifts"><div class="card-head"><h3>Подарки и расходы</h3><small>${gifts.length} записей</small></div>${gifts.length?`<ul>${gifts.map(item=>`<li>${escapeHTML(item.name)} · ${item.price?`${item.price} рё`: 'стоимость неизвестна'} · день ${item.day}</li>`).join('')}</ul>`:'<p class="chat-hint">Пока подарков и расходов на неё не записано.</p>'}</section>
         <section class="panel-card dossier-availability"><div class="card-head"><h3>Последняя известная встреча</h3><small>${isHere?'РЯДОМ':'НЕ РЯДОМ'}</small></div><p>${isHere?`${escapeHTML(character.name)} сейчас находится в той же локации. Вернись к RP-сцене, чтобы продолжить разговор.`:`Последняя известная локация: ${escapeHTML(placeName)}. Точное расписание персонажа остаётся скрытым.`}</p><button class="btn btn-soft" data-view="world">Вернуться к RP-сцене</button></section>
@@ -3610,13 +3953,18 @@ function renderConversation(state,character) {
   if (!character) return `${heading('Разговор','Выбери героиню из списка знакомых.')}`;
   const placeId=getNpcLocation(state,character.id);
   const isHere=placeId===state.world.location;
+  const remoteInvite=(state.ai?.inbox||[]).some(item=>item.characterId===character.id && ['opened','answered'].includes(item.status));
+  const canReply=isHere||remoteInvite;
   const history=state.dialogues[character.id]||[];
   const lines=history.slice(-30).map(item=>`<article class="conversation-line ${item.from==='player'?'from-player':'from-npc'}"><b>${item.from==='player'?escapeHTML(state.player.name):escapeHTML(character.name)}</b><p>${escapeHTML(item.text)}</p><small>День ${item.day} · ${String(Math.floor((item.minute||0)/60)).padStart(2,'0')}:${String((item.minute||0)%60).padStart(2,'0')}</small></article>`).join('');
-  return `${heading(`Разговор с ${escapeHTML(character.name)}`,`Личная беседа · ${isHere?'героиня находится рядом':'героиня сейчас в другом месте'}`)}
+  const gestures=isHere?`<div class="conversation-actions" aria-label="Частые дружеские действия"><span>Частые действия</span><button class="btn btn-soft" data-action="conversation-gesture" data-type="wave">👋 Помахать</button><button class="btn btn-soft" data-action="conversation-gesture" data-type="handshake">🤝 Пожать руку</button><button class="btn btn-soft" data-action="conversation-gesture" data-type="highfive">✋ Дать пять</button><button class="btn btn-soft" data-action="conversation-gesture" data-type="hug">🫂 Попросить обнять</button></div><details class="conversation-action-library"><summary>Каталог действий · ${CONVERSATION_ACTIONS.length}</summary><div class="conversation-action-groups">${CONVERSATION_ACTION_GROUPS.map(group=>`<section class="conversation-action-group"><h4>${escapeHTML(group.label)}</h4><div>${group.actions.map(action=>`<button class="btn btn-soft" data-action="conversation-gesture" data-type="${escapeHTML(action.id)}">${escapeHTML(action.label)}</button>`).join('')}</div></section>`).join('')}</div></details>`:'';
+  const composer=canReply?`<form id="conversation-form" class="conversation-compose"><textarea name="message" rows="2" maxlength="500" placeholder="Напиши свою реплику вручную…" required></textarea><button class="btn btn-primary" type="submit">Отправить ↗</button></form>`:`<div class="chat-away-note">Сейчас она не рядом, поэтому личный разговор недоступен. Найди её на карте или дождись следующей встречи.</div><button class="btn btn-soft" data-action="open-map-to-character" data-id="${character.id}">Открыть карту</button>`;
+  return `${heading(`Разговор с ${escapeHTML(character.name)}`,`Личная беседа · ${isHere?'героиня находится рядом':remoteInvite?'ответ на её сообщение':'героиня сейчас в другом месте'}`)}
     <section class="conversation-shell panel-card">
+      ${remoteInvite?`<div class="conversation-ai-banner"><span>✉</span><div><b>Сообщение от ${escapeHTML(character.gender==='male'?'знакомого':'знакомой')}</b><br>${character.gender==='male'?'Он':'Она'} написал${character.gender==='male'?'':'а'} тебе первым. Можно ответить здесь, даже если вы сейчас в разных местах.</div></div>`:''}
       <div class="conversation-head">${avatar(character,true)}<div><h3>${escapeHTML(character.name)}</h3><small>${isHere?`Сейчас здесь: ${escapeHTML(getLocation(state.world.location).name)}`:`Сейчас: ${escapeHTML(placeId?getLocation(placeId).name:'неизвестно')}`}</small></div><button class="btn btn-ghost" data-action="back-profile" data-id="${character.id}">Досье</button></div>
       <div class="conversation-log" id="conversation-log">${lines||'<div class="empty-state">Вы ещё не разговаривали. Начни с приветствия или вопроса о делах.</div>'}</div>
-      ${isHere?`<div class="conversation-actions" aria-label="Частые дружеские действия"><span>Частые действия</span><button class="btn btn-soft" data-action="conversation-gesture" data-type="wave">👋 Помахать</button><button class="btn btn-soft" data-action="conversation-gesture" data-type="handshake">🤝 Пожать руку</button><button class="btn btn-soft" data-action="conversation-gesture" data-type="highfive">✋ Дать пять</button><button class="btn btn-soft" data-action="conversation-gesture" data-type="hug">🫂 Попросить обнять</button></div><details class="conversation-action-library"><summary>Каталог действий · ${CONVERSATION_ACTIONS.length}</summary><div class="conversation-action-groups">${CONVERSATION_ACTION_GROUPS.map(group=>`<section class="conversation-action-group"><h4>${escapeHTML(group.label)}</h4><div>${group.actions.map(action=>`<button class="btn btn-soft" data-action="conversation-gesture" data-type="${escapeHTML(action.id)}">${escapeHTML(action.label)}</button>`).join('')}</div></section>`).join('')}</div></details><form id="conversation-form" class="conversation-compose"><textarea name="message" rows="2" maxlength="500" placeholder="Напиши свою реплику вручную…" required></textarea><button class="btn btn-primary" type="submit">Отправить ↗</button></form>`:`<div class="chat-away-note">Сейчас она не рядом, поэтому личный разговор недоступен. Найди её на карте или дождись следующей встречи.</div><button class="btn btn-soft" data-action="open-map-to-character" data-id="${character.id}">Открыть карту</button>`}
+      ${gestures}${composer}
     </section>`;
 }
 
@@ -3708,7 +4056,7 @@ function renderBag(state) {
   const filter=state.ui.bagTab||'all';
   const filtered=state.inventory.filter(item=>filter==='all'||item.kind===filter||(filter==='other'&&!['food','gift','clothing','material','pet'].includes(item.kind)));
   const selected=filtered.find(item=>item.id===state.ui.selectedItemId)||filtered[0]||null;
-  const iconFor=item=>({tea:'assets/ui/tea.svg',flower:'assets/ui/generated/gift.png',paper:'assets/ui/generated/scroll-case.png',herb:'assets/ui/herb.svg',bento:'assets/ui/generated/ramen-bowl.png','pet-snack':'assets/ui/generated/gift-box.png','field-kit':'assets/ui/pouch.svg','herbal-tea':'assets/ui/tea.svg','pressed-bouquet':'assets/ui/generated/gift.png'}[item.id]||'assets/ui/pouch.svg');
+  const iconFor=item=>({tea:'assets/items/tea-cup.png',flower:'assets/items/flower-bouquet.png',paper:'assets/items/scroll.png',herb:'assets/ui/herb.svg',bento:'assets/items/bento-box.png','pet-snack':'assets/items/gift-box.png','field-kit':'assets/items/red-pouch.png','herbal-tea':'assets/items/tea-cup.png','pressed-bouquet':'assets/items/flower-bouquet.png','ramen':'assets/items/ramen-bowl.png','gift-box':'assets/items/gift-box.png','kunai':'assets/items/kunai.png','lantern':'assets/items/lantern.png','headband':'assets/items/headband.png','chakra-crystal':'assets/items/chakra-crystal.png'}[item.id]||'assets/ui/pouch.svg');
   const owned=state.player.ownedLooks||['casual','shinobi'];
   const ownedClothing=new Set(state.player.ownedClothing||[]);
   const equipment=normalizeEquipment(state.player.equipment,state.player.look);
@@ -3775,7 +4123,7 @@ function renderGallery(state) {
 function renderHelp() {
   return `${heading('Помощь','Кратко о том, как устроена игра и как писать команды.')}
     <section class="help-banner panel-card"><img src="assets/ui/generated/help.png" alt=""><div><b>Подсказка Конохи</b><small>Можно писать действия своими словами — игровой мастер разберёт намерение и проверит условия.</small></div><img class="help-banner-question" src="assets/ui/generated/question.png" alt=""></section>
-    <section class="help-grid"><article class="panel-card"><h3>Свободные действия</h3><p>Пиши обычным текстом: «иду в цветочную лавку», «осматриваю комнату», «покупаю чай», «жду Аяме у входа». Игровой мастер проверит место, время и доступность действия.</p></article><article class="panel-card"><h3>Диалоги</h3><p>Для личной беседы персонаж должен находиться рядом. Напиши свою реплику вручную. Первое знакомство сдержанное; имя запоминается после представления.</p></article><article class="panel-card"><h3>Герои и галерея</h3><p>В разделе «Герои» показываются только те, с кем уже было личное взаимодействие. Изображения попадают в галерею после появления в RP.</p></article><article class="panel-card"><h3>Задания и обещания</h3><p>Задания могут появиться после разговора или твоего собственного плана. Награда указывается только если персонаж её назвал. Обещания можно отменять.</p></article><article class="panel-card"><h3>Карта и перемещения</h3><p>Переходы занимают игровое время. Резкий уход с договорённой встречи может быть замечен и повлиять на доверие.</p></article><article class="panel-card"><h3>Сохранение</h3><p>Прогресс сохраняется в этом браузере. На другом устройстве используй экспорт и импорт сохранения в настройках.</p></article></section>`;
+    <section class="help-grid"><article class="panel-card"><h3>Свободные действия</h3><p>Пиши обычным текстом: «иду в цветочную лавку», «осматриваю комнату», «покупаю чай», «жду Аяме у входа». Игровой мастер проверит место, время и доступность действия.</p></article><article class="panel-card"><h3>Диалоги и локальный ИИ</h3><p>ИИ-мастер учитывает характер собеседника, погоду, время, ваши последние реплики и добровольно рассказанные факты. Знакомые могут сами писать тебе с приглашениями. Игра работает офлайн и не требует API-ключа.</p></article><article class="panel-card"><h3>Герои и галерея</h3><p>В разделе «Герои» показываются только те, с кем уже было личное взаимодействие. Изображения попадают в галерею после появления в RP.</p></article><article class="panel-card"><h3>Задания и обещания</h3><p>Задания могут появиться после разговора или твоего собственного плана. Награда указывается только если персонаж её назвал. Обещания можно отменять.</p></article><article class="panel-card"><h3>Карта и перемещения</h3><p>Переходы занимают игровое время. Резкий уход с договорённой встречи может быть замечен и повлиять на доверие.</p></article><article class="panel-card"><h3>Сохранение</h3><p>Прогресс сохраняется в этом браузере. На другом устройстве используй экспорт и импорт сохранения в настройках.</p></article></section>`;
 }
 
 function renderAchievements(state) {
@@ -3882,6 +4230,8 @@ function renderSettings(state) {
   document.getElementById('modal-root').innerHTML = `<div class="modal-backdrop"><section class="modal-card settings-modal"><div class="modal-head"><div><div class="eyebrow">ПАРАМЕТРЫ</div><h3>Настройки игры</h3></div><button class="close-button" data-action="close-modal" aria-label="Закрыть">×</button></div>
     <label class="setting-row"><span>Автосохранение</span><input class="switch" type="checkbox" data-setting="autosave" ${s.autosave?'checked':''}></label>
     <label class="setting-row"><span>Анимации интерфейса</span><input class="switch" type="checkbox" data-setting="animations" ${s.animations?'checked':''}></label>
+    <label class="setting-row"><span>Локальный ИИ-мастер</span><input class="switch" type="checkbox" data-setting="localAI" ${s.localAI!==false?'checked':''}></label>
+    <div class="ai-runtime-note"><b>ИИ работает прямо в игре и офлайн.</b> Он учитывает характер NPC, настроение, недавние реплики, запомненные факты и игровую ситуацию. Внешний API-ключ и подключение к серверу не требуются.</div>
     <label class="setting-row"><span>Размер текста</span><select class="small-select" data-setting="textSize"><option value="normal" ${s.textSize==='normal'?'selected':''}>Обычный</option><option value="large" ${s.textSize==='large'?'selected':''}>Крупный</option></select></label>
     <label class="setting-row"><span>Контраст</span><select class="small-select" data-setting="contrast"><option value="normal" ${s.contrast==='normal'?'selected':''}>Обычный</option><option value="high" ${s.contrast==='high'?'selected':''}>Повышенный</option></select></label>
     <div class="music-note"><b>Музыка из библиотеки</b><br>Japanese-style ambient — инструментальная композиция на Pixabay. Музыка открывается на странице автора, игра не загружает MP3 в репозиторий.<br><a class="external-link" href="https://pixabay.com/music/ambient-japanese-style-ambient-475587/" target="_blank" rel="noopener">Слушать на Pixabay ↗</a></div>
@@ -3910,7 +4260,9 @@ const { CLOTHING,CLOTHING_BY_ID,CLOTHING_SLOTS,STARTER_CLOTHING,PRESET_EQUIPMENT
 const { cycleWardrobePreview,equipClothing,purchaseClothing,applyWardrobePreset } = __require("src/core/wardrobe.js");
 const { normalizeEquipment } = __require("src/data/clothing.js");
 const { canRomance,completeRomanticDate,confessFeelings,resolveInitiative } = __require("src/core/relationships.js");
+const { markNpcMessageOpened,resolveNpcMessage } = __require("src/core/ai-director.js");
 const { renderView,renderStatus,populateOrigins,updateOriginNote,renderSettings,escapeHTML } = __require("src/ui/render.js");
+
 
 
 
@@ -4265,10 +4617,86 @@ function findMentionedCharacter(text) {
   return CHARACTERS.find(character => state.unlocked.includes(character.id) && variantsFor(character.name).some(variant => clean.includes(variant))) || null;
 }
 
+function setSceneEvent(speaker,text,characterId=null,type='action') {
+  if (!state) return;
+  state.ui.sceneEvent = {
+    speaker: String(speaker || 'Игровой мастер').slice(0,80),
+    text: String(text || '').slice(0,700),
+    characterId: characterId || null,
+    type,
+    day: state.world.day,
+    minute: state.world.minute
+  };
+}
+
 function setActionResult(input,result) {
-  state.ui.lastActionText = String(input).slice(0,420);
-  state.ui.lastActionResult = result;
-  addFeed(state,result);
+  // The action field is a command composer, not a transcript: clear it after
+  // processing so an old command cannot be accidentally submitted twice.
+  state.ui.lastActionText = '';
+  state.ui.lastActionResult = String(result || 'Действие завершено.');
+  setSceneEvent('Игровой мастер',state.ui.lastActionResult,null,'action');
+  addFeed(state,state.ui.lastActionResult);
+}
+
+function getSceneCharacter() {
+  const id = state?.ui?.sceneCharacterId;
+  if (!id || !state?.unlocked?.includes(id)) return null;
+  const character = getCharacter(id);
+  return character && getNpcLocation(state,id) === state.world.location ? character : null;
+}
+
+function extractSpokenText(rawText,character) {
+  const raw = String(rawText || '').trim();
+  const verbPattern = /(?:спрашиваю|спросить|спросил(?:а)?|говорю|сказал(?:а)?|рассказываю|объясняю|сообщаю|отвечаю|обращаюсь|произношу)\s*/iu;
+  const match = verbPattern.exec(raw);
+  if (!match) return raw;
+  let spoken = raw.slice(match.index + match[0].length).trim();
+  spoken = spoken.replace(/^[,;:—–-]+\s*/u,'');
+  // Remove a recipient phrase ("у Хинаты,", "Мэй:") without relying on Latin word-boundary matching for Cyrillic text.
+  spoken = spoken.replace(/^(?:(?:у|с|к)\s+)?[А-ЯЁа-яё-]{2,28}\s*[,;:—–]\s*/u,'');
+  spoken = spoken.replace(/^[«"'“”]+|[»"'“”]+$/gu,'').trim();
+  if (!spoken) return raw;
+  spoken = spoken.charAt(0).toLocaleUpperCase('ru-RU') + spoken.slice(1);
+  if (/^(?:как|что|почему|зачем|где|когда|кто|сколько|какой|какая|какие|можешь|расскажешь)(?=$|\s)/iu.test(spoken) && !/[?？]$/.test(spoken)) spoken = spoken.replace(/[.!]$/u,'') + '?';
+  return spoken.slice(0,500);
+}
+
+function detectGestureAction(text) {
+  const clean = String(text || '').toLocaleLowerCase('ru-RU').replace(/ё/g,'е');
+  if (/(?:можно\s+(?:тебя\s+)?обнять|давай\s+обнимемся|хочу\s+тебя\s+обнять|обнять(?:\s+тебя)?|обниму\s+тебя)/i.test(clean)) return 'hug';
+  if (/(?:обнимаю(?:\s+тебя)?|обнял(?:а)?(?:\s+тебя)?|хватаю\s+в\s+объятия)/i.test(clean)) return 'hug-unasked';
+  if (/(?:рукопожатие|пожимаю\s+(?:тебе\s+)?руку|предлагаю\s+руку|протягиваю\s+руку)/i.test(clean)) return 'handshake';
+  if (/(?:дай\s+пять|даю\s+пять|давай\s+пять|стукнемся\s+ладонями)/i.test(clean)) return 'highfive';
+  if (/(?:машу\s+(?:тебе\s+)?рукой|помахать\s+рукой|приветственно\s+машу)/i.test(clean)) return 'wave';
+  return '';
+}
+
+function resolveSceneGesture(target,action,rawText) {
+  if (!target) {
+    setActionResult(rawText,'С кем ты хочешь взаимодействовать? Выбери персонажа, который находится рядом, или сначала подойди к нему.');
+    render();
+    return true;
+  }
+  const presentAt = getNpcLocation(state,target.id);
+  if (presentAt !== state.world.location) {
+    setActionResult(rawText,`${target.name} сейчас не рядом. Она находится в другой локации. Сначала встреться с ней лично.`);
+    render();
+    return true;
+  }
+  const result = performConversationAction(state,target,action);
+  state.ui.sceneCharacterId = target.id;
+  state.ui.targetId = target.id;
+  state.ui.view = 'world';
+  appendDialogue(target.id,'player',result.playerText);
+  appendDialogue(target.id,'npc',result.reply);
+  state.ui.lastActionText = '';
+  state.ui.lastActionResult = result.reply;
+  setSceneEvent(target.name,result.reply,target.id,'gesture');
+  addFeed(state,`${state.player.name}: ${result.playerText} ${target.name}: ${result.reply}`);
+  recordDailyProgress(state,'talk',1);
+  gainSkillXP(state,'social',2);
+  render();
+  return true;
 }
 
 function executeFreeAction(rawText) {
@@ -4276,7 +4704,7 @@ function executeFreeAction(rawText) {
   if (!raw || !state) return;
   const clean = raw.toLowerCase().replace(/ё/g,'е');
   state.ui.lastActionText = raw;
-  if (/(ищу работу|хочу устроиться|подработк|посмотреть вакансии|найти работу)/i.test(clean)) { state.ui.view='work'; state.ui.lastActionResult='Ты открываешь список доступных подработок. Выбери занятие, отправляйся по адресу и поговори с работодателем.'; addFeed(state,state.ui.lastActionResult); render(); return; }
+  if (/(ищу работу|хочу устроиться|подработк|посмотреть вакансии|найти работу)/i.test(clean)) { state.ui.view='work'; state.ui.lastActionText=''; state.ui.lastActionResult='Ты открываешь список доступных подработок. Выбери занятие, отправляйся по адресу и поговори с работодателем.'; setSceneEvent('Игровой мастер',state.ui.lastActionResult,null,'action'); addFeed(state,state.ui.lastActionResult); render(); return; }
   let resultParts = [];
   const foodOrderIntent = /(я\s+голоден|я\s+голодна|проголодал|заказал\s+еду|заказала\s+еду|заказываю\s+еду|хочу\s+заказать\s+(?:рамен|еду)|заказал\s+рамен|заказала\s+рамен|заказываю\s+рамен|покупаю\s+рамен|куплю\s+рамен|покупаю\s+еду|перекусить)/i.test(clean);
   if (foodOrderIntent) {
@@ -4287,7 +4715,7 @@ function executeFreeAction(rawText) {
         state.player.stats.stamina=Math.min(100,state.player.stats.stamina+18);
         tickAction(state,16);
         const ayameHere=getNpcLocation(state,'ayame')==='ichiraku';
-        const serve=ayameHere?'Аяме принимает заказ и через несколько минут ставит перед тобой горячую миску.':'Через несколько минут перед тобой появляется горячая миска рамена.';
+        const serve=ayameHere?'Аяме принимает заказ и через несколько минут перед тобой появляется горячая миска рамена.':'Через несколько минут перед тобой появляется горячая миска рамена.';
         const line=`Ты устраиваешься у стойки Ичираку и заказываешь рамен. ${serve} Бульон согревает, и голод наконец отпускает. Потрачено ${cost} рё.`;
         setActionResult(raw,line); render(); return;
       }
@@ -4319,6 +4747,18 @@ function executeFreeAction(rawText) {
   }
 
   const character = mentionedCharacter;
+  const sceneCharacter = getSceneCharacter();
+  const gestureAction = detectGestureAction(raw);
+  // Short commands such as "Обнять" have no NPC name. In the RP screen they
+  // should target the person already selected in the scene, never become a
+  // generic world action.
+  if (gestureAction) {
+    resolveSceneGesture(character || sceneCharacter,gestureAction,raw);
+    return;
+  }
+  const speechIntent = /(?:говорю|сказал|сказала|спрашиваю|спросил|спросила|поговорить|поговорю|обращаюсь|здороваюсь|приветствую|поздоровал|привет|здравствуй|зову|отвечаю|передаю|предлагаю помощь|приглашаю|дарю|рассказываю|объясняю|сообщаю|отвечаю ей|отвечаю ему)/i;
+  const hasDialogueQuestion = /[?？]/.test(raw) && !movement;
+  const dialogueCharacter = character || ((speechIntent.test(clean) || hasDialogueQuestion) ? sceneCharacter : null);
   const waitForCharacter = character && /(жду|ожидаю|подожду|дожидаюсь|сижу и жду)/i.test(clean);
   if (waitForCharacter) {
     tickAction(state,20);
@@ -4376,25 +4816,9 @@ function executeFreeAction(rawText) {
       : 'Ты оглядываешься в поисках двери, но здесь нет жилого входа. Возможно, стоит направиться в жилой переулок.';
     setActionResult(raw,line); render(); return;
   }
-  const speaksToCharacter = character && /(?:говорю|сказал|спрашиваю|спросил|поговорить|поговорю|обращаюсь|здороваюсь|приветствую|поздоровал|привет|здравствуй|зову|отвечаю|передаю|предлагаю помощь|помогаю|приглашаю|дарю|рассказываю|спрашиваю у)/i.test(clean);
+  const speaksToCharacter = Boolean(dialogueCharacter && (speechIntent.test(clean) || hasDialogueQuestion || /(?:говорю|спрашиваю|спросить|поговорить|обращаюсь|рассказываю|объясняю)/i.test(clean)));
   if (speaksToCharacter) {
-    const currentNpcPlace=getNpcLocation(state,character.id);
-    if (currentNpcPlace !== state.world.location) {
-      const remoteLine=`${character.name} сейчас не здесь${currentNpcPlace?` — она находится в «${getLocation(currentNpcPlace).name}»`: ' и занята своими делами'}. Чтобы поговорить лично, отправляйся туда или напиши ей через смартфон, если вы уже обменялись контактами.`;
-      setActionResult(raw,remoteLine); render(); return;
-    }
-    state.ui.sceneCharacterId = character.id;
-    state.ui.targetId = character.id;
-    state.ui.view = 'world';
-    appendDialogue(character.id,'player',raw);
-    const response = talkToCharacter(state,character,raw);
-    appendDialogue(character.id,'npc',response.reply);
-    const line = `${character.name} замечает тебя и отвечает: ${response.reply}`;
-    state.ui.lastActionText = raw;
-    state.ui.lastActionResult = line;
-    addFeed(state,`${state.player.name}: ${raw}`);
-    recordDailyProgress(state,'talk',1); gainSkillXP(state,'social',5);
-    render();
+    sendWorldDialogue(dialogueCharacter.id,extractSpokenText(raw,dialogueCharacter));
     return;
   }
 
@@ -4408,9 +4832,11 @@ function executeFreeAction(rawText) {
     state.ui.targetId = character.id;
     state.ui.view = 'world';
     const approach = `Ты подходишь к ${character.name}. Она замечает тебя и готова поговорить.`;
-    appendDialogue(character.id,'player',raw);
+    appendDialogue(character.id,'player',`Ты подходишь к ${character.name}.`);
     appendDialogue(character.id,'npc',approach);
+    state.ui.lastActionText = '';
     state.ui.lastActionResult = approach;
+    setSceneEvent('Игровой мастер',approach,character.id,'action');
     addFeed(state,`${state.player.name}: ${raw}`);
     render();
     return;
@@ -4541,9 +4967,11 @@ function sendWorldDialogue(characterId,rawText) {
   const text = String(rawText || '').trim().slice(0,500);
   if (!character || !state.unlocked.includes(character.id) || !text) return;
   const npcPlace = getNpcLocation(state,character.id);
-  if (npcPlace !== state.world.location) {
-    state.ui.lastActionText = text;
+  const openedAiMessage=(state.ai?.inbox||[]).some(item=>item.characterId===character.id && ['opened','answered'].includes(item.status));
+  if (npcPlace !== state.world.location && !openedAiMessage) {
+    state.ui.lastActionText = '';
     state.ui.lastActionResult = `${character.name} сейчас не здесь. Она находится в ${npcPlace ? getLocation(npcPlace).name : 'другой части деревни'}. Напиши ей через смартфон или отправляйся туда.`;
+    setSceneEvent('Игровой мастер',state.ui.lastActionResult,null,'action');
     render(); toast('Персонаж сейчас в другой локации.'); return;
   }
   state.ui.sceneCharacterId = character.id;
@@ -4560,10 +4988,12 @@ function sendWorldDialogue(characterId,rawText) {
   state.ui.profileArtIndex = 0;
   appendDialogue(character.id,'player',text);
   const response = talkToCharacter(state,character,text);
+  if (openedAiMessage) resolveNpcMessage(state,character.id,'answered');
   appendDialogue(character.id,'npc',response.reply);
-  state.ui.lastActionText = text;
-  state.ui.lastActionResult = `${character.name}: ${response.reply}`;
-  addFeed(state,`${state.player.name} поговорил с ${character.name}.`);
+  state.ui.lastActionText = '';
+  state.ui.lastActionResult = response.reply;
+  setSceneEvent(character.name,response.reply,character.id,'dialogue');
+  addFeed(state,`${state.player.name} поговорил с ${character.name}: ${text}`);
   recordDailyProgress(state,'talk',1); gainSkillXP(state,'social',5);
   render();
 }
@@ -4833,11 +5263,24 @@ document.addEventListener('click',event=>{
     case 'open-conversation': {
       const character=getCharacter(id); if(!character)break;
       const where=getNpcLocation(state,character.id);
-      if(where!==state.world.location){toast(`${character.name} сейчас не здесь.`);break;}
+      const aiThread=(state.ai?.inbox||[]).some(item=>item.characterId===character.id && ['opened','answered'].includes(item.status));
+      if(where!==state.world.location && !aiThread){toast(`${character.name} сейчас не здесь.`);break;}
       state.ui.view='conversation'; state.ui.targetId=id;
-      const opening=npcOpeningLine(state,character);
+      const opening=aiThread?'':npcOpeningLine(state,character);
       if(opening) appendDialogue(character.id,'npc',opening);
       render(); break;
+    }
+    case 'open-ai-message': {
+      const message=markNpcMessageOpened(state,id); if(!message)break;
+      const character=getCharacter(message.characterId); if(!character)break;
+      appendDialogue(character.id,'npc',message.text);
+      state.ui.view='conversation'; state.ui.targetId=character.id; state.ui.sceneCharacterId=character.id;
+      render(); toast(`Открыт разговор с ${character.name}.`); break;
+    }
+    case 'dismiss-ai-message': {
+      const message=(state.ai?.inbox||[]).find(item=>item.id===id && item.status==='pending');
+      if(message){message.status='dismissed';message.resolvedDay=state.world.day;const person=getCharacter(message.characterId);addFeed(state,`Ты отложил сообщение от ${person?.name||'знакомой'} на потом.`);render();}
+      break;
     }
     case 'conversation-gesture': sendConversationAction(state?.ui?.targetId,type); break;
     case 'back-profile': state.ui.view='profile'; state.ui.targetId=id; render(); break;
@@ -5003,9 +5446,12 @@ window.NEG_TEST = {
   render: () => render(),
   action: text => executeFreeAction(text),
   dialogue: (id,text) => sendWorldDialogue(id,text),
+  gesture: text => detectGestureAction(text),
+  spokenText: (text,id='hinata') => extractSpokenText(text,getCharacter(id)),
   randomize: () => randomizeCreator(),
   patrol: enemyId => startPatrol(enemyId || ''),
-  combat: move => combatMove(move)
+  combat: move => combatMove(move),
+  ai: () => state?.ai || null
 };
 
 showScreen(state ? 'title' : 'title');

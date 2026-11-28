@@ -14,6 +14,7 @@
     "memorial-garden": "assets/backgrounds/memorial-garden.webp",
     "market-street": "assets/backgrounds/market-street.webp",
     "academy-courtyard": "assets/backgrounds/academy-courtyard.webp",
+    "academy-training-courtyard": "assets/backgrounds/academy-training-courtyard.webp",
     "bathhouse-garden": "assets/backgrounds/bathhouse-garden.webp",
     "rainy-alley": "assets/backgrounds/rainy-alley.webp",
     "mountain-trail": "assets/backgrounds/mountain-trail.webp",
@@ -21,7 +22,9 @@
     "konoha-dawn": "assets/backgrounds/konoha-dawn.webp",
     "archive-glow": "assets/backgrounds/archive-glow.webp",
     "twilight-pavilion": "assets/backgrounds/twilight-pavilion.webp",
-    "rain-training": "assets/backgrounds/rain-training.webp"
+    "rain-training": "assets/backgrounds/rain-training.webp",
+    "konoha-title-dusk": "assets/backgrounds/konoha-title-dusk.webp",
+    "konoha-nightmarket": "assets/backgrounds/konoha-nightmarket.webp"
   },
   "enemies": [
     {

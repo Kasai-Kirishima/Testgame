@@ -56,40 +56,40 @@
     }
   },
   "pets": {
-    "black-cat": {
-      "src": "assets/pets/black-cat.png",
-      "width": 76,
-      "height": 97,
-      "transparent": true
-    },
-    "crow": {
-      "src": "assets/pets/crow.png",
-      "width": 92,
-      "height": 89,
-      "transparent": true
-    },
-    "fox": {
-      "src": "assets/pets/fox.png",
-      "width": 127,
-      "height": 106,
-      "transparent": true
-    },
-    "frog": {
-      "src": "assets/pets/frog.png",
-      "width": 98,
-      "height": 92,
-      "transparent": true
-    },
     "tanuki": {
       "src": "assets/pets/tanuki.png",
-      "width": 90,
-      "height": 99,
+      "width": 127,
+      "height": 145,
       "transparent": true
     },
     "white-cat": {
       "src": "assets/pets/white-cat.png",
-      "width": 95,
-      "height": 97,
+      "width": 108,
+      "height": 138,
+      "transparent": true
+    },
+    "black-cat": {
+      "src": "assets/pets/black-cat.png",
+      "width": 105,
+      "height": 143,
+      "transparent": true
+    },
+    "fox": {
+      "src": "assets/pets/fox.png",
+      "width": 133,
+      "height": 142,
+      "transparent": true
+    },
+    "frog": {
+      "src": "assets/pets/frog.png",
+      "width": 110,
+      "height": 114,
+      "transparent": true
+    },
+    "crow": {
+      "src": "assets/pets/crow.png",
+      "width": 147,
+      "height": 135,
       "transparent": true
     }
   },
@@ -559,6 +559,242 @@
     "wild": {
       "src": "assets/player/layers/hair-wild.svg",
       "transparent": true
+    }
+  },
+  "itemSprites": {
+    "ramen-bowl": {
+      "src": "assets/items/ramen-bowl.png",
+      "width": 114,
+      "height": 88,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 253
+    },
+    "bento-box": {
+      "src": "assets/items/bento-box.png",
+      "width": 102,
+      "height": 94,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 253
+    },
+    "tea-cup": {
+      "src": "assets/items/tea-cup.png",
+      "width": 72,
+      "height": 88,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 253
+    },
+    "flower-bouquet": {
+      "src": "assets/items/flower-bouquet.png",
+      "width": 95,
+      "height": 114,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 253
+    },
+    "gift-box": {
+      "src": "assets/items/gift-box.png",
+      "width": 81,
+      "height": 89,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 253
+    },
+    "red-pouch": {
+      "src": "assets/items/red-pouch.png",
+      "width": 86,
+      "height": 88,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 254
+    },
+    "kunai": {
+      "src": "assets/items/kunai.png",
+      "width": 46,
+      "height": 99,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 253
+    },
+    "lantern": {
+      "src": "assets/items/lantern.png",
+      "width": 47,
+      "height": 98,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 253
+    },
+    "sakura-flower": {
+      "src": "assets/items/sakura-flower.png",
+      "width": 76,
+      "height": 73,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 254
+    },
+    "leaf-token": {
+      "src": "assets/items/leaf-token.png",
+      "width": 73,
+      "height": 82,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 253
+    },
+    "fan-token": {
+      "src": "assets/items/fan-token.png",
+      "width": 67,
+      "height": 71,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 253
+    },
+    "headband": {
+      "src": "assets/items/headband.png",
+      "width": 118,
+      "height": 67,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 254
+    },
+    "blue-potion": {
+      "src": "assets/items/blue-potion.png",
+      "width": 50,
+      "height": 81,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 254
+    },
+    "purple-potion": {
+      "src": "assets/items/purple-potion.png",
+      "width": 50,
+      "height": 76,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 253
+    },
+    "red-orb": {
+      "src": "assets/items/red-orb.png",
+      "width": 53,
+      "height": 57,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 252
+    },
+    "green-orb": {
+      "src": "assets/items/green-orb.png",
+      "width": 52,
+      "height": 57,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 252
+    },
+    "scroll": {
+      "src": "assets/items/scroll.png",
+      "width": 29,
+      "height": 77,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 252
+    },
+    "chakra-crystal": {
+      "src": "assets/items/chakra-crystal.png",
+      "width": 53,
+      "height": 79,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 253
+    },
+    "map-case": {
+      "src": "assets/items/map-case.png",
+      "width": 51,
+      "height": 65,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 254
+    },
+    "target-board": {
+      "src": "assets/items/target-board.png",
+      "width": 122,
+      "height": 77,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 253
+    },
+    "coin": {
+      "src": "assets/items/coin.png",
+      "width": 59,
+      "height": 61,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 252
+    },
+    "heart-token": {
+      "src": "assets/items/heart-token.png",
+      "width": 50,
+      "height": 44,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 253
+    }
+  },
+  "uiFrames": {
+    "dialogue-frame": {
+      "src": "assets/ui/sprites/dialogue-frame.png",
+      "width": 357,
+      "height": 108,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 254
+    },
+    "compact-panel": {
+      "src": "assets/ui/sprites/compact-panel.png",
+      "width": 234,
+      "height": 63,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 253
+    },
+    "wide-panel": {
+      "src": "assets/ui/sprites/wide-panel.png",
+      "width": 432,
+      "height": 113,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 254
+    },
+    "portrait-frame": {
+      "src": "assets/ui/sprites/portrait-frame.png",
+      "width": 152,
+      "height": 155,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 253
+    },
+    "vertical-banner": {
+      "src": "assets/ui/sprites/vertical-banner.png",
+      "width": 76,
+      "height": 164,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 254
+    },
+    "status-bars": {
+      "src": "assets/ui/sprites/status-bars.png",
+      "width": 201,
+      "height": 68,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 252
+    },
+    "vertical-panel": {
+      "src": "assets/ui/sprites/vertical-panel.png",
+      "width": 150,
+      "height": 185,
+      "transparent": true,
+      "alphaMin": 0,
+      "alphaMax": 253
     }
   }
 }

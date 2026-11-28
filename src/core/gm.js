@@ -3,9 +3,10 @@ import {tickAction,getNpcLocation} from './life.js';
 import {getLocation} from '../data/world.js';
 import {EXPANDED_DIALOGUE_LOOKUP,ALL_EXPANDED_REPLY_BANK,ALL_RECIPROCAL_QUESTIONS} from '../data/dialogue-expansion.js';
 import {CONVERSATION_ACTIONS,ACTION_REPLY_BANK} from '../data/conversation-actions.js';
+import {ensureAIState,getNpcContextOpening} from './ai-director.js';
 
 const INTENTS = [
-  ['howAre',/(?:как\s+(?:у\s+тебя\s+)?дела|как\s+ты(?:\s+себя\s+(?:чувствуешь|ощущаешь))?(?![а-яё])(?!\s+(?:считаешь|думаешь|полагаешь|обычно|принимаешь|предпочитаешь|хочешь|можешь|умеешь|проводишь|отдыхаешь|занимаешься|выбираешь|относишься|сохраняешь|понимаешь))|как\s+поживаешь|как\s+настроение|как\s+самочувствие|как\s+проходит\s+день|как\s+жизнь|как\s+ты\s+сегодня|как\s+самочувствие\s+после|как\s+прошла\s+эта\s+неделя|как\s+прошел\s+этот\s+день|как\s+прошёл\s+этот\s+день|не\s+слишком\s+устал|не\s+слишком\s+устала|удалось\s+сегодня.*отдохнуть|смогла\s+отдохнуть|у\s+тебя\s+сегодня\s+хорошее\s+настроение|все\s+ли\s+у\s+тебя\s+хорошо|всё\s+ли\s+у\s+тебя\s+хорошо)/i],
+  ['howAre',/(?:как\s+(?:у\s+тебя\s+)?дела|как\s+ты(?:\s+себя\s+(?:чувствуешь|ощущаешь))?(?![а-яё])(?!\s+(?:считаешь|думаешь|полагаешь|обычно|принимаешь|предпочитаешь|хочешь|можешь|умеешь|проводишь|отдыхаешь|занимаешься|выбираешь|относишься|сохраняешь|понимаешь))|как\s+поживаешь|как\s+настроение|как\s+самочувствие|как\s+проходит\s+день|как\s+прошел\s+(?:твой\s+)?день|как\s+прошёл\s+(?:твой\s+)?день|как\s+прошла\s+(?:твоя\s+)?смена|как\s+жизнь|как\s+ты\s+сегодня|как\s+самочувствие\s+после|как\s+прошла\s+эта\s+неделя|как\s+прошел\s+этот\s+день|как\s+прошёл\s+этот\s+день|не\s+слишком\s+устал|не\s+слишком\s+устала|удалось\s+сегодня.*отдохнуть|смогла\s+отдохнуть|у\s+тебя\s+сегодня\s+хорошее\s+настроение|все\s+ли\s+у\s+тебя\s+хорошо|всё\s+ли\s+у\s+тебя\s+хорошо)/i],
   ['insult',/(заткнись|отстань|ненавижу|тупая|дура|идиот|бесполезн|молчи уже|замолчи|надоело.*слушать|поступил.*неприятно|не хочу.*видеть|глупо.*с твоей стороны|ты переходишь границ|не собираюсь.*терпеть|не разговаривай.*тоном|ты мне противна|ты ведешь себя грубо|ты ведёшь себя грубо)/i],
   ['boundary',/(пошл|неприлич|интим|секс|раздень|раздевай|покажи тело|эрот|неуместн|неудобный вопрос|личн.*вопрос|границ|некомфорт|смен(им|ить) тему|не хочу обсуждать|не спрашивай|неприятно.*обсуждать|уважительн.*общен|друг(ую|ую)? тему|поговорим.*другом|чем-нибудь другом|грудь|трогаю тебя|трогать тебя|лапа(ю|ть)|прикасаюсь к телу|попытк.*поцел|поцелуй)/i],
   ['introduce',/(меня зовут|зови меня|можно просто звать|можешь звать меня|я по имени|представлюсь|представиться|меня обычно называют|давай познакомимся|давай знакомиться|позволь представиться|для друзей я|мое имя|моё имя|я [а-яё-]{2,24}, приятно познакомиться|позволь назвать свое имя|позволь назвать своё имя)/i],
@@ -59,6 +60,38 @@ const EFFECTS = {
 };
 
 const normalize = value => String(value || '').toLocaleLowerCase('ru-RU').replace(/ё/g,'е').trim();
+
+function npcGenderize(text,char) {
+  if (char?.gender !== 'male') return text;
+  const replacements = [
+    ['Она ', 'Он '], ['она ', 'он '], ['Её ', 'Его '], ['её ', 'его '],
+    ['согласилась', 'согласился'], ['вспоминала', 'вспоминал'], ['собиралась', 'собирался'],
+    ['закончила', 'закончил'], ['позволила', 'позволил'], ['рассказала', 'рассказал'],
+    ['хотела', 'хотел'], ['могла', 'мог'], ['решила', 'решил'], ['предпочла', 'предпочёл'],
+    ['Поняла', 'Понял'], ['поняла', 'понял'], ['Рада ', 'Рад '], ['рада ', 'рад '],
+    ['готова', 'готов'], ['сама ', 'сам '], ['имела в виду', 'имел в виду'],
+    ['отказалась', 'отказался'], ['написала', 'написал']
+  ];
+  let result=String(text||'');
+  for (const [from,to] of replacements) result=result.split(from).join(to);
+  return result;
+}
+
+function addressPlayer(text,player) {
+  if (player?.gender !== 'female') return text;
+  const forms = {
+    'устал':'устала','уставшим':'уставшей','уставший':'уставшая','успел':'успела',
+    'пришёл':'пришла','пришел':'пришла','приехал':'приехала','прибыл':'прибыла',
+    'рассказал':'рассказала','сказал':'сказала','поделился':'поделилась','готов':'готова',
+    'предпочёл':'предпочла','предпочел':'предпочла','согласен':'согласна','один':'одна',
+    'сам':'сама','занимался':'занималась','решил':'решила','выбрал':'выбрала','забыл':'забыла',
+    'опоздал':'опоздала','потерял':'потеряла','заблудился':'заблудилась','родился':'родилась'
+  };
+  let result=String(text||'');
+  result=result.replace(/(ты\s+(?:(?:уже|сегодня|вчера|наконец|сам|наверное|действительно)\s+){0,3})([а-яё-]+)(?=$|[\s.,!?…])/giu,(match,prefix,word)=>prefix+(forms[word.toLocaleLowerCase('ru-RU')]||word));
+  result=result.replace(/(выглядишь\s+)уставшим/giu,'$1уставшей').replace(/(этому\s+)научился/giu,'$1научилась').replace(/(к\s+этому\s+)пришёл/giu,'$1пришла');
+  return result;
+}
 const choose = (list,seed=0) => list[Math.abs(seed) % list.length];
 const hash = value => [...String(value)].reduce((n,ch)=>((n*31)+ch.charCodeAt(0))|0,7);
 const replySeed = (state,char,kind,raw,meta={}) => hash(`${char.id}:${kind}:${raw}:${meta.turnCount||0}:${state?.world?.day||1}:${state?.world?.minute||0}`);
@@ -70,17 +103,24 @@ function trimFact(value) {
 function capturePlayerFact(raw,meta={},kind='default') {
   const text=String(raw||'').trim();
   const rules=[
+    ['worry',/(?:меня\s+(?:беспокоит|тревожит)|я\s+переживаю\s+из-за|я\s+волнуюсь\s+из-за)\s+([^.!?]{2,90})/i],
+    ['skill',/(?:я\s+умею|у\s+меня\s+хорошо\s+получается|моя\s+сильная\s+сторона\s*[-—:]?\s*)([^.!?]{2,90})/i],
+    ['favorite',/(?:мой\s+любимый\s+[^.!?]{1,35}\s+(?:это|—|-)\s*|моя\s+любимая\s+[^.!?]{1,35}\s+(?:это|—|-)\s*|мне\s+больше\s+всего\s+нравится\s+)([^.!?]{2,90})/i],
+    ['hobby',/(?:я\s+увлекаюсь|моё\s+увлечение\s*[-—:]?\s*|мое\s+увлечение\s*[-—:]?\s*)([^.!?]{2,90})/i],
     ['likes',/(?:я\s+(?:очень\s+)?(?:люблю|обожаю|предпочитаю)|мне\s+(?:очень\s+)?нравится)\s+([^.!?]{2,90})/i],
     ['goal',/(?:я\s+мечтаю\s+(?:о|стать|заняться)?\s*|моя\s+мечта\s*[-—:]?\s*|моя\s+цель\s*[-—:]?\s*|я\s+хочу\s+стать\s+)([^.!?]{2,90})/i],
     ['home',/(?:я\s+(?:родом|приехал|приехала|прибыл|прибыла)\s+из|я\s+(?:недавно\s+)?(?:приехал|приехала|прибыл|прибыла)\s+из|я\s+из)\s+([^.!?]{2,70})/i],
     ['pet',/(?:у\s+меня\s+есть|завел(?:а)?\s+себе|мой\s+питомец\s*[-—:]?\s*)(?=[^.!?]{0,45}(?:кот|кошк|собак|щен|кролик|черепах|ястреб|птиц|питом|животн))([^.!?]{2,70})/i],
-    ['work',/(?:я\s+работаю\s+(?:в|на|как)|моя\s+работа\s*[-—:]?\s*)([^.!?]{2,70})/i]
+    ['work',/(?:я\s+работаю\s+(?:в|на|как)|моя\s+работа\s*[-—:]?\s*)([^.!?]{2,70})/i],
+    ['plan',/(?:сегодня|завтра|на\s+выходных|после\s+работы)?\s*я\s+(?:планирую|собираюсь)\s+([^.!?]{2,80})|я\s+хочу\s+(?:пойти|посетить|зайти|встретиться|тренироваться|учиться|купить|переехать|путешествовать|освоить)\s+([^.!?]{2,80})/i],
+    ['family',/(?:у\s+меня\s+есть|я\s+живу\s+с|моя\s+семья\s*[-—:]?\s*)([^.!?]{2,70}(?:семь[яе]|брат|сестр|родител|дочер|сын|бабуш|дедуш|семь[ею]))/i]
   ];
   for (const [key,pattern] of rules) {
+    if (key==='plan' && /представиться|познакомиться/i.test(text)) continue;
     if (key==='likes' && ['compliment','boundary','pet','joke','disagree','news','insult'].includes(kind)) continue;
     const match=text.match(pattern);
     if (!match) continue;
-    const value=trimFact(match[1]);
+    const value=trimFact(match[1] || match[2]);
     if (!value) continue;
     const facts={...(meta.playerFacts||{}),[key]:value,lastUpdatedAt:Date.now()};
     return {key,value,playerFacts:facts};
@@ -88,25 +128,33 @@ function capturePlayerFact(raw,meta={},kind='default') {
   return null;
 }
 
-function playerFactAcknowledgement(char,fact,seed=0) {
+function playerFactAcknowledgement(char,fact,seed=0,player={}) {
+  const playerFemale=player.gender==='female';
   const lines={
-    likes:[`Запомню, что тебе нравится ${fact.value}. Интересно, давно это стало твоим увлечением?`,`Значит, тебе по душе ${fact.value}. А что в этом нравится больше всего?`,`Хорошо, буду иметь в виду: ${fact.value}. Расскажешь, как ты к этому пришёл?`],
-    goal:[`Ты стремишься к тому, чтобы ${fact.value}. Это серьёзная цель. Что уже сделал для неё?`,`Поняла, твоя цель — ${fact.value}. Что сейчас больше всего помогает двигаться к ней?`,`Мне нравится, что у тебя есть направление. Почему именно ${fact.value}?`],
-    home:[`Значит, ты родом из места: ${fact.value}. Сильно отличается от Конохи?`,`Теперь понимаю, откуда ты приехал: ${fact.value}. Чего тебе здесь пока не хватает?`,`Интересно. Что из родных мест ты вспоминаешь чаще всего?`],
+    worry:[`Спасибо, что ${playerFemale?'поделилась':'поделился'} тем, что тебя беспокоит: ${fact.value}. Не обязательно решать всё сразу.`,`Понимаю, что ${fact.value} может занимать мысли. Хочешь спокойно разобрать это по шагам?`,`Я услышала тебя. Что в этой ситуации сейчас кажется самым трудным?`],
+    skill:[`Запомню, что ты умеешь ${fact.value}. Это может пригодиться в наших делах.`,`Значит, твоя сильная сторона — ${fact.value}. Давно этим занимаешься?`,`Здорово, когда знаешь, на что можешь опереться. Где ты этому ${playerFemale?'научилась':'научился'}?`],
+    favorite:[`Запомню, что тебе особенно нравится ${fact.value}. В следующий раз учту это.`,`Теперь знаю кое-что о твоих предпочтениях: ${fact.value}. Часто находишь для этого время?`,`Интересный выбор. Что тебе в этом нравится больше всего?`],
+    hobby:[`Здорово, что ты увлекаешься ${fact.value}. Как давно это стало частью твоей жизни?`,`Буду иметь в виду твоё увлечение — ${fact.value}. Что тебе нравится в нём больше всего?`,`Интересно! Ты занимаешься этим регулярно или когда появляется свободное время?`],
+    likes:[`Запомню, что тебе нравится ${fact.value}. Интересно, давно это стало твоим увлечением?`,`Значит, тебе по душе ${fact.value}. А что в этом нравится больше всего?`,`Хорошо, буду иметь в виду: ${fact.value}. Расскажешь, как ты к этому ${playerFemale?'пришла':'пришёл'}?`],
+    goal:[`Ты стремишься к тому, чтобы ${fact.value}. Это серьёзная цель. Что уже ${playerFemale?'сделала':'сделал'} для неё?`,`Поняла, твоя цель — ${fact.value}. Что сейчас больше всего помогает двигаться к ней?`,`Мне нравится, что у тебя есть направление. Почему именно ${fact.value}?`],
+    home:[`Значит, ты родом из места: ${fact.value}. Сильно отличается от Конохи?`,`Теперь понимаю, откуда ты ${playerFemale?'приехала':'приехал'}: ${fact.value}. Чего тебе здесь пока не хватает?`,`Интересно. Что из родных мест ты вспоминаешь чаще всего?`],
     pet:[`У тебя есть ${fact.value}? Какой у него характер?`,`Здорово, питомцы часто становятся настоящими членами семьи. Как ты о нём заботишься?`,`Запомню. Как давно ${fact.value} живёт рядом с тобой?`],
-    work:[`Значит, ты работаешь: ${fact.value}. Тебе нравится это занятие?`,`Теперь я знаю, чем ты занимаешься: ${fact.value}. Что в этой работе самое интересное?`,`Это многое объясняет. Как ты вообще пришёл к такой работе?`]
+    work:[`Значит, ты работаешь: ${fact.value}. Тебе нравится это занятие?`,`Теперь я знаю, чем ты занимаешься: ${fact.value}. Что в этой работе самое интересное?`,`Это многое объясняет. Как ты вообще пришёл к такой работе?`],
+    plan:[`Значит, ты собираешься ${fact.value}. Уже ${playerFemale?'решила':'решил'}, с чего начнёшь?`,`Запомню твой план: ${fact.value}. Надеюсь, всё получится. Что может помешать?`,`Хорошая мысль. Как поймёшь, что план выполнен?`],
+    family:[`Ты ${playerFemale?'рассказала':'рассказал'} о близких: ${fact.value}. Похоже, они для тебя важны.`,`Спасибо, что ${playerFemale?'поделилась':'поделился'} семейной историей. Вы часто видитесь?`,`Теперь я немного лучше понимаю, кто тебя поддерживает.`]
   };
-  if (fact.key==='goal') return choose([
-    `Поняла, это твоя большая цель: ${fact.value}. Что уже получилось сделать на этом пути?`,
+  const understood = char.gender === 'male' ? 'Понял' : 'Поняла';
+  if (fact.key==='goal') return addressPlayer(npcGenderize(choose([
+    `${understood}, это твоя большая цель: ${fact.value}. Что уже получилось сделать на этом пути?`,
     `Значит, ты хочешь добиться следующего: ${fact.value}. Что сейчас самый трудный шаг?`,
     `Запомню твою цель. Что вдохновило тебя выбрать именно это направление?`
-  ],seed);
-  if (fact.key==='home') return choose([
+  ],seed),char),player);
+  if (fact.key==='home') return addressPlayer(npcGenderize(choose([
     `Теперь знаю, что ты приехал из ${fact.value}. Что тебе больше всего запомнилось оттуда?`,
     `Интересно, значит, твои корни связаны с ${fact.value}. Часто вспоминаешь родные места?`,
-    `Поняла. Коноха сильно отличается от ${fact.value}?`
-  ],seed);
-  return choose(lines[fact.key]||lines.likes,seed);
+    `${understood}. Коноха сильно отличается от ${fact.value}?`
+  ],seed),char),player);
+  return addressPlayer(npcGenderize(choose(lines[fact.key]||lines.likes,seed),char),player);
 }
 
 function pendingQuestionReply(char,raw,meta,state,bond) {
@@ -117,18 +165,22 @@ function pendingQuestionReply(char,raw,meta,state,bond) {
   const fact=capturePlayerFact(raw,meta,'contextAnswer');
   if (fact) {
     meta.playerFacts=fact.playerFacts;
-    return playerFactAcknowledgement(char,fact,replySeed(state,char,'answer',raw,meta));
+    return playerFactAcknowledgement(char,fact,replySeed(state,char,'answer',raw,meta),state.player);
   }
   const positive=/^(да|ага|конечно|скорее да|пожалуй)/i.test(clean);
   const negative=/^(нет|неа|скорее нет|пока нет|не совсем)/i.test(clean);
+  const understood=char.gender==='male'?'Понял':'Поняла';
+  const heard=char.gender==='male'?'услышал':'услышала';
+  const ready=char.gender==='male'?'готов':'готова';
   if (positive) return choose([
-    `Поняла. Тогда расскажи немного подробнее — мне интересно, что ты об этом думаешь.`,
-    `Хорошо, я тебя услышала. А что подтолкнуло тебя к такому ответу?`,
-    `Ясно. Не буду торопить тебя с подробностями, но готова послушать.`
+    `${understood}. Тогда расскажи немного подробнее — мне интересно, что ты об этом думаешь.`,
+    `Хорошо, я тебя ${heard}. А что подтолкнуло тебя к такому ответу?`,
+    `Ясно. Не буду торопить тебя с подробностями, но ${ready} послушать.`
   ],replySeed(state,char,'yes',raw,meta));
+  
   if (negative) return choose([
     `Хорошо, значит, пока не так. Не стану настаивать. Что тебе ближе вместо этого?`,
-    `Поняла. Спасибо за честный ответ. А как бы ты предпочёл поступить?`,
+    `${understood}. Спасибо за честный ответ. А как бы ты ${state.player?.gender==='female'?'предпочла':'предпочёл'} поступить?`,
     `Ничего страшного. Иногда ответ меняется со временем. Хочешь объяснить почему?`
   ],replySeed(state,char,'no',raw,meta));
   return choose([
@@ -140,7 +192,7 @@ function pendingQuestionReply(char,raw,meta,state,bond) {
 
 function latestPlayerFact(meta={}) {
   const facts=meta.playerFacts||{};
-  const order=['goal','likes','pet','home','work'];
+  const order=['goal','worry','hobby','skill','favorite','likes','pet','home','work'];
   for (const key of order) if (facts[key]) return {key,value:facts[key]};
   return null;
 }
@@ -269,7 +321,7 @@ function reciprocalQuestion(char,kind,raw,state,meta={}) {
   let index=Math.abs(replySeed(state,char,kind,raw,meta))%list.length;
   const previous=meta.lastNpcQuestion;
   if (list.length>1 && list[index]===previous) index=(index+1)%list.length;
-  return list[index];
+  return addressPlayer(list[index],state.player);
 }
 
 function ensureNpcQuestion(reply,char,kind,raw,state,meta={}) {
@@ -306,9 +358,10 @@ export function npcOpeningLine(state,char) {
   const firstLines=first
     ? [`Привет. Я ${char.name}. Кажется, мы раньше не встречались. Как тебя зовут?`,`Здравствуй. Меня зовут ${char.name}. Ты недавно в Конохе?`,`О, новый знакомый! Я ${char.name}. Что привело тебя сюда?`]
     : (fresh[char.style]||fresh.warm);
-  const line=personalized
+  const aiOpening = !first ? getNpcContextOpening(state,char,bond,meta) : '';
+  const line=addressPlayer(npcGenderize(personalized
     ? `Кстати, я помню, ты говорил, что ${familiar.value}. Как у тебя с этим сейчас?`
-    : choose(firstLines,replySeed(state,char,'opening',`${dayPart}:${minute}`,meta));
+    : aiOpening || choose(firstLines,replySeed(state,char,'opening',`${dayPart}:${minute}`,meta)),char),state.player);
   state.dialogueMeta[char.id]={...meta,lastNpcInitiationDay:day,lastNpcInitiationMinute:minute,lastNpcReply:line,pendingQuestion:/[?？]/.test(line)?line:'',lastNpcQuestion:/[?？]/.test(line)?line:'',...(personalized?{lastFactMentionDay:day}:{})};
   return line;
 }
@@ -371,6 +424,7 @@ export function performConversationAction(state,char,action) {
   const actionHistory={...history,[action]:{day:state.world.day,minute:state.world.minute}};
   state.dialogueMeta[char.id]={...meta,actionHistory};
   tickAction(state,3);
+  reply=addressPlayer(npcGenderize(reply,char),state.player);
   return {playerText,reply,bond:getBond(state,char.id),action,onCooldown};
 }
 
@@ -407,6 +461,8 @@ function firstMeetAnswer(char,kind,raw,state) {
   const exactExpanded=EXPANDED_DIALOGUE_LOOKUP.get(normalize(raw).replace(/[!?.,;:…]+$/g,'').replace(/\s+/g,' '))===kind;
   const expanded=exactExpanded || !INTENTS.some(([intent])=>intent===kind) ? expandedReplyFor(char,kind,raw,state,{}) : '';
   if (expanded) return expanded;
+  const adaptive=localAdaptiveReply(char,kind,raw,state,{},{});
+  if (adaptive) return adaptive;
   switch(kind) {
     case 'howAre': return choose(['Спасибо, у меня всё довольно спокойно. День ещё не закончился, так что посмотрим, что будет дальше. А у тебя как?','Нормально, немного устала после дел, но ничего серьёзного. Ты как?','Всё в порядке, спасибо, что спросил. Сегодня много обычных забот.'],hash(char.id+raw+'first-howare'));
     case 'help': return 'Спасибо за предложение. Сначала расскажи, чем именно можешь помочь — я не люблю поручать дела наугад.';
@@ -467,6 +523,52 @@ function disposition(char,bond) {
   return 'neutral';
 }
 
+function localAdaptiveReply(char,kind,raw,state,bond,meta={}) {
+  if (state.settings?.localAI===false || state.ai?.enabled===false || !['question','default'].includes(kind)) return '';
+  const clean=normalize(raw);
+  const seed=replySeed(state,char,`adaptive-${kind}`,raw,meta);
+  const likes=char.likes||[];
+  const place=getLocation(state.world.location);
+  if (/(что нам делать|чем займемся|чем займёмся|куда пойдем|куда пойдем|куда пойд[её]м|есть идеи|предложи занятие)/i.test(clean)) {
+    const activity=likes[seed%Math.max(1,likes.length)]||'спокойную прогулку';
+    const suggestions={
+      playful:`Можно придумать что-нибудь с ${activity}: только предупреждаю, я могу превратить обычную прогулку в маленькое приключение.`,
+      quiet:`Я бы выбрала что-нибудь без спешки, связанное с ${activity}. Например, немного прогуляться и поговорить.`,
+      direct:`Предлагаю заняться тем, что нам обоим интересно: ${activity}. Не будем усложнять.`,
+      wise:`Сначала стоит понять, сколько у нас времени и сил. А потом можно выбрать ${activity} — это будет полезнее, чем спешить.`,
+      bright:`У меня есть идея! Давай устроим что-нибудь, связанное с ${activity}. Думаю, получится хороший день!`
+    };
+    return suggestions[char.style]||`У меня есть идея: можно заняться тем, что мне нравится, — ${activity}. Сейчас мы в месте «${place.name}», так что можем начать отсюда.`;
+  }
+  if (/(что ты умеешь|чем ты занимаешься|расскажи о своей работе|какая у тебя работа|твоя профессия)/i.test(clean)) {
+    return `Я ${char.role.toLowerCase()}. ${char.personality} В повседневных делах мне особенно помогают ${likes.slice(0,2).join(' и ')||'внимательность и опыт'}.`;
+  }
+  if (/(как мне поступить|что посоветуешь|дай совет|нужен твой совет|как лучше сделать)/i.test(clean)) {
+    const advice=char.style==='formal'||char.style==='wise'
+      ? 'Сначала отдели то, что точно известно, от предположений. Затем выбери один проверяемый следующий шаг.'
+      : char.style==='bold'||char.style==='direct'
+        ? 'Не откладывай решение, но сначала оцени последствия. Выбери вариант, за который готов отвечать.'
+        : char.style==='gentle'||char.style==='warm'
+          ? 'Не торопись требовать от себя идеального решения. Подумай, что поможет тебе и не навредит другим.'
+          : 'Собери факты, посмотри на ситуацию под другим углом и не бойся попросить помощи.';
+    return `${advice} Если расскажешь чуть больше о ситуации, я смогу ответить точнее.`;
+  }
+  if (/(что ты обо мне помнишь|что помнишь обо мне|что ты запомнила|что ты запомнил)/i.test(clean)) {
+    const facts=meta.playerFacts||{};
+    const entries=Object.entries(facts).filter(([key])=>key!=='lastUpdatedAt').map(([key,value])=>({likes:'твои интересы',goal:'твою цель',home:'откуда ты приехал',pet:'твоего питомца',work:'твою работу',plan:'твой план',family:'то, что ты рассказал о близких'}[key]||key)+`: ${value}`);
+    if (entries.length) return `Я помню то, чем ты сам поделился: ${entries.slice(0,3).join('; ')}. Если что-то изменилось, можешь меня поправить.`;
+    return 'Пока я помню только наши последние разговоры. Расскажи о себе немного больше — я постараюсь не забыть важное.';
+  }
+  if (/(что ты любишь|что тебе нравится больше всего|любимая тема|какие у тебя интересы)/i.test(clean)) {
+    return `Мне особенно интересны ${likes.slice(0,3).join(', ')||'спокойные занятия и новые впечатления'}. Это многое говорит о том, как я предпочитаю проводить свободное время.`;
+  }
+  if (/(какой сейчас день|который час|сколько времени|какое сегодня время)/i.test(clean)) {
+    const h=Math.floor(state.world.minute/60)%24,m=state.world.minute%60;
+    return `Сейчас ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}, день ${state.world.day}. В Конохе ${state.world.weather==='rain'?'идёт дождь':state.world.weather==='snow'?'идёт снег':state.world.weather==='sunny'?'ясная погода':'переменчивая погода'}.`;
+  }
+  return '';
+}
+
 function responseFor(char,kind,raw,state,bond,firstMeet=false) {
   const clean=normalize(raw);
   const liked=char.likes?.find(item=>clean.includes(normalize(item)));
@@ -491,6 +593,8 @@ function responseFor(char,kind,raw,state,bond,firstMeet=false) {
   const exactExpanded=EXPANDED_DIALOGUE_LOOKUP.get(normalize(raw).replace(/[!?.,;:…]+$/g,'').replace(/\s+/g,' '))===kind;
   const expanded=exactExpanded || !INTENTS.some(([intent])=>intent===kind) ? expandedReplyFor(char,kind,raw,state,bond,meta) : '';
   if (expanded) return expanded;
+  const adaptive=localAdaptiveReply(char,kind,raw,state,bond,meta);
+  if (adaptive) return adaptive;
   switch(kind) {
     case 'venueRumor': return 'Да, в Конохе появился небольшой музыкальный зал «Лунный фонарь». Там проходят открытые концерты, занятия танцами и творческие вечера — без особых правил, просто место для музыки и выступлений. Я видела афишу у главной улицы. Хочешь однажды заглянуть?';
     case 'howAre': {
@@ -621,6 +725,7 @@ function memoryFor(kind,raw) {
 }
 
 export function talkToCharacter(state,char,text) {
+  const ai=ensureAIState(state);
   const {kind,raw}=analyzeText(text);
   if (!raw) return {kind:'default',reply:'Не расслышала. Повтори, пожалуйста.',bond:getBond(state,char.id),usedText:''};
   const gestureActions={gestureHugRequest:'hug',gestureHugUnasked:'hug-unasked',gestureHandshake:'handshake',gestureHighfive:'highfive',gestureWave:'wave'};
@@ -667,16 +772,18 @@ export function talkToCharacter(state,char,text) {
   const contextualAnswer=(!capturedFact && ['default','question'].includes(kind)) ? pendingQuestionReply(char,raw,meta,state,bond) : '';
   let reply=repeatedGreeting
     ? 'Мы совсем недавно уже поздоровались. Ты хотел что-то обсудить?'
-    : capturedFact ? playerFactAcknowledgement(char,capturedFact,replySeed(state,char,'fact',raw,meta))
+    : capturedFact ? playerFactAcknowledgement(char,capturedFact,replySeed(state,char,'fact',raw,meta),state.player)
     : contextualAnswer || (firstMeet ? firstMeetReply(char,kind,raw,state) : responseFor(char,kind,raw,state,bond,false));
   if (firstMeet && !state.knownNames?.[char.id] && (capturedFact || contextualAnswer) && !/как тебя зовут|как мне тебя называть|как к тебе обращаться/i.test(reply)) reply += ' Кстати, как мне тебя называть?';
+  reply=addressPlayer(npcGenderize(reply,char),state.player);
   reply=ensureNpcQuestion(reply,char,kind,raw,state,meta);
   const recent = [...(meta.recent || []),{player:raw,npc:reply,kind,day:state.world.day,minute:state.world.minute}].slice(-8);
   const lastQuestion=(reply.match(/[^?？]*[?？]/g)||[]).at(-1)||'';
   state.dialogueMeta[char.id]={...meta,lastKind:kind,lastMinute:state.world.minute,lastDay:state.world.day,lastEncounterKey:encounterKey,lastPlayerText:raw,lastNpcReply:reply,lastNpcQuestion:lastQuestion.trim(),pendingQuestion:lastQuestion.trim(),recent,turnCount:(meta.turnCount||0)+1,...(kind==='greet'&&!repeatedGreeting?{lastGreetDay:state.world.day,lastGreetMinute:state.world.minute}:{})};
+  if (ai) { const prior=ai.characterContext[char.id]||{}; ai.turns += 1; ai.characterContext[char.id]={lastTopic:kind,lastPlayerText:raw.slice(0,140),lastReply:reply.slice(0,180),lastDay:state.world.day,lastMinute:state.world.minute,turnCount:(prior.turnCount||0)+1,recentTopics:[...(prior.recentTopics||[]),kind].slice(-6),lastMood:state.relationships?.[char.id]?.mood??prior.lastMood??null}; }
   const memory=memoryFor(kind,raw);
   if(memory) addMemory(state,char.id,memory);
   state.ui.targetId=char.id;
   state.ui.pendingGiftId=null;
-  return {kind,reply,bond,usedText:raw,knownName:Boolean(state.knownNames[char.id])};
+  return {kind,reply,bond,usedText:raw,knownName:Boolean(state.knownNames[char.id]),engine:'local-ai'};
 }

@@ -53,6 +53,7 @@ export function createInitialState(player = {}) {
     companions: [],
     memories: {},
     dialogues: {},
+    ai: {version:2,enabled:true,turns:0,inbox:[],lastInitiativeByCharacter:{},characterContext:{},lastInitiativeDay:0,initiativeCount:0,lastOpeningByCharacter:{}},
     storage: {fridge:[]},
     inventory: [
       {id:'tea',name:'Зелёный чай',desc:'Ароматный чай для спокойного перерыва.',qty:2,kind:'gift'},
@@ -76,8 +77,8 @@ export function createInitialState(player = {}) {
     npcShuffle: Math.floor(Math.random()*100000),
     pets: [],
     phone: {app:'home',tab:'feed',posts:[],messages:[],videoViews:[],activeVideo:'',lastPostAction:0},
-    settings: {autosave:true,animations:true,textSize:'normal',contrast:'normal',musicLink:true,confirmReset:true,showNames:true,musicVolume:55,effectVolume:70,languageIndex:0,romanceFadeToBlack:true,hideSensitiveText:true},
-    ui: {screen:'world',view:'world',targetId:'',sceneCharacterId:'hinata',lastActionText:'',lastActionResult:'Ты прибыл в Коноху. Напиши, куда хочешь пойти, что сделать или с кем поговорить.',showHelp:true,drawerOpen:false,questTab:'active',bagTab:'all',selectedItemId:'',profileArtIndex:0}
+    settings: {autosave:true,animations:true,localAI:true,textSize:'normal',contrast:'normal',musicLink:true,confirmReset:true,showNames:true,musicVolume:55,effectVolume:70,languageIndex:0,romanceFadeToBlack:true,hideSensitiveText:true},
+    ui: {screen:'world',view:'world',targetId:'',sceneCharacterId:'hinata',sceneEvent:null,lastActionText:'',lastActionResult:'Ты прибыл в Коноху. Напиши, куда хочешь пойти, что сделать или с кем поговорить.',showHelp:true,drawerOpen:false,questTab:'active',bagTab:'all',selectedItemId:'',profileArtIndex:0}
   };
 }
 
@@ -107,6 +108,7 @@ export function normalizeState(input) {
     relationships: input.relationships && typeof input.relationships === 'object' ? input.relationships : {},
     memories: input.memories && typeof input.memories === 'object' ? input.memories : {},
     dialogues: input.dialogues && typeof input.dialogues === 'object' ? input.dialogues : {},
+    ai: {version:2,enabled:input.ai?.enabled!==false,turns:Math.max(0,Number(input.ai?.turns)||0),inbox:Array.isArray(input.ai?.inbox)?input.ai.inbox.slice(-20):[],lastInitiativeByCharacter:input.ai?.lastInitiativeByCharacter&&typeof input.ai.lastInitiativeByCharacter==='object'?input.ai.lastInitiativeByCharacter:{},characterContext:input.ai?.characterContext&&typeof input.ai.characterContext==='object'?input.ai.characterContext:{},lastInitiativeDay:Math.max(0,Number(input.ai?.lastInitiativeDay)||0),initiativeCount:Math.max(0,Number(input.ai?.initiativeCount)||0),lastOpeningByCharacter:input.ai?.lastOpeningByCharacter&&typeof input.ai.lastOpeningByCharacter==='object'?input.ai.lastOpeningByCharacter:{}},
     inventory: Array.isArray(input.inventory) ? input.inventory : base.inventory,
     scroll: Array.isArray(input.scroll) ? input.scroll : base.scroll,
     feed: Array.isArray(input.feed) ? input.feed : base.feed,

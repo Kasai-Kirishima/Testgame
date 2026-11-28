@@ -1,4 +1,40 @@
+## v1.5.9
+- Reused the existing genuinely transparent atlas instead of generating duplicate title/menu mockups; sliced 6 pet illustrations, 22 everyday item/prop icons and 7 decorative UI pieces into independent PNG files with true RGBA alpha transparency.
+- Replaced the older low-resolution pet art with the new trimmed RGBA cutouts while keeping the same filenames, so existing pet save data and references remain valid.
+- Connected the new ramen, bento, tea, bouquet, paper, gift, field-kit, kunai, lantern, headband and collectible icons to the inventory renderer.
+- Added the floral portrait frame to pet cards and used the transparent dialogue/wide panels as live CSS layers behind HTML controls.
+- Added a sprite manifest with source dimensions and alpha checks; expanded automated coverage for all local files, PNG alpha-capable encoding, dimensions and UI references.
+- Kept character outfits and adult-oriented props from the mixed atlas out of this build; no sexualized assets were imported.
+- Preserved the current save key and all existing wardrobe, character, NPC, location and dialogue systems.
+
+## v1.5.8
+- Expanded local AI fact memory with hobby, skill, worry, favorite, plan and additional callback categories; memory is visible in character dossiers alongside recent conversation topics.
+- Added character/player gender-aware phrasing for AI openings, action replies, fact acknowledgements and NPC invitations, including Haku's male voice.
+- NPC spontaneous invitations now consider weather and late-evening context, prefer indoor activities during rain/snow/fog, and have a global one-message-per-day cap.
+- Added a new original Academy training-courtyard background and connected it to the Academy location.
+- Kept the Ichiraku order narration consistent whether Ayame is serving or not.
+- Improved focus visibility, disabled-state feedback, touch interaction, mobile memory cards and reduced-motion handling.
+- Upgraded AI save metadata to v2 while preserving existing inbox, context, dialogue facts and other save data.
+- Added dedicated regression coverage for fact capture, visible dossier memory, NPC/player gender forms, weather-aware invitations, daily initiative cap and save migration.
+- Rebuilt standalone runtime and ran all 17 test suites.
+
 # Changelog
+
+## v1.5.7
+- Added two new original cinematic village backgrounds, optimized to WebP and connected to the title screen and main-street night state.
+- Added the local AI director (no remote API, no key): context-aware conversation openings, player-fact memory, follow-up callbacks, energy/weather/location awareness, and character-personality-specific open-ended answers.
+- Added spontaneous NPC social invitations at midday for established friendships; invitations are stored in the local AI inbox, can be opened remotely, answered in a conversation thread, or postponed.
+- Added a Local AI setting, scene status chip, AI message cards, remote reply support for NPC-initiated messages, and documentation of the offline model.
+- Added AI state migration without changing the save key or removing existing save fields; added regression tests for memory, contextual replies, initiative, inbox transitions and the AI toggle.
+
+## v1.5.6
+- Fixed free-text RP routing: when a command includes movement plus a spoken phrase (for example, going to a character and asking a question), movement is resolved first and only the actual spoken sentence is sent to the NPC.
+- Added Russian dialogue extraction for common speech verbs and recipient phrases, with proper question punctuation; short greetings and natural questions target the currently selected nearby character when appropriate.
+- Added direct scene handling for concise social gestures (asked-for hug, unasked hug, handshake, high-five and wave); outcomes are written into the dialogue history and use existing consent, relationship and cooldown rules.
+- Fixed stale scene narration: a fresh world action now replaces the previous NPC line instead of leaving the scene stuck on the last reply. Processed action text is cleared from the composer.
+- Added a compact recent-dialogue strip under the scene so player lines and NPC replies remain visible without confusing them with world actions.
+- Refined scene controls, dialogue history, title menu, mobile navigation and the character creator preview with CSS and already-bundled backgrounds/character layers only. No new images were generated or added.
+- Extended standalone smoke coverage for natural dialogue routing, recipient cleanup, question punctuation, scene updates and short gesture actions.
 
 ## v1.5.5
 - Rebuilt the title screen with a new Konoha-branded menu panel, updated typography, decorative crest, feature strip, and responsive mobile layout.
