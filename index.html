@@ -1,224 +1,71 @@
 <!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#120e1b">
-  <meta name="description" content="Naruto Enot Garem — фанатская мобильная социальная визуальная новелла о повседневной жизни в Конохе.">
-  <meta name="color-scheme" content="dark">
-  <title>Naruto Enot Garem — Коноха зовёт</title>
-  <link rel="stylesheet" href="assets/css/style.css?v=1.6.3">
-  <link rel="icon" href="assets/leaf.svg" type="image/svg+xml">
-  <link rel="manifest" href="manifest.webmanifest">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#111715" />
+  <title>Raid to Nowhere — Пролог</title>
+  <link rel="stylesheet" href="./src/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
 </head>
 <body>
-  <div class="grain" aria-hidden="true"></div>
-  <main id="app" class="app-shell" data-text-size="normal" data-contrast="normal" data-motion="on">
-    <section id="title-screen" class="title-screen">
-      <div class="title-bg"></div>
-      <div class="title-vignette"></div>
-      <div class="title-project-mark"><span>NARUTO</span><b>ENOT GAREM</b><small>КОНОХА · ТВОЯ ИСТОРИЯ</small></div>
-      <div class="title-menu-panel" aria-label="Главное меню">
-        <div class="title-menu-head">
-          <div class="title-menu-crest"><img src="assets/ui/konoha-crest.svg" alt=""></div>
-          <div><small>ТВОЯ ИСТОРИЯ В СКРЫТОМ ЛИСТЕ</small><strong>Коноха ждёт</strong><p>Новые знакомства, большие решения и свой путь среди ниндзя.</p></div>
-        </div>
-        <div class="title-menu-divider"><span>✿</span><i></i><span>✿</span></div>
-        <div class="title-menu-feature"><span>02 / LIVING CHRONICLES</span><b>Коноха помнит твои слова. Персонажи сами начинают истории.</b></div>
-        <div class="title-actions">
-          <button class="title-menu-button" data-action="new-game"><span><img src="assets/ui/generated/home.png" alt=""></span>Новая игра <i>↗</i></button>
-          <button class="title-menu-button" data-action="continue" id="continue-button"><span><img src="assets/ui/generated/return.png" alt=""></span>Загрузить <i>↗</i></button>
-          <button class="title-menu-button" data-action="title-settings"><span><img src="assets/ui/generated/settings.png" alt=""></span>Настройки <i>↗</i></button>
-          <button class="title-menu-button" data-action="open-gallery"><span><img src="assets/ui/generated/journal.png" alt=""></span>Галерея <i>↗</i></button>
-          <button class="title-menu-button title-exit" data-action="exit-game"><span><img src="assets/ui/generated/back.png" alt=""></span>Выход <i>↗</i></button>
-        </div>
-        <div class="title-links"><a href="https://pixabay.com/music/ambient-japanese-style-ambient-475587/" target="_blank" rel="noopener">♫ Музыка из библиотеки</a></div>
-        <div class="title-foot"><span>VERSION 1.6.3</span><span>FAN-MADE PROJECT</span><span>LOCAL SAVE</span></div>
-      </div>
-    </section>
+  <div id="game"></div>
+  <div id="vignette"></div>
+  <div id="grain"></div>
 
-    <section id="creation-screen" class="creation-screen hidden">
-      <div class="creation-card">
-        <div class="creator-heading"><div><div class="eyebrow">ШАГ 01 / СОЗДАНИЕ ПЕРСОНАЖА</div><h2>Твоя легенда начинается здесь</h2><p class="muted">Собери героя, выбери прошлое и определи, каким путём пойдёшь в Конохе.</p></div><div class="creator-step-pill">✦ 01 <span>ПЕРСОНАЖ</span></div></div>
-        <div class="creator-layout">
-          <aside class="creator-preview-column">
-            <div class="creator-preview-top"><span>ПРЕДПРОСМОТР</span><b>КУНОИЧИ / ШИНОБИ</b></div>
-            <div class="creator-preview-stage"><div id="creator-avatar" class="wardrobe-avatar-stage"><img class="wardrobe-avatar-base" src="assets/player/layers/base-body.svg" alt="Основа персонажа"><img class="wardrobe-avatar-layer layer-hair" src="assets/player/layers/hair-medium.svg" alt="Причёска"><img class="wardrobe-avatar-layer layer-bottom" src="assets/player/layers/bottom-cargo.svg" alt="Одежда"><img class="wardrobe-avatar-layer layer-shoes" src="assets/player/layers/shoes-sneakers.svg" alt="Обувь"><img class="wardrobe-avatar-layer layer-top" src="assets/player/layers/top-basic.svg" alt="Верх"></div></div>
-            <div class="creator-preview-caption"><small>ТВОЙ ПЕРСОНАЖ</small><b id="creator-name-preview">Твой персонаж</b><span id="creator-gender-preview">Шиноби</span><i id="creator-clan-preview">Без клана</i><small id="creator-outfit-preview" class="creator-outfit-preview"></small></div>
-            <div class="creator-preview-note"><span>✧</span><p>Внешность можно будет менять позже в гардеробе. Выбор происхождения определит стартовые навыки.</p></div>
-            <div class="creator-preview-footer"><span>Коноха · Листья и истории</span><b>✿</b></div>
-          </aside>
-          <div class="creator-fields">
-        <form id="creation-form">
-          <label class="field-label" for="player-name">Имя персонажа</label>
-          <div class="name-row"><input id="player-name" name="name" maxlength="22" placeholder="Например, Рэн" autocomplete="off"><button class="btn btn-soft" type="button" data-action="random-name">🎲 Случайное имя</button></div>
-          <button class="btn btn-soft full-width random-full-button" type="button" data-action="random-character">🎲 Случайный персонаж целиком</button>
-          <div class="form-grid">
-            <div>
-              <label class="field-label" for="player-origin">Происхождение</label>
-              <select id="player-origin" name="origin"></select>
-            </div>
-            <div>
-              <label class="field-label" for="player-style">Манера поведения</label>
-              <select id="player-style" name="style">
-                <option value="balanced">Уравновешенный</option>
-                <option value="bold">Смелый и прямой</option>
-                <option value="kind">Добрый и мягкий</option>
-                <option value="quiet">Спокойный и скрытный</option>
-                <option value="witty">Шутник</option>
-              </select>
-            </div>
-            <div>
-              <label class="field-label" for="player-look">Внешний стиль</label>
-              <select id="player-look" name="look">
-                <option value="casual">Повседневная одежда</option>
-                <option value="shinobi">Форма шиноби</option>
-                <option value="festival">Праздничное кимоно</option>
-                <option value="travel">Дорожный плащ</option>
-                <option value="raincoat">Дождевой плащ</option>
-                <option value="workwear">Рабочая форма</option>
-              </select>
-            </div>
-            <section class="creator-clothing-picker" aria-labelledby="creator-clothing-title">
-              <div class="creator-clothing-heading"><b id="creator-clothing-title">СОБЕРИ СТАРТОВЫЙ ОБРАЗ</b><small>Одежда сразу появится на модели слева — шесть независимых слоёв.</small></div>
-              <div class="creator-clothing-grid">
-                <label>Головной убор<select id="player-clothing-head" name="clothingHead" data-creator-slot="head"></select></label>
-                <label>Верх<select id="player-clothing-top" name="clothingTop" data-creator-slot="top"></select></label>
-                <label>Верхний слой<select id="player-clothing-outer" name="clothingOuter" data-creator-slot="outer"></select></label>
-                <label>Низ<select id="player-clothing-bottom" name="clothingBottom" data-creator-slot="bottom"></select></label>
-                <label>Обувь<select id="player-clothing-shoes" name="clothingShoes" data-creator-slot="shoes"></select></label>
-                <label>Аксессуар<select id="player-clothing-accessory" name="clothingAccessory" data-creator-slot="accessory"></select></label>
-              </div>
-            </section>
-            <section class="creator-look-selector" aria-labelledby="creator-look-title"><div class="creator-clothing-heading"><b id="creator-look-title">ГОТОВЫЕ ВНЕШНОСТИ</b><small>Выбери один из уже подготовленных образов — редактор ниже применит совместимые слои одежды.</small></div><div id="creator-look-gallery" class="creator-look-gallery"></div></section>
-            <div>
-              <label class="field-label" for="player-clan">Клан</label>
-              <select id="player-clan" name="clan"><option value="none">Без клана</option><option>Узумаки</option><option>Учиха</option><option>Хьюга</option><option>Нара</option><option>Яманака</option><option>Акимичи</option><option>Инузука</option><option>Абураме</option><option>Хатаке</option><option>Сарутоби</option><option>Другой / неизвестный</option></select>
-            </div>
-            <div>
-              <label class="field-label" for="player-chakra">Природа чакры</label>
-              <select id="player-chakra" name="chakra"><option value="fire">Огонь</option><option value="water">Вода</option><option value="wind">Ветер</option><option value="earth">Земля</option><option value="lightning">Молния</option><option value="balanced">Пока неизвестна</option></select>
-            </div>
-            <div>
-              <label class="field-label" for="player-specialty">Специализация</label>
-              <select id="player-specialty" name="specialty"><option value="taijutsu">Тайдзюцу</option><option value="ninjutsu">Ниндзюцу</option><option value="genjutsu">Гендзюцу</option><option value="medical">Медицинские техники</option><option value="sensors">Сенсорика</option><option value="craft">Инструменты и ловушки</option><option value="none">Ещё не выбрана</option></select>
-            </div>
-            <div>
-              <label class="field-label" for="player-gender">Пол персонажа</label>
-              <select id="player-gender" name="gender"><option value="male">Мужчина</option><option value="female">Женщина</option><option value="other">Другой вариант</option></select>
-            </div>
-            <div>
-              <label class="field-label" for="player-hair">Причёска</label>
-              <select id="player-hair" name="hair"><option value="short">Короткие волосы</option><option value="medium">Средняя длина</option><option value="long">Длинные волосы</option><option value="tied">Собранные волосы</option><option value="wild">Растрёпанные волосы</option></select>
-            </div>
-            <div>
-              <label class="field-label" for="player-eyes">Цвет глаз</label>
-              <select id="player-eyes" name="eyes"><option>Карие</option><option>Серые</option><option>Голубые</option><option>Зелёные</option><option>Чёрные</option><option>Фиолетовые</option></select>
-            </div>
-            <div>
-              <label class="field-label" for="player-goal">Личная цель</label>
-              <select id="player-goal" name="goal"><option value="protect">Защищать близких</option><option value="master">Стать мастером техник</option><option value="explore">Исследовать мир</option><option value="family">Найти своё место и семью</option><option value="fame">Оставить след в истории</option><option value="peace">Жить спокойно</option></select>
-            </div>
-            <div>
-              <label class="field-label" for="player-village">Принадлежность</label>
-              <select id="player-village" name="village"><option value="konoha">Коноха</option><option value="suna">Суна</option><option value="kiri">Кири</option><option value="iwa">Ива</option><option value="kumo">Кумо</option><option value="independent">Независимый путь</option></select>
-            </div>
-            <div>
-              <label class="field-label" for="player-tool">Любимый инструмент</label>
-              <select id="player-tool" name="signatureTool"><option value="kunai">Кунай</option><option value="shuriken">Сюрикены</option><option value="katana">Короткий меч</option><option value="scroll">Боевые свитки</option><option value="medicine">Медицинский набор</option><option value="wire">Проволока и ловушки</option></select>
-            </div>
-            <div>
-              <label class="field-label" for="player-age">Возраст персонажа</label>
-              <select id="player-age" name="age"><option value="18">18 лет</option><option value="19">19 лет</option><option value="20" selected>20 лет</option><option value="21">21 год</option><option value="22">22 года</option><option value="25">25 лет</option><option value="30">30 лет</option></select>
-            </div>
-            <div>
-              <label class="field-label" for="player-mark">Отличительная черта</label>
-              <select id="player-mark" name="mark">
-                <option value="none">Без отметин</option>
-                <option value="scar">Небольшой шрам</option>
-                <option value="earring">Серьга</option>
-                <option value="ribbon">Лента на руке</option>
-                <option value="glasses">Очки</option>
-              </select>
-            </div>
-          </div>
-          <div class="origin-note" id="origin-note"></div>
-          <button class="btn btn-primary btn-large full-width" type="submit">Начать путь в Конохе <span>↗</span></button>
-          <button class="btn btn-ghost full-width back-link" type="button" data-action="home">Назад в главное меню</button>
-        </form>
-          </div>
-        </div>
-      </div>
-    </section>
+  <header id="topbar" class="hud hidden">
+    <div class="brand-mark"><span class="brand-dot"></span><span>RAID TO NOWHERE</span></div>
+    <div class="chapter">ПРОЛОГ <i> / </i> ГОРОД, 13 ИЮЛЯ</div>
+    <div class="time-readout">12:43 <span>МЕСТНОЕ</span></div>
+  </header>
 
-    <section id="game-screen" class="game-screen hidden">
-      <header class="topbar">
-        <button class="drawer-toggle" data-action="toggle-drawer" aria-label="Открыть меню">☰</button>
-        <button class="brand-button" data-action="home" aria-label="Главное меню"><span class="brand-symbol"><img src="assets/ui/konoha-crest.svg" alt=""></span><span>NARUTO <b>ENOT GAREM</b><small>Коноха / хроники</small></span></button>
-        <div class="top-status">
-          <span class="status-pill status-clock" id="clock-pill">◷ Утро · 08:00</span>
-          <span class="status-pill status-weather" id="weather-pill">☀️ Ясно</span>
-          <span class="status-pill status-hp" id="top-hp">♥ 100</span>
-          <span class="status-pill status-coins"><img src="assets/ui/generated/coin.png" alt=""><b id="top-coins">0</b><small>рё</small></span>
-          <button class="icon-button" data-action="open-settings" aria-label="Настройки"><img src="assets/ui/generated/settings.png" alt=""></button>
-        </div>
-      </header>
-      <div class="game-layout">
-        <aside class="sidebar">
-          <div class="player-mini">
-            <div class="avatar avatar-player" id="player-avatar">Р</div>
-            <div><strong id="player-name-label">Рэн</strong><small id="player-origin-label">Житель Конохи</small></div>
-          </div>
-          <div class="stat-list" id="player-stats"></div>
-          <div class="sidebar-divider"></div>
-          <div class="sidebar-caption side-nav-caption">РАЗДЕЛЫ</div>
-          <nav class="side-nav" aria-label="Разделы игры">
-            <button class="side-nav-item active" data-view="world"><img src="assets/ui/cropped/home.png" alt="">Главная</button>
-            <button class="side-nav-item" data-view="map"><img src="assets/ui/generated/location.png" alt="">Карта Конохи</button>
-            <button class="side-nav-item" data-view="people"><img src="assets/ui/generated/heart.png" alt="">Герои</button>
-            <button class="side-nav-item" data-view="gallery"><img src="assets/ui/generated/journal.png" alt="">Галерея</button>
-            <button class="side-nav-item" data-view="achievements"><img src="assets/ui/generated/trophy.png" alt="">Достижения</button>
-            <button class="side-nav-item" data-view="magazine" hidden><img src="assets/ui/generated/journal.png" alt="">Альманах</button>
-            <button class="side-nav-item" data-view="locations"><img src="assets/ui/generated/location.png" alt="">Локации</button>
-            <button class="side-nav-item" data-view="day"><img src="assets/ui/generated/calendar.png" alt="">Распорядок дня</button>
-            <button class="side-nav-item" data-view="work"><img src="assets/ui/generated/gift.png" alt="">Работа</button>
-            <button class="side-nav-item" data-view="scroll"><img src="assets/ui/generated/scroll-case.png" alt="">Свиток дел</button>
-            <button class="side-nav-item" data-view="bag"><img src="assets/ui/generated/gift-box.png" alt="">Инвентарь</button>
-            <button class="side-nav-item" data-view="phone"><img src="assets/ui/generated/mail.png" alt="">Смартфон</button>
-            <button class="side-nav-item" data-view="pets"><img src="assets/pets/white-cat.png" alt="">Питомцы</button>
-            <button class="side-nav-item" data-view="settings"><img src="assets/ui/generated/settings.png" alt="">Настройки</button>
-            <button class="side-nav-item" data-view="help"><img src="assets/ui/generated/question.png" alt="">Помощь</button>
-          </nav>
-          <div class="sidebar-divider"></div>
-          <div class="sidebar-caption">ТЕКУЩЕЕ МЕСТО</div>
-          <div class="current-place" id="current-place"></div>
-          <button class="btn btn-soft full-width" data-action="skip-time" data-hours="1">Пропустить 1 час ↗</button>
-          <p class="sidebar-tip">Пиши своими словами. Локальный игровой мастер распознаёт намерение и учитывает характер собеседника и ваши прошлые встречи.</p>
-        </aside>
-        <button class="drawer-scrim" data-action="toggle-drawer" aria-label="Закрыть меню"></button>
-        <section class="main-panel">
-          <div class="mobile-status" id="mobile-status"></div>
-          <div id="view-root" class="view-root"></div>
-        </section>
-      </div>
-      <nav class="bottom-nav" aria-label="Навигация">
-        <button data-view="world" class="nav-item active"><span><img src="assets/ui/generated/home.png" alt=""></span>RP</button>
-        <button data-view="map" class="nav-item"><span><img src="assets/ui/generated/location.png" alt=""></span>Карта</button>
-        <button data-view="people" class="nav-item"><span><img src="assets/ui/generated/heart.png" alt=""></span>Герои</button>
-        <button data-view="scroll" class="nav-item"><span><img src="assets/ui/generated/scroll-case.png" alt=""></span>Задания</button>
-        <button data-view="achievements" class="nav-item"><span><img src="assets/ui/generated/trophy.png" alt=""></span>Трофеи</button>
-        <button data-view="magazine" class="nav-item" hidden><span><img src="assets/ui/generated/journal.png" alt=""></span>Альманах</button>
-        <button data-view="bag" class="nav-item"><span><img src="assets/ui/generated/gift-box.png" alt=""></span>Сумка</button>
-        <button data-view="phone" class="nav-item"><span><img src="assets/ui/generated/mail.png" alt=""></span>Телефон</button>
-        <button data-view="settings" class="nav-item"><span><img src="assets/ui/generated/settings.png" alt=""></span>Ещё</button>
-      </nav>
-    </section>
+  <section id="intro-card" class="intro-card">
+    <div class="eyebrow">ИСТОРИЯ НАЧИНАЕТСЯ С ДОРОГИ</div>
+    <h1>RAID <em>TO</em><br/>NOWHERE</h1>
+    <p>Город. Двадцать лет после Последнего дня.</p>
+    <button id="start-button" class="primary-button">НАЧАТЬ ПРОЛОГ <span>↗</span></button>
+    <div class="intro-foot"><span>ТЕСТОВАЯ СБОРКА 0.1</span><span>THREE.JS · FIRST PERSON</span></div>
+  </section>
 
-    <div id="modal-root"></div>
-    <div id="toast-root" class="toast-root" aria-live="polite"></div>
-  </main>
-  <script defer src="standalone.js?v=1.6.3" onerror="document.getElementById('runtime-error').hidden=false"></script>
-  <noscript><p class="runtime-warning">Для запуска игры включи JavaScript в браузере.</p></noscript>
-  <div id="runtime-error" class="runtime-warning" hidden>Не удалось загрузить игровой файл <b>standalone.js</b>. Загрузи папку проекта целиком, включая index.html, standalone.js и assets.</div>
+  <section id="subtitle" class="subtitle hidden" aria-live="polite">
+    <div class="subtitle-speaker" id="subtitle-speaker"></div>
+    <div class="subtitle-line" id="subtitle-line"></div>
+  </section>
+
+  <button id="skip-button" class="skip-button hidden">ПРОПУСТИТЬ СЦЕНУ <span>SPACE</span></button>
+
+  <div id="interaction" class="interaction hidden">
+    <span class="keycap">E</span><span id="interaction-label">ПОГОВОРИТЬ</span>
+  </div>
+
+  <div id="crosshair" class="crosshair hidden"><span></span><span></span></div>
+
+  <aside id="controls-hint" class="controls-hint hidden">
+    <div class="hint-title">ВАГОН № 01 <span>•</span> МЕСТО СБОРА</div>
+    <div class="hint-grid">
+      <div><kbd>W A S D</kbd><small>ДВИЖЕНИЕ</small></div>
+      <div><kbd>МЫШЬ</kbd><small>ОБЗОР</small></div>
+      <div><kbd>SHIFT</kbd><small>БЕГ</small></div>
+      <div><kbd>E</kbd><small>ДИАЛОГ</small></div>
+    </div>
+    <div class="hint-bottom">КЛИКНИТЕ ПО ЭКРАНУ, ЧТОБЫ ЗАХВАТИТЬ МЫШЬ <span>ESC — ОСВОБОДИТЬ</span></div>
+  </aside>
+
+  <div id="objective" class="objective hidden"><span class="objective-icon">✳</span><div><small>ТЕКУЩАЯ ЗАДАЧА</small><strong>Осмотритесь в вагоне</strong></div></div>
+
+  <div id="dialogue-card" class="dialogue-card hidden">
+    <div class="dialogue-top"><span id="dialogue-name">РОМАН «ГРОБ»</span><span>РАЗГОВОР</span></div>
+    <p id="dialogue-text"></p>
+    <div class="dialogue-bottom"><span>НАЖМИТЕ E, ЧТОБЫ ПРОДОЛЖИТЬ</span><button id="close-dialogue">ЗАКРЫТЬ ×</button></div>
+  </div>
+
+  <div id="fade" class="fade"></div>
+  <script type="module" src="./src/main.js"></script>
 </body>
 </html>

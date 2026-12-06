@@ -1,0 +1,12 @@
+{
+  "name": "raid-to-nowhere-prologue",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Browser prototype for Raid to Nowhere",
+  "scripts": {
+    "start": "vite --host 0.0.0.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.14"
+  }
+}
