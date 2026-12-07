@@ -253,7 +253,7 @@ export class App {
     if(this.weapon.equipped)return;
     if(this.tools.ghost){this.tools.confirmDuplicate();return;}
     if(this.tools.held){this.tools.release();return;}
-    this.tools.grab();
+    this.tools.grab(this.avatar.activeItem==='hands'?'hands':'blueprint');
   }
 
   saveCurrent(){
@@ -265,7 +265,7 @@ export class App {
     catch(e){console.error(e);this.ui.toast('Не удалось сохранить. Возможно, хранилище заполнено.');}
   }
 
-  pause(){if(!this.gameReady||this.paused)return;this.paused=true;this.weapon.setTrigger(false);this.weapon.setAiming(false);this.audio.play('pause');this.player.active=false;this.input.setEnabled(false);this.tools.release();this.ui.showPause();}
+  pause(){if(!this.gameReady||this.paused)return;this.paused=true;this.weapon.setTrigger(false);this.weapon.setAiming(false);this.audio.play('pause');this.player.active=false;this.input.setEnabled(false);this.tools.release();this.ui.showPause(this.world.props.length);}
   resume(){if(!this.gameReady)return;this.paused=false;this.audio.play('success');this.ui.hidePause();this.ui.hideModal('game-settings-overlay');this.player.active=true;this.input.setEnabled(true);}
   respawnPlayer(){
     if(!this.gameReady)return;
@@ -297,7 +297,7 @@ export class App {
 
   animate(now){
     requestAnimationFrame(this.animate);
-    const dt=Math.min(.05,Math.max(.001,(now-this.lastFrame)/1000));this.lastFrame=now;this.elapsed+=dt;
+    const dt=Math.min(.10,Math.max(.001,(now-this.lastFrame)/1000));this.lastFrame=now;this.elapsed+=dt;
     if(this.gameReady&&!this.paused){this.physics.update(dt);this.player.update(dt);this.avatar.update(dt,this.player,this.input.getMovement());this.tools.update(dt);this.nexbots.update(dt);this.weapon.update(dt);if(this.player.downed&&!this.paused){this.pause();this.ui.toast('Здоровье закончилось — выбери «Переродиться» в паузе');}if(this.elapsed-this.lastSeatCheck>.25){this.lastSeatCheck=this.elapsed;this.ui.setSitAvailability(!!this.world.findNearbySeat(this.player.position,2.5)||this.player.sitting);}}
     else if(this.ui.activeScreen!=='game-screen'){}
     if(!this.paused&&(this.gameReady||this.ui.activeScreen==='main-menu'))this.world.update(dt);

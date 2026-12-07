@@ -6,7 +6,7 @@ export class ToolSystem {
     this.raycaster=new THREE.Raycaster(); this.center=new THREE.Vector2(0,0);
     this.mode='blueprint'; this.held=null; this.heldPhysicsState=null; this.holdDistance=3.2;
     this.ghost=null; this.duplicateSource=null; this.duplicateDistance=3.5; this.duplicateAxis='free'; this.lastDuplicateOffset=null; this.duplicateRelative=false;
-    this.lastTarget=null; this.maxCarryMass=320; this.lastHeldPosition=null; this.noclipMode=false;this._heldBox=new THREE.Box3();this._otherBox=new THREE.Box3();
+    this.lastTarget=null; this.maxCarryMass=320; this.handCarryMass=40; this.handMaxDimension=1.35; this.lastHeldPosition=null; this.noclipMode=false;this._heldBox=new THREE.Box3();this._otherBox=new THREE.Box3();
   }
   setMode(){ this.mode='blueprint'; this.ui?.setToolName('Чертёж'); this.ui?.setNoclipState(this.noclipMode); this.ui?.setToolDockVisible(true); }
   toggleNoclip(){this.noclipMode=!this.noclipMode;this.ui?.setNoclipState(this.noclipMode);this.ui?.toast(this.noclipMode?'Чертёж: без коллизии':'Чертёж: коллизия включена');return this.noclipMode;}
@@ -38,12 +38,20 @@ export class ToolSystem {
     }
     return best;
   }
-  grab(){
+  grab(mode='blueprint'){
     if(this.held){this.release();return;}
     const target=this.getTarget();
     if(!target){this.ui?.toast('Наведись на предмет');return;}
     const data=target.root.userData;
-    if((data.halfX||.5)>3.2 || (data.height||1)>5.5 || (data.mass||10)>this.maxCarryMass){this.ui?.toast('Этот объект слишком большой для чертежа');return;}
+    const bounds=this.world.getPropBounds(target.root,new THREE.Box3());
+    const size=bounds.getSize(new THREE.Vector3());
+    const maxDimension=Math.max(size.x,size.y,size.z);
+    const handMode=mode==='hands';
+    const massLimit=handMode?this.handCarryMass:this.maxCarryMass;
+    const dimensionLimit=handMode?this.handMaxDimension:5.5;
+    if((Number(data.mass)||10)>massLimit||maxDimension>dimensionLimit){
+      this.ui?.toast(handMode?'Слишком тяжёлый или крупный предмет: руками до 40 кг':'Этот объект слишком большой для чертежа');return;
+    }
     this.held=target.root; this.holdDistance=THREE.MathUtils.clamp(target.hit.distance,2.1,7);
     this.heldPhysicsState={physicsEnabled:!!data.physicsEnabled,frozen:!!data.frozen};
     this.lastHeldPosition=target.root.position.clone();

@@ -19,7 +19,7 @@ export class UIManager {
   }
   setVersionLabel(){const version=`v${APP.version}`;for(const id of ['app-version','footer-version']){const el=this.byId(id);if(el)el.textContent=version;}}
   openSettings(){this.syncSettings();this.showScreen('settings-screen');}
-  showPause(){this.showModal('pause-overlay');this.byId('spawn-panel').classList.add('hidden');this.byId('tool-dock').classList.add('hidden');}
+  showPause(propCount=0){const count=this.byId('pause-prop-count');if(count)count.textContent=`Пропов на карте: ${Math.max(0,Number(propCount)||0)}`;this.showModal('pause-overlay');this.byId('spawn-panel').classList.add('hidden');this.byId('tool-dock').classList.add('hidden');}
   hidePause(){this.hideModal('pause-overlay');this.syncToolDock();}
   showModal(id){this.byId(id)?.classList.remove('hidden');}
   hideModal(id){this.byId(id)?.classList.add('hidden');}
@@ -263,8 +263,10 @@ export class UIManager {
         const b=document.createElement('button');b.type='button';b.className='prop-card'+(p.key===this.selectedProp?' selected':'');b.dataset.propSelect=p.key;
         const frame=document.createElement('span');frame.className='prop-thumb-frame';
         const img=document.createElement('img');img.loading='lazy';img.alt='';img.src=`./assets/previews/props/${p.key}.png`;
-        img.onerror=()=>{img.remove();const fallback=document.createElement('span');fallback.className='prop-thumb-fallback';fallback.textContent=p.icon||'◇';frame.append(fallback);};
-        frame.append(img);b.append(frame);
+        img.onerror=()=>{img.remove();frame.classList.add('no-preview');};
+        frame.append(img);
+        const symbol=document.createElement('span');symbol.className='prop-symbol';symbol.textContent=p.icon||'◇';symbol.setAttribute('aria-hidden','true');frame.append(symbol);
+        b.append(frame);
         const name=document.createElement('b');name.textContent=p.label;b.append(name);grid.append(b);
       });
       const detail=document.createElement('aside');detail.className='prop-detail';

@@ -3,19 +3,21 @@ import * as THREE from 'three';
 // Fixed-step arcade prop physics with a spatial hash broadphase.
 // This keeps collision work local as worlds grow toward future online sessions.
 export class PhysicsSystem {
-  constructor(world,settings){this.world=world;this.settings=settings;this.gravity=9.81;this.maxObjectsPerStep=80;this.stepSize=1/30;this.accumulator=0;this.cellSize=8;this.scanTimer=.1;this.hasAwakeDynamic=false;this.boxPool=[];}
+  constructor(world,settings){this.world=world;this.settings=settings;this.gravity=9.81;this.maxObjectsPerStep=120;this.stepSize=1/60;this.maxSubsteps=8;this.accumulator=0;this.cellSize=6;this.scanTimer=.1;this.hasAwakeDynamic=false;this.boxPool=[];}
   update(dt){
-    const frameDt=Math.min(Math.max(dt,0),.08);
+    const frameDt=Math.min(Math.max(dt,0),.12);
     this.scanTimer+=frameDt;
     if(this.scanTimer>=.10){
       this.scanTimer=0;
       this.hasAwakeDynamic=this.world.props.some(o=>{const d=o.userData;return d?.physicsEnabled&&!d.frozen&&!d.held&&!d.ghost&&!d.sleeping;});
     }
     if(!this.hasAwakeDynamic){this.accumulator=0;return;}
-    this.accumulator+=frameDt;
+    this.accumulator=Math.min(this.accumulator+frameDt,.20);
     let steps=0;
-    while(this.accumulator>=this.stepSize&&steps<2){this.step(this.stepSize);this.accumulator-=this.stepSize;steps++;}
-    if(steps===2)this.accumulator=Math.min(this.accumulator,this.stepSize);
+    while(this.accumulator>=this.stepSize&&steps<this.maxSubsteps){this.step(this.stepSize);this.accumulator-=this.stepSize;steps++;}
+    // Keep only a small remainder when a tab resumes after a long stall. Rendering
+    // remains requestAnimationFrame-driven and is not capped by this physics clock.
+    if(steps===this.maxSubsteps)this.accumulator=Math.min(this.accumulator,this.stepSize*.5);
   }
   step(step){
     const props=this.world.props;

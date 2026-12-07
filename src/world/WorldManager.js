@@ -370,26 +370,42 @@ export class WorldManager {
     return support;
   }
 
+  getSeatFrame(seat){
+    if(!seat?.userData?.seat)return null;
+    seat.updateMatrixWorld(true);
+    const localTop=Number.isFinite(Number(seat.userData.seatTopY))&&Number(seat.userData.seatTopY)>0
+      ? Number(seat.userData.seatTopY)
+      : Math.max(.25,(seat.userData.height||1)*.52);
+    const point=seat.localToWorld(new THREE.Vector3(0,localTop,0));
+    const normal=new THREE.Vector3(0,1,0).transformDirection(seat.matrixWorld).normalize();
+    const forward=new THREE.Vector3(0,0,-1).transformDirection(seat.matrixWorld);
+    forward.addScaledVector(normal,-forward.dot(normal));
+    if(forward.lengthSq()<1e-5)forward.set(0,0,-1);
+    forward.normalize();
+    return {point,normal,forward,localTop};
+  }
+
   getSeatSurfaceY(seat,box=null){
+    const frame=this.getSeatFrame(seat);
+    if(frame)return frame.point.y;
     if(!seat?.userData?.seat)return null;
     const bounds=box||this.getPropBounds(seat,new THREE.Box3());
-    const configured=Number(seat.userData.seatTopY);
-    if(Number.isFinite(configured)&&configured>0)return seat.position.y+configured;
     return bounds.min.y+(bounds.max.y-bounds.min.y)*.52;
   }
 
   findNearbySeat(pos,maxDistance=3.0) {
     let best=null,bestD=maxDistance;
+    const torso=pos.clone().add(new THREE.Vector3(0,.72,0));
     for(const obj of this.props){
       if(!obj.userData?.seat||obj.userData.held||obj.userData.ghost)continue;
-      const box=this.getPropBounds(obj,this._queryBox);
-      const dx=pos.x-THREE.MathUtils.clamp(pos.x,box.min.x,box.max.x);
-      const dz=pos.z-THREE.MathUtils.clamp(pos.z,box.min.z,box.max.z);
-      const seatTop=this.getSeatSurfaceY(obj,box);
-      const vertical=Math.abs((pos.y+.72)-seatTop);
-      const d=Math.hypot(dx,dz);
-      // Keep the interaction range generous enough for both a compact stool and a chair with a back.
-      if(vertical<1.35&&d<bestD){best=obj;bestD=d;}
+      const frame=this.getSeatFrame(obj);if(!frame)continue;
+      // Measure relative to the seat's own axes. This continues to work when a
+      // chair or stool has fallen over or is resting at an angle.
+      const local=obj.worldToLocal(torso.clone());
+      const horizontal=Math.hypot(local.x,local.z);
+      const vertical=Math.abs(local.y-frame.localTop);
+      const distance=Math.hypot(horizontal,vertical*.72);
+      if(horizontal<maxDistance&&vertical<1.55&&distance<bestD){best=obj;bestD=distance;}
     }
     return best;
   }

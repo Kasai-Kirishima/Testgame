@@ -1,4 +1,4 @@
-const CACHE='zerobrick-static-v27';
+const CACHE='zerobrick-static-v28';
 const CORE=[
   './','./index.html','./styles.css','./manifest.webmanifest',
   './src/main.js','./src/config.js','./src/core/App.js','./src/world/WorldManager.js',

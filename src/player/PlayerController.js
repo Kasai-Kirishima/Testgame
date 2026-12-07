@@ -8,7 +8,7 @@ export class PlayerController {
     this.radius=.34;this.height=1.72;this.grounded=true;this.mass=78; // kg: player mass participates in pushing props
     this.walkSpeed=5.2;this.runSpeed=8.1;this.crouchSpeed=2.5;this.jumpPower=6.45;this.gravity=9.81;
     this.active=false;this.cameraDistance=5.2;this.cameraMode='first';this.lookSensitivity=1.15;
-    this.sitting=false;this.currentSeat=null;this.aiming=false;this.defaultFov=camera.fov||75;this.recoilKick=0;
+    this.sitting=false;this.currentSeat=null;this.sitUp=new THREE.Vector3(0,1,0);this.sitForward=new THREE.Vector3(0,0,-1);this.aiming=false;this.defaultFov=camera.fov||75;this.recoilKick=0;
     this.maxHealth=100;this.health=this.maxHealth;this.maxStamina=100;this.stamina=this.maxStamina;this.staminaDrain=30;this.staminaRegen=22;this.isSprinting=false;this.onStaminaChange=null;this._lastStaminaBucket=100;this.downed=false;this.fallPeakY=0;this.fallStartY=0;this.onHealthChange=null;this.onVoidRecovery=null;this.voidRecoveryCooldown=0;
     this.cameraTarget=new THREE.Vector3();this.cameraDirection=new THREE.Vector3();this.updateCamera();
   }
@@ -63,12 +63,14 @@ export class PlayerController {
     if(!this.sitting)this.height=move.crouch?1.12:1.72;
     if(this.sitting&&(Math.abs(move.x)+Math.abs(move.z)>.1||this.input.consumeJump()))this.stand();
     const look=this.input.consumeLook();
-    const sensitivity=(this.input.isTouchDevice()?.0047:.00255)*this.lookSensitivity;
-    this.yaw-=look.x*sensitivity;
-    this.pitch-=look.y*sensitivity;
-    // Positive pitch points upward in this controller; recoil lifts the view.
-    if(this.recoilKick>0){this.pitch+=this.recoilKick;this.recoilKick*=Math.exp(-dt*15);if(this.recoilKick<.0005)this.recoilKick=0;}
-    this.pitch=THREE.MathUtils.clamp(this.pitch,-1.22,1.22);
+    if(!this.sitting){
+      const sensitivity=(this.input.isTouchDevice()?.0047:.00255)*this.lookSensitivity;
+      this.yaw-=look.x*sensitivity;
+      this.pitch-=look.y*sensitivity;
+      // Positive pitch points upward in this controller; recoil lifts the view.
+      if(this.recoilKick>0){this.pitch+=this.recoilKick;this.recoilKick*=Math.exp(-dt*15);if(this.recoilKick<.0005)this.recoilKick=0;}
+      this.pitch=THREE.MathUtils.clamp(this.pitch,-1.22,1.22);
+    }else{this.recoilKick=0;}
 
     if(!this.sitting){
       const movement=resolveMovementState(move,this.stamina,{walk:this.walkSpeed,run:this.runSpeed,crouch:this.crouchSpeed});
@@ -107,8 +109,7 @@ export class PlayerController {
         }else this.position.y=nextY;
       }
     }else if(this.sitting&&this.currentSeat){
-      if(!this.world.props.includes(this.currentSeat)){this.stand();}
-      else{const seatBox=this.world.getPropBounds(this.currentSeat,new THREE.Box3());const top=THREE.MathUtils.clamp(this.currentSeat.position.y+(this.currentSeat.userData.seatTopY||.72),seatBox.min.y+.25,seatBox.max.y);this.velocityY=0;this.position.x=this.currentSeat.position.x;this.position.z=this.currentSeat.position.z+.04;this.position.y=Math.max(0,top-.76);this.grounded=true;}
+      if(!this.world.props.includes(this.currentSeat)||!this.applySeatedPose())this.stand();
     }
     if(!Number.isFinite(this.position.x+this.position.y+this.position.z)||this.position.y < -1.15){
       if(this.voidRecoveryCooldown<=0){const spawn=this.world.getSpawnPoint();const floor=this.world.getGroundHeightAt(spawn.x,spawn.z,this.radius,Infinity);this.position.set(spawn.x,Math.max(0,floor)+.02,spawn.z);this.velocityY=0;this.grounded=true;this.fallStartY=this.position.y;this.fallPeakY=this.position.y;this.voidRecoveryCooldown=1.2;this.onVoidRecovery?.();}
@@ -144,23 +145,45 @@ export class PlayerController {
     tryAxis('z',delta.z);
   }
   updateCamera(){
-    const eyeHeight=this.sitting?1.28:(this.height<1.3?1.08:1.58);
-    const eye=this.cameraTarget.set(this.position.x,this.position.y+eyeHeight,this.position.z);
-    const dir=this.getViewDirection(this.cameraDirection);
-    this.camera.position.copy(eye);
-    this.camera.lookAt(eye.clone().addScaledVector(dir,12));
+    if(this.sitting&&this.currentSeat){
+      this.applySeatedPose();
+      const eye=this.cameraTarget.copy(this.position).addScaledVector(this.sitUp,1.08);
+      this.camera.position.copy(eye);
+      this.camera.up.copy(this.sitUp);
+      this.camera.lookAt(eye.clone().addScaledVector(this.sitForward,12));
+    }else{
+      const eyeHeight=this.height<1.3?1.08:1.58;
+      const eye=this.cameraTarget.set(this.position.x,this.position.y+eyeHeight,this.position.z);
+      const dir=this.getViewDirection(this.cameraDirection);
+      this.camera.position.copy(eye);
+      this.camera.up.set(0,1,0);
+      this.camera.lookAt(eye.clone().addScaledVector(dir,12));
+    }
     this.camera.updateMatrixWorld();
+  }
+
+  applySeatedPose(){
+    const frame=this.world.getSeatFrame?.(this.currentSeat);
+    if(!frame)return false;
+    this.sitUp.copy(frame.normal);
+    this.sitForward.copy(frame.forward);
+    // Player origin is below the pelvis; the pelvis itself rests directly on
+    // the transformed seat plane. Re-evaluated every frame, so tipped/fallen
+    // furniture carries the player instead of leaving them standing inside it.
+    this.position.copy(frame.point).addScaledVector(frame.normal,-.34);
+    this.velocityY=0;this.grounded=true;
+    return true;
   }
 
   sitOn(seat){
     if(!seat?.userData?.seat)return false;
-    if(this.currentSeat&&this.currentSeat!==seat)this.currentSeat=null;
     this.currentSeat=seat;this.sitting=true;
-    const seatBox=this.world.getPropBounds(seat,new THREE.Box3());
-    const surface=this.world.getSeatSurfaceY(seat,seatBox);
-    const top=THREE.MathUtils.clamp(Number(surface)||seatBox.max.y*.55,seatBox.min.y+.25,seatBox.max.y);
-    this.position.set(seat.position.x,Math.max(0,top-.76),seat.position.z+.04);
-    this.yaw=seat.rotation.y;this.velocityY=0;this.grounded=true;this.updateCamera();return true;
+    const frame=this.world.getSeatFrame?.(seat);
+    if(!frame){this.sitting=false;this.currentSeat=null;return false;}
+    this.sitUp.copy(frame.normal);this.sitForward.copy(frame.forward);
+    this.position.copy(frame.point).addScaledVector(frame.normal,-.34);
+    this.yaw=Math.atan2(-frame.forward.x,-frame.forward.z);this.pitch=0;this.recoilKick=0;this.aiming=false;
+    this.velocityY=0;this.grounded=true;this.updateCamera();return true;
   }
   stand(){
     if(!this.sitting)return;
@@ -176,7 +199,7 @@ export class PlayerController {
     }
     if(chosen)this.position.copy(chosen);
     else if(seat){this.position.x=seat.position.x;this.position.z=seat.position.z+.9;this.position.y=this.world.getGroundHeightAt(this.position.x,this.position.z,this.radius,Infinity);}
-    this.velocityY=0;this.grounded=true;this.updateCamera();
+    this.velocityY=0;this.grounded=true;this.camera.up.set(0,1,0);this.updateCamera();
   }
 
   toggleSit(){

@@ -854,3 +854,40 @@ input[type=range]{touch-action:pan-x;cursor:pointer}
   .mobile-controls .touch-look{left:26%!important;right:0!important;top:8%!important;bottom:0!important;}
   #game-hud .hud-bottom-left{top:74px!important;}
 }
+
+
+/* ZeroBrick 0.3.25 — physics, seated camera and compact left-side build rail. */
+#game-hud .hud-bottom-left{left:12px!important;top:calc(50% - 64px)!important;bottom:auto!important;transform:translateY(-50%)!important;z-index:11!important;}
+.spawn-fab.round-control{position:relative!important;top:auto!important;bottom:auto!important;left:auto!important;z-index:11!important;}
+@media(max-width:760px){#game-hud .hud-bottom-left{left:8px!important;top:calc(50% - 54px)!important;bottom:auto!important;}}
+.weapon-inventory{left:calc(env(safe-area-inset-left,0px) + 12px)!important;right:auto!important;}
+.weapon-inventory-list{left:calc(100% + 8px)!important;right:auto!important;}
+#spawn-panel .prop-browser-layout{grid-template-columns:minmax(72px,96px) minmax(0,1fr)!important;gap:10px!important;}
+#spawn-panel .prop-grid{display:grid!important;grid-template-columns:minmax(0,1fr)!important;align-content:start;gap:6px!important;height:100%;max-height:100%;overflow-y:auto;overflow-x:hidden;padding:0 4px 8px 0;scrollbar-width:thin;}
+#spawn-panel .prop-card{width:100%;min-width:0;aspect-ratio:1/1;min-height:0!important;padding:4px!important;gap:3px!important;display:grid!important;grid-template-rows:minmax(0,1fr) auto;justify-items:center;text-align:center;border-radius:8px!important;}
+#spawn-panel .prop-thumb-frame{position:relative;width:100%;height:auto!important;min-height:0;aspect-ratio:1/1;border-radius:6px;background:transparent!important;}
+#spawn-panel .prop-card img{width:100%;height:100%!important;max-height:none!important;object-fit:contain;padding:1px!important;filter:drop-shadow(0 2px 3px rgba(0,0,0,.28));}
+#spawn-panel .prop-symbol{position:absolute;top:2px;right:2px;display:grid;place-items:center;min-width:17px;height:17px;padding:0 2px;border:1px solid rgba(190,220,160,.3);border-radius:5px;background:rgba(8,16,10,.78);color:#e5f4d4;font-size:10px;line-height:1;pointer-events:none;}
+#spawn-panel .prop-card b{max-width:100%;font-size:8px!important;line-height:1.1;overflow-wrap:anywhere;}
+#spawn-panel .prop-detail{min-width:0;}
+.pause-prop-count{margin:0 auto 8px;padding:8px 12px;width:100%;border:1px solid rgba(183,223,119,.2);border-radius:9px;background:rgba(183,223,119,.06);color:#d8e8cf;font-size:12px;font-weight:600;text-align:center;}
+/* Square, smaller map thumbnails in the single-player map picker. */
+#single-menu .map-grid{grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px!important;padding-top:14px!important;}
+#single-menu .map-card{display:flex!important;align-items:center;min-height:90px!important;border-radius:11px!important;}
+#single-menu .map-preview{width:68px!important;height:68px!important;min-width:68px!important;max-height:68px!important;flex:0 0 68px!important;}
+#single-menu .map-preview img{object-fit:cover!important;}
+#single-menu .map-info{min-width:0;flex:1;padding:8px 10px!important;}
+#single-menu .map-info h3{font-size:10px!important;}
+#single-menu .map-arrow{font-size:15px!important;}
+@media(max-width:650px){
+  #single-menu .map-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;}
+  #single-menu .map-card{display:grid!important;grid-template-rows:auto auto;min-height:0!important;}
+  #single-menu .map-preview{width:72px!important;height:72px!important;aspect-ratio:1/1!important;min-width:72px!important;max-height:72px!important;flex:0 0 72px!important;margin:0 auto!important;}
+  #single-menu .map-info{padding:6px 8px!important;}
+  #single-menu .map-info h3{font-size:9px!important;}
+  #spawn-panel .prop-browser-layout{grid-template-columns:minmax(58px,68px) minmax(0,1fr)!important;gap:6px!important;}
+  #spawn-panel .prop-grid{gap:4px!important;}
+  #spawn-panel .prop-card{padding:2px!important;}
+  #spawn-panel .prop-card b{font-size:6.5px!important;}
+  #spawn-panel .prop-symbol{min-width:14px;height:14px;font-size:8px;}
+}

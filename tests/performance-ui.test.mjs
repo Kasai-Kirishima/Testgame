@@ -22,7 +22,8 @@ test('clouds use an instanced batch and mobile weather is reduced',async()=>{
 
 test('physics uses fixed step and spatial broadphase',async()=>{
   const physics=await read('../src/systems/PhysicsSystem.js');
-  assert.match(physics,/stepSize=1\/30/);
+  assert.match(physics,/stepSize=1\/60/);
+  assert.match(physics,/maxSubsteps=8/);
   assert.match(physics,/const boxes=new Map\(\),grid=new Map\(\)/);
   assert.match(physics,/grid\.get\(key\(x,z\)\)/);
 });
@@ -101,7 +102,7 @@ test('idle physics sleeps and active physics reuses pooled bounding boxes',async
 
 test('service worker cache version is bumped for the new optimized runtime',async()=>{
   const sw=await read('../sw.js');
-  assert.match(sw,/zerobrick-static-v27/);
+  assert.match(sw,/zerobrick-static-v28/);
   assert.match(sw,/MoonSurface\.jpg/);
 });
 
@@ -165,7 +166,7 @@ test('all textured props use box-projected UV tiling while Vintar keeps embedded
 test('Nexbots depth-test against opaque first-person arms and weapons',async()=>{
   const nexbot=await read('../src/systems/NexbotSystem.js');
   const avatar=await read('../src/player/PlayerAvatar.js');
-  assert.match(nexbot,/depthTest:true,depthWrite:false/);
+  assert.match(nexbot,/depthTest:true,depthWrite:true,alphaTest:\.035/);
   assert.match(avatar,/mat.depthTest=true;mat.depthWrite=true/);
   assert.match(avatar,/mat.transparent=false;mat.opacity=1/);
 });
@@ -184,7 +185,8 @@ test('chair and stool are distinct supported seat types with shared surface look
   assert.match(config,/key:'WoodStool', label:'Табурет деревянный'[^\n]*seatType:'stool'/);
   assert.match(world,/getSeatSurfaceY\(seat,box=null\)/);
   assert.match(world,/seatType:meta\.seatType\|\|null/);
-  assert.match(player,/this\.world\.getSeatSurfaceY\(seat,seatBox\)/);
+  assert.match(player,/this\.world\.getSeatFrame\?\.\(seat\)/);
+  assert.match(player,/applySeatedPose\(\)/);
 });
 
 test('preview renderer preserves transparent output and draws a fallback model',async()=>{
@@ -223,4 +225,88 @@ test('construction textures are less tiled and podon uses the corrected timber t
   }
   assert.match(config,/key:'kirpich'[^\n]*scale:0\.72/);
   assert.match(config,/key:'MeshokCementa'[^\n]*scale:1\.58/);
+});
+
+
+test('seat pose follows the actual transformed seat plane and locks camera while sitting',async()=>{
+  const world=await read('../src/world/WorldManager.js');
+  const player=await read('../src/player/PlayerController.js');
+  assert.match(world,/getSeatFrame\(seat\)/);
+  assert.match(world,/seat\.localToWorld\(new THREE\.Vector3\(0,localTop,0\)\)/);
+  assert.match(world,/transformDirection\(seat\.matrixWorld\)/);
+  assert.match(world,/obj\.worldToLocal\(torso\.clone\(\)\)/);
+  assert.match(player,/this\.position\.copy\(frame\.point\)\.addScaledVector\(frame\.normal,-\.34\)/);
+  assert.match(player,/this\.camera\.up\.copy\(this\.sitUp\)/);
+  assert.match(player,/if\(!this\.sitting\)\{\s*const sensitivity/s);
+});
+
+test('ordinary hands only lift objects up to 40 kg and 1.35 m',async()=>{
+  const tools=await read('../src/systems/ToolSystem.js');
+  const app=await read('../src/core/App.js');
+  assert.match(tools,/handCarryMass=40/);
+  assert.match(tools,/handMaxDimension=1\.35/);
+  assert.match(tools,/const handMode=mode==='hands'/);
+  assert.match(tools,/const massLimit=handMode\?this\.handCarryMass/);
+  assert.match(tools,/const dimensionLimit=handMode\?this\.handMaxDimension/);
+  assert.match(app,/this\.tools\.grab\(this\.avatar\.activeItem==='hands'\?'hands':'blueprint'\)/);
+});
+
+test('viewmodel retracts before walls and is hidden while seated',async()=>{
+  const avatar=await read('../src/player/PlayerAvatar.js');
+  assert.match(avatar,/viewRaycaster=new THREE\.Raycaster\(\)/);
+  assert.match(avatar,/intersectObjects\(colliders,true\)/);
+  assert.match(avatar,/this\.fpRig\.position\.set\(0,0,this\.viewRetraction\)/);
+  assert.match(avatar,/this\.fpRig\.visible=this\.visible&&!player\?\.sitting/);
+});
+
+test('pause overlay shows current prop count',async()=>{
+  const html=await read('../index.html');
+  const ui=await read('../src/ui/UIManager.js');
+  const app=await read('../src/core/App.js');
+  assert.match(html,/id="pause-prop-count"/);
+  assert.match(ui,/showPause\(propCount=0\)/);
+  assert.match(app,/showPause\(this\.world\.props\.length\)/);
+});
+
+test('prop icons form a unique left rail and map thumbnails are square and compact',async()=>{
+  const config=await read('../src/config.js');
+  const css=await read('../styles.css');
+  const symbols=[...config.matchAll(/\{ key:'[^']+'[^\n]*?icon:'([^']+)'/g)].map(m=>m[1]);
+  assert.equal(new Set(symbols).size,symbols.length);
+  assert.match(css,/grid-template-columns:minmax\(72px,96px\) minmax\(0,1fr\)/);
+  assert.match(css,/aspect-ratio:1\/1/);
+  assert.match(css,/#single-menu \.map-preview\{width:68px!important;height:68px!important/);
+  assert.match(css,/#game-hud \.hud-bottom-left\{left:12px!important;top:calc\(50% - 64px\)!important/);
+});
+
+test('render loop remains requestAnimationFrame-driven without an FPS cap',async()=>{
+  const app=await read('../src/core/App.js');
+  assert.ok((app.match(/requestAnimationFrame\(this\.animate\)/g)||[]).length>=2);
+  assert.match(app,/Render every animation frame in menus and gameplay; no artificial FPS cap/);
+  assert.doesNotMatch(app,/setTimeout\([^\n]*render|fpsLimit|frameRateLimit/);
+});
+
+
+test('seat surfaces use calibrated model-specific heights for chair and stool',async()=>{
+  const config=await read('../src/config.js');
+  const world=await read('../src/world/WorldManager.js');
+  assert.match(config,/seatType:'chair', seatTopRatio:\.476/);
+  assert.match(config,/seatType:'stool', seatTopRatio:1\.0/);
+  assert.match(world,/localToWorld\(new THREE\.Vector3\(0,localTop,0\)\)/);
+  assert.match(world,/obj\.worldToLocal\(torso\.clone\(\)\)/);
+});
+
+test('viewmodel collision checks forearms, wrists, rifle muzzle, ground and cached prop bounds',async()=>{
+  const avatar=await read('../src/player/PlayerAvatar.js');
+  assert.match(avatar,/this\.viewProbes=\[new THREE\.Vector3/);
+  assert.match(avatar,/this\.world\.ground\?\[this\.world\.ground,\.\.\.propColliders\]/);
+  assert.match(avatar,/this\.world\.getPropBounds\(root,this\.viewBounds\)/);
+  assert.match(avatar,/ray\.intersectBox/);
+});
+
+
+test('seated first-person eye height is visibly lower than standing eye height',async()=>{
+  const player=await read('../src/player/PlayerController.js');
+  assert.match(player,/addScaledVector\(this\.sitUp,1\.08\)/);
+  assert.match(player,/if\(!this\.sitting\)\{/);
 });
