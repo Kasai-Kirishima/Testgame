@@ -16,14 +16,15 @@ export class App {
   constructor() {
     this.root=document.getElementById('scene-root');
     this.saves=new SaveSystem();this.ui=new UIManager(this.saves);this.settings=this.ui.settings;
+    this.isCoarseInput=matchMedia('(pointer: coarse)').matches;
     this.antialiasApplied=!!this.settings.antialias;
     this.renderer=new THREE.WebGLRenderer({antialias:this.antialiasApplied,alpha:false,powerPreference:'high-performance'});
-    this.renderer.setPixelRatio(Math.min(1.5,window.devicePixelRatio||1));
+    this.renderer.setPixelRatio(Math.min(this.isCoarseInput ? .62 : 1.0,window.devicePixelRatio||1));this.renderer.info.autoReset=true;
     this.renderer.setSize(window.innerWidth,window.innerHeight,false);
     this.renderer.outputColorSpace=THREE.SRGBColorSpace;
     this.renderer.toneMapping=THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure=1.0;
-    this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.enabled=false;this.renderer.shadowMap.type=THREE.PCFShadowMap;
     this.renderer.domElement.id='game-canvas';this.renderer.domElement.tabIndex=0;
     this.root.appendChild(this.renderer.domElement);
     this.camera=new THREE.PerspectiveCamera(75,window.innerWidth/window.innerHeight,.1,1000);
@@ -41,7 +42,7 @@ export class App {
     this.physics=new PhysicsSystem(this.world,this.settings);this.audio=new SoundSystem(this.settings);
     this.tools=new ToolSystem(this.world,this.camera,this.player,this.ui);
     this.nexbots=new NexbotSystem(this.world,this.player,this.ui);this.weapon=new WeaponSystem(this.world,this.camera,this.player,this.avatar,this.nexbots,this.ui,this.audio);
-    this.currentMap='FlatGrass';this.paused=false;this.gameReady=false;this.fpsFrames=0;this.fpsTimer=0;this.fps=0;this.lastFrame=performance.now();this.elapsed=0;this.lastSeatCheck=0;
+    this.currentMap='FlatGrass';this.paused=false;this.gameReady=false;this.fpsFrames=0;this.fpsTimer=0;this.fps=0;this.lastFrame=performance.now();this.elapsed=0;this.lastSeatCheck=0;this.adaptiveScale=this.isCoarseInput ? .88 : 1;this.adaptiveTimer=0;this.adaptiveFrames=0;this.lastQualityApply=0;this.lastWorldRender=0;
     this.bindCallbacks();this.bindWorldInputs();this.applySettings();this.registerServiceWorker();
     this.world.start('FlatGrass').then(()=>{
       if(!this.gameReady && ['main-menu','single-menu'].includes(this.ui.activeScreen))return this.addMenuProps();
@@ -82,6 +83,7 @@ export class App {
     this.input.onFireStart=()=>this.weapon.setTrigger(true);
     this.input.onFireStop=()=>this.weapon.setTrigger(false);
     this.input.onAim=(value)=>this.weapon.setAiming(value);
+    this.input.onAimToggle=()=>this.weapon.setAiming(!this.weapon.aiming);
     this.input.onReload=()=>this.weapon.reload();
     this.input.onEquipWeapon=()=>this.equipWeapon();
     this.input.onEquipHands=()=>this.equipHands();
@@ -98,12 +100,12 @@ export class App {
       // This prevents scrolling, looking around, or tapping the world HUD from firing.
       if(this.input.captureMouseBinding(e.button)){e.preventDefault();return;}
       if(e.button===0&&this.weapon.equipped){e.preventDefault();if(!this.input.pointerLocked)return;this.weapon.shoot();return;}
-      if(e.button===2&&this.weapon.equipped){e.preventDefault();this.weapon.setAiming(true);return;}
+      if(e.button===2&&this.weapon.equipped){e.preventDefault();this.weapon.setAiming(!this.weapon.aiming);return;}
       if(this.input.matchesMouseBinding('interact',e.button)){e.preventDefault();this.useAction();return;}
       if(e.button===2&&this.tools.held){e.preventDefault();this.tools.throwHeld();return;}
       if(e.button===0&&this.tools.ghost)this.tools.confirmDuplicate();
     });
-    window.addEventListener('pointerup',e=>{if(e.button===2)this.weapon.setAiming(false);});
+    // Aim is a toggle: releasing the right mouse button must not cancel it.
     window.addEventListener('contextmenu',e=>{if(this.ui.isGameActive())e.preventDefault();});
   }
 
@@ -283,11 +285,12 @@ export class App {
   }
 
   updateSettings(settings){
-    this.settings=settings;this.input.setBindings(settings.keyBindings||{});this.player.setCameraDistance(settings.cameraDistance);this.player.setLookSensitivity(settings.cameraSensitivity||1.15);this.player.setFov(settings.fov||78);this.physics.setSettings(settings);this.audio.update(settings);this.world.applyQuality(settings);if(!!settings.antialias!==this.antialiasApplied)this.ui.toast('Сглаживание применится после перезапуска игры.');
+    this.settings=settings;if(this.isCoarseInput&&settings.adaptiveResolution===false)this.adaptiveScale=1;this.input.setBindings(settings.keyBindings||{});this.player.setCameraDistance(settings.cameraDistance);this.player.setLookSensitivity(settings.cameraSensitivity||1.15);this.player.setFov(settings.fov||78);this.physics.setSettings(settings);this.audio.update(settings);this.applyRenderQuality();if(!!settings.antialias!==this.antialiasApplied)this.ui.toast('Сглаживание применится после перезапуска игры.');
     if(settings.showFPS)this.ui.setFps(this.fps);this.ui.setStats({objects:this.world.props.length,map:this.currentMap,nexbots:this.nexbots.items.length});
   }
-  applySettings(){this.world.applyQuality(this.settings);this.physics.setSettings(this.settings);}
-  resize(){const w=window.innerWidth,h=window.innerHeight;this.camera.aspect=w/h;this.camera.updateProjectionMatrix();this.renderer.setSize(w,h,false);this.world.applyQuality(this.settings);}
+  applySettings(){this.applyRenderQuality();this.physics.setSettings(this.settings);}
+  applyRenderQuality(){this.world.applyQuality({...this.settings,resolutionScale:this.adaptiveScale});}
+  resize(){const w=window.innerWidth,h=window.innerHeight;this.camera.aspect=w/h;this.camera.updateProjectionMatrix();this.renderer.setSize(w,h,false);this.applyRenderQuality();}
 
   async registerServiceWorker(){if('serviceWorker' in navigator && location.protocol!=='file:'){try{await navigator.serviceWorker.register('./sw.js');}catch(e){console.warn('Service worker:',e);}}}
 
@@ -296,12 +299,25 @@ export class App {
     const dt=Math.min(.05,Math.max(.001,(now-this.lastFrame)/1000));this.lastFrame=now;this.elapsed+=dt;
     if(this.gameReady&&!this.paused){this.physics.update(dt);this.player.update(dt);this.avatar.update(dt,this.player,this.input.getMovement());this.tools.update(dt);this.nexbots.update(dt);this.weapon.update(dt);if(this.player.downed&&!this.paused){this.pause();this.ui.toast('Здоровье закончилось — выбери «Переродиться» в паузе');}if(this.elapsed-this.lastSeatCheck>.25){this.lastSeatCheck=this.elapsed;this.ui.setSitAvailability(!!this.world.findNearbySeat(this.player.position,2.5)||this.player.sitting);}}
     else if(this.ui.activeScreen!=='game-screen'){}
-    if(!this.paused)this.world.update(dt);
+    if(!this.paused&&(this.gameReady||this.ui.activeScreen==='main-menu'))this.world.update(dt);
     if(this.ui.activeScreen==='main-menu'){
       const t=now*.00008;this.camera.position.set(Math.cos(t)*24,12,Math.sin(t)*24);this.camera.lookAt(0,.4,0);
     }
-    this.renderer.render(this.world.scene,this.camera);
-    this.fpsFrames++;this.fpsTimer+=dt;
+    // Render only while the tab is visible. Menus are capped at 24 FPS; gameplay remains uncapped.
+    const menuScreen=this.ui.activeScreen!=='game-screen';
+    const hidden=document.visibilityState==='hidden';
+    const renderInterval=menuScreen?1000/24:0;
+    if(!hidden&&(!renderInterval||now-this.lastWorldRender>=renderInterval)){this.renderer.render(this.world.scene,this.camera);this.lastWorldRender=now;this.fpsFrames++;this.fpsTimer+=dt;if(this.gameReady&&!this.paused)this.adaptiveFrames++;}
+    if(this.gameReady&&!this.paused&&!hidden)this.adaptiveTimer+=dt;
+    if(this.isCoarseInput&&this.settings.adaptiveResolution!==false&&!hidden&&this.adaptiveTimer>=2.5){
+      const observed=this.adaptiveFrames/this.adaptiveTimer;
+      let next=this.adaptiveScale;
+      if(observed<31)next=Math.max(.70,this.adaptiveScale-.10);
+      else if(observed<39)next=Math.max(.72,this.adaptiveScale-.045);
+      else if(observed>50)next=Math.min(1,this.adaptiveScale+.035);
+      if(Math.abs(next-this.adaptiveScale)>.005){this.adaptiveScale=next;this.applyRenderQuality();}
+      this.adaptiveTimer=0;this.adaptiveFrames=0;
+    }
     if(this.fpsTimer>=.5){this.fps=Math.round(this.fpsFrames/this.fpsTimer);this.fpsFrames=0;this.fpsTimer=0;if(this.settings.showFPS)this.ui.setFps(this.fps);if(this.settings.showStats)this.ui.setStats({objects:this.world.props.length,map:this.currentMap,nexbots:this.nexbots.items.length});}
   }
 }

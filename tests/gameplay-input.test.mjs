@@ -112,7 +112,7 @@ test('first-person arms remain connected and visible while empty-handed',async()
   const source=await readFile(new URL('../src/player/PlayerAvatar.js',import.meta.url),'utf8');
   assert.match(source,/this\.fpLeftArm\.visible=this\.visible;this\.fpRightArm\.visible=this\.visible/);
   assert.match(source,/Relaxed fists in the lower foreground/);
-  assert.match(source,/CylinderGeometry\(\.082,\.108/);
+  assert.match(source,/CylinderGeometry\(\.155,\.17/);
 });
 
 test('mobile run/crouch hold buttons and jump button respond independently',()=>{

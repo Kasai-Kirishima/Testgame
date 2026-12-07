@@ -8,18 +8,18 @@ export class WorldManager {
     this.renderer=renderer; this.camera=camera; this.sceneRoot=sceneRoot;
     this.scene=new THREE.Scene(); this.worldHalf=APP.worldSize/2;
     this.loader=new GLTFLoader(); this.fbxLoader=new FBXLoader();
-    this.modelCache=new Map(); this.modelPromises=new Map(); this.textureCache=new Map();
-    this.props=[]; this.nexbots=[]; this.mapKey='FlatGrass'; this.startRequest=0;
+    this.modelCache=new Map(); this.modelPromises=new Map(); this.sourceModelCache=new Map(); this.sourceModelPromises=new Map(); this.textureCache=new Map();
+    this.props=[]; this.nexbots=[]; this.mapKey='FlatGrass'; this.startRequest=0;this._queryBox=new THREE.Box3();
     this.spawnPosition=new THREE.Vector3(0,0,12); this.spawnMarker=null;
     this.environment={dayCycle:true,time:.35,sunIntensity:1,fog:true,clouds:true,weatherMode:'auto'};
-    this.cloudGroup=null;this.weatherGroup=null;this.weatherGeometry=null;this.weatherPositions=null;this.weatherModeApplied='clear';this.weatherCount=260;
+    this.cloudGroup=null;this.weatherGroup=null;this.weatherGeometry=null;this.weatherPositions=null;this.weatherModeApplied='clear';this.weatherCount=260;this.qualityHideClouds=false;
     this.textureLoader=new THREE.TextureLoader(); this.skyMaterial=null; this.sunLight=null; this.hemiLight=null; this.ground=null;
     this.scene.fog=new THREE.Fog(0x9ab19a,95,235);
     this.buildSky(); this.buildLights(); this.buildClouds();
   }
 
   buildSky() {
-    const geo=new THREE.SphereGeometry(650,32,20);
+    const coarse=matchMedia('(pointer: coarse)').matches;const geo=new THREE.SphereGeometry(650,coarse?20:28,coarse?12:18);
     this.skyMaterial=new THREE.ShaderMaterial({
       side:THREE.BackSide,depthWrite:false,
       uniforms:{topColor:{value:new THREE.Color(0x789b91)},horizonColor:{value:new THREE.Color(0xc3d0bd)},bottomColor:{value:new THREE.Color(0x64745b)},dayMix:{value:1}},
@@ -30,32 +30,33 @@ export class WorldManager {
   }
 
   buildClouds(){
-    const group=new THREE.Group();group.name='SoftProceduralClouds';
-    const geometry=new THREE.SphereGeometry(1,10,7);
-    const material=new THREE.MeshLambertMaterial({color:0xf0f4ee,transparent:true,opacity:.46,depthWrite:false});
-    for(let i=0;i<11;i++){
-      const cluster=new THREE.Group();
-      cluster.position.set((Math.random()-.5)*115,0,(Math.random()-.5)*115);
-      const blobs=3+(i%4);
-      for(let j=0;j<blobs;j++){
-        const puff=new THREE.Mesh(geometry,material);
-        puff.position.set((Math.random()-.5)*5,(Math.random()-.5)*.55,(Math.random()-.5)*3.6);
-        puff.scale.set(2.5+Math.random()*2,.55+Math.random()*.45,1.2+Math.random()*1.6);
-        cluster.add(puff);
-      }
-      group.add(cluster);
+    // One InstancedMesh replaces ~50 individual cloud meshes/draw calls.
+    const coarse=matchMedia('(pointer: coarse)').matches;const count=coarse?18:36;
+    const geometry=new THREE.SphereGeometry(1,coarse?5:7,coarse?4:5);
+    const material=new THREE.MeshLambertMaterial({color:0xf0f4ee,transparent:true,opacity:.42,depthWrite:false});
+    const clouds=new THREE.InstancedMesh(geometry,material,count);
+    clouds.name='InstancedSoftClouds';clouds.frustumCulled=false;
+    const dummy=new THREE.Object3D();
+    for(let i=0;i<count;i++){
+      const cluster=i%4;const radius=2.0+Math.random()*2.4;
+      dummy.position.set((Math.random()-.5)*130,(Math.random()-.5)*1.2,(Math.random()-.5)*130);
+      dummy.rotation.set((Math.random()-.5)*.12,Math.random()*Math.PI,(Math.random()-.5)*.12);
+      dummy.scale.set(radius,.45+Math.random()*.45,.85+Math.random()*1.25);
+      dummy.updateMatrix();clouds.setMatrixAt(i,dummy.matrix);
     }
-    group.position.y=35;group.frustumCulled=false;this.scene.add(group);this.cloudGroup=group;
+    clouds.instanceMatrix.needsUpdate=true;
+    const group=new THREE.Group();group.name='SoftProceduralClouds';group.add(clouds);
+    group.position.y=38;this.scene.add(group);this.cloudGroup=group;
   }
 
   setWeather(mode='auto'){
     const resolved=mode==='auto'?(this.mapKey==='FlatSnow'?'snow':'clear'):mode;
     const allowed=['clear','rain','snow'];const next=allowed.includes(resolved)?resolved:'clear';
-    if(next===this.weatherModeApplied&&this.weatherGroup)return;
+    if(next===this.weatherModeApplied&&(this.weatherGroup||next==='clear'))return;
     if(this.weatherGroup){this.scene.remove(this.weatherGroup);this.weatherGeometry?.dispose();this.weatherGroup.traverse(o=>o.material?.dispose?.());this.weatherGroup=null;this.weatherGeometry=null;}
     this.weatherModeApplied=next;
     if(next==='clear')return;
-    const count=next==='rain'?220:180;this.weatherCount=count;
+    const coarse=matchMedia('(pointer: coarse)').matches;const count=coarse?(next==='rain'?42:32):(next==='rain'?180:140);this.weatherCount=count;
     const positions=new Float32Array(count*(next==='rain'?6:3));
     for(let i=0;i<count;i++){
       const x=(Math.random()-.5)*42,y=Math.random()*30-5,z=(Math.random()-.5)*42;
@@ -64,7 +65,7 @@ export class WorldManager {
         positions[i*6+3]=x-.10;positions[i*6+4]=y-.48;positions[i*6+5]=z;
       }else{positions[i*3]=x;positions[i*3+1]=y;positions[i*3+2]=z;}
     }
-    this.weatherPositions=positions;this.weatherGeometry=new THREE.BufferGeometry();this.weatherGeometry.setAttribute('position',new THREE.BufferAttribute(positions,3));
+    this.weatherPositions=positions;this.weatherTick=0;this.weatherGeometry=new THREE.BufferGeometry();this.weatherGeometry.setAttribute('position',new THREE.BufferAttribute(positions,3));
     const material=next==='rain'
       ?new THREE.LineBasicMaterial({color:0xb6c8c8,transparent:true,opacity:.38,depthWrite:false})
       :new THREE.PointsMaterial({color:0xf2f5ef,size:.075,transparent:true,opacity:.76,depthWrite:false,sizeAttenuation:true});
@@ -74,7 +75,7 @@ export class WorldManager {
 
   buildLights() {
     this.hemiLight=new THREE.HemisphereLight(0xddebd4,0x53644a,1.05); this.scene.add(this.hemiLight);
-    this.sunLight=new THREE.DirectionalLight(0xfff0d6,1.35); this.sunLight.position.set(-55,90,35); this.sunLight.castShadow=true;
+    this.sunLight=new THREE.DirectionalLight(0xfff0d6,1.35); this.sunLight.position.set(-55,90,35); this.sunLight.castShadow=false;
     this.sunLight.shadow.mapSize.set(768,768); this.sunLight.shadow.camera.left=-80; this.sunLight.shadow.camera.right=80;
     this.sunLight.shadow.camera.top=80; this.sunLight.shadow.camera.bottom=-80; this.sunLight.shadow.camera.near=1; this.sunLight.shadow.camera.far=220;
     this.sunLight.shadow.bias=-0.0004; this.scene.add(this.sunLight); this.scene.add(this.sunLight.target);
@@ -90,14 +91,14 @@ export class WorldManager {
       if(config.texture){
         mapTexture=await new Promise((resolve,reject)=>this.textureLoader.load(`${APP.assetRoot}textures/${config.texture}`,resolve,undefined,reject));
         mapTexture.wrapS=mapTexture.wrapT=THREE.RepeatWrapping; mapTexture.repeat.set(this.mapKey==='Moon'?22:38,this.mapKey==='Moon'?22:38);
-        mapTexture.colorSpace=THREE.SRGBColorSpace; mapTexture.anisotropy=Math.min(6,this.renderer.capabilities.getMaxAnisotropy());
+        mapTexture.colorSpace=THREE.SRGBColorSpace; mapTexture.anisotropy=Math.min(matchMedia('(pointer: coarse)').matches?1:4,this.renderer.capabilities.getMaxAnisotropy());
       }
     } catch(e){console.warn('Ground texture fallback:',config.texture,e);}
     if(requestId!==this.startRequest){mapTexture?.dispose?.();return false;}
-    const groundMat=mapTexture?new THREE.MeshStandardMaterial({map:mapTexture,roughness:1,metalness:0}):new THREE.MeshStandardMaterial({color:config.fallback,roughness:1,metalness:this.mapKey==='Moon'?.08:0});
+    const groundMat=mapTexture?new THREE.MeshLambertMaterial({map:mapTexture}):new THREE.MeshLambertMaterial({color:config.fallback});
     const floorGeometry=new THREE.PlaneGeometry(APP.worldSize,APP.worldSize,1,1); floorGeometry.rotateX(-Math.PI/2);
     this.ground=new THREE.Mesh(floorGeometry,groundMat); this.ground.receiveShadow=true; this.ground.name='TiledGround'; this.scene.add(this.ground);
-    this.buildBoundaries(); this.fogColor=config.sky;
+    this.fogColor=config.sky;
     this.scene.fog.color.setHex(config.sky); this.skyMaterial.uniforms.topColor.value.setHex(config.sky);
     this.skyMaterial.uniforms.horizonColor.value.setHex(config.sky).lerp(new THREE.Color(0xd5dfca),.26);
     this.setEnvironment(this.environment); this.setWeather(this.environment.weatherMode||'auto'); return true;
@@ -114,7 +115,7 @@ export class WorldManager {
     for(const item of [...this.props,...this.nexbots]) this.scene.remove(item);
     this.props=[]; this.nexbots=[];
     if(this.spawnMarker){this.scene.remove(this.spawnMarker);this.spawnMarker.traverse(o=>{o.geometry?.dispose?.();if(o.material&&!Array.isArray(o.material))o.material.dispose?.();});this.spawnMarker=null;}
-    for(const child of [...this.scene.children]) if(child.userData?.boundary)this.scene.remove(child);
+    // Invisible boundary meshes are unnecessary: the player and prop physics clamp world bounds.
   }
 
   setSpawnPoint(position={x:0,y:0,z:12}) {
@@ -137,7 +138,7 @@ export class WorldManager {
     if(this.textureCache.has(cacheKey))return this.textureCache.get(cacheKey);
     const texture=await new Promise((resolve,reject)=>this.textureLoader.load(`${APP.assetRoot}textures/${file}`,resolve,undefined,reject));
     texture.wrapS=texture.wrapT=THREE.RepeatWrapping; texture.repeat.set(repeat,repeat);
-    texture.colorSpace=THREE.SRGBColorSpace; texture.anisotropy=Math.min(4,this.renderer.capabilities.getMaxAnisotropy());
+    texture.colorSpace=THREE.SRGBColorSpace; texture.anisotropy=Math.min(matchMedia('(pointer: coarse)').matches?1:4,this.renderer.capabilities.getMaxAnisotropy());
     this.textureCache.set(cacheKey,texture); return texture;
   }
 
@@ -168,11 +169,9 @@ export class WorldManager {
       if(!hasOwnTexture||meta.forceTexture){
         if(meta.forcePlanarUV||!node.geometry.attributes.uv)this.createPlanarUV(node.geometry,meta.textureRepeat||2);
       }
-      if(key.startsWith('Kamen')||key==='Doska'){
-        for(const material of source)if(material)material.side=THREE.DoubleSide;
-      }
       const next=source.map(old=>{
         const material=(old?.clone?.()||new THREE.MeshStandardMaterial());
+        if(key.startsWith('Kamen')||key==='Doska')material.side=THREE.DoubleSide;
         const materialHasTexture=!!(old?.map||old?.normalMap||old?.roughnessMap||old?.metalnessMap||old?.bumpMap||old?.aoMap||old?.envMap);
         if(!materialHasTexture||meta.forceTexture){
           material.map=texture;material.color?.set(0xffffff);
@@ -185,6 +184,21 @@ export class WorldManager {
     });
   }
 
+  async loadSourceModel(meta,key){
+    const sourcePath=meta.format==='fbx'?`fbx:${meta.path}`:`gltf:${meta.modelFile||`${key}.glb`}`;
+    if(this.sourceModelCache.has(sourcePath))return this.sourceModelCache.get(sourcePath);
+    if(this.sourceModelPromises.has(sourcePath))return this.sourceModelPromises.get(sourcePath);
+    const promise=(async()=>{
+      let model;
+      if(meta.format==='fbx')model=await this.fbxLoader.loadAsync(`${APP.assetRoot}${meta.path}`);
+      else {const gltf=await this.loader.loadAsync(`${APP.assetRoot}models/${meta.modelFile||`${key}.glb`}`);model=gltf.scene;}
+      this.sourceModelCache.set(sourcePath,model);
+      return model;
+    })();
+    this.sourceModelPromises.set(sourcePath,promise);
+    try{return await promise;}finally{this.sourceModelPromises.delete(sourcePath);}
+  }
+
   async getModel(key) {
     const meta=PROP_LIBRARY.find(p=>p.key===key);
     if(meta?.special==='spawnpoint'){
@@ -193,18 +207,20 @@ export class WorldManager {
       const ring=new THREE.Mesh(new THREE.RingGeometry(.62,.78,48),new THREE.MeshStandardMaterial({color:0xc6ed8c,emissive:0x314e1d,emissiveIntensity:.3,side:THREE.DoubleSide,roughness:.55}));
       disc.rotation.x=-Math.PI/2;ring.rotation.x=-Math.PI/2;ring.position.y=.025;group.add(disc,ring);return group;
     }
-    if(this.modelCache.has(key))return this.modelCache.get(key).clone(true);
-    if(this.modelPromises.has(key)){
-      const base=await this.modelPromises.get(key);return base.clone(true);
-    }
     if(!meta)throw new Error(`Unknown model: ${key}`);
+    if(this.modelCache.has(key))return this.modelCache.get(key).clone(true);
+    if(this.modelPromises.has(key)){const base=await this.modelPromises.get(key);return base.clone(true);}
     const promise=(async()=>{
-      let model;
-      if(meta.format==='fbx')model=await this.fbxLoader.loadAsync(`${APP.assetRoot}${meta.path}`);
-      else {const file=meta.modelFile||`${key}.glb`;const gltf=await this.loader.loadAsync(`${APP.assetRoot}models/${file}`);model=gltf.scene;}
+      const source=await this.loadSourceModel(meta,key);
+      const model=source.clone(true);
+      // Geometry is shared by visual variants unless UV generation must mutate it.
+      // Clone only those geometries before writing planar UVs; this keeps the base GLB
+      // cached once while preventing one variant from changing another variant's UVs.
+      if(meta.forcePlanarUV){model.traverse(node=>{if(node.isMesh&&node.geometry)node.geometry=node.geometry.clone();});}
+      else if(meta.texture){model.traverse(node=>{if(node.isMesh&&node.geometry&&!node.geometry.attributes.uv)node.geometry=node.geometry.clone();});}
       await this.applyUserTexture(model,key,meta);
       model.traverse(node=>{if(node.isMesh){node.castShadow=true;node.receiveShadow=true;node.frustumCulled=true;}});
-      this.modelCache.set(key,model); return model;
+      this.modelCache.set(key,model);return model;
     })();
     this.modelPromises.set(key,promise);
     try{return (await promise).clone(true);}finally{this.modelPromises.delete(key);}
@@ -263,14 +279,21 @@ export class WorldManager {
 
   getPropBounds(obj,target=new THREE.Box3()) {
     obj.updateMatrixWorld(true);
-    return target.setFromObject(obj);
+    const data=obj.userData||{},elements=obj.matrixWorld.elements,previous=data._boundsMatrix;
+    let changed=!previous;
+    if(previous){for(let i=0;i<16;i++){if(Math.abs(elements[i]-previous[i])>1e-6){changed=true;break;}}}
+    if(changed||!data._boundsBox){
+      data._boundsBox=new THREE.Box3().setFromObject(obj);
+      data._boundsMatrix=Array.from(elements);
+    }
+    return target.copy(data._boundsBox);
   }
 
   getBlockingProp(pos,radius,height) {
     const playerMin=pos.y+.06,playerMax=pos.y+height-.04;
     for(const obj of this.props){
       const d=obj.userData;if(!d||d.kind!=='prop'||d.held||d.ghost)continue;
-      const box=this.getPropBounds(obj,new THREE.Box3());
+      const box=this.getPropBounds(obj,this._queryBox);
       if(playerMin>=box.max.y-.025||playerMax<=box.min.y+.015)continue;
       const closestX=THREE.MathUtils.clamp(pos.x,box.min.x,box.max.x);
       const closestZ=THREE.MathUtils.clamp(pos.z,box.min.z,box.max.z);
@@ -286,7 +309,7 @@ export class WorldManager {
     let support=0;
     for(const obj of this.props){
       const d=obj.userData;if(!d||d.kind!=='prop'||d.held||d.ghost)continue;
-      const box=this.getPropBounds(obj,new THREE.Box3());
+      const box=this.getPropBounds(obj,this._queryBox);
       const closestX=THREE.MathUtils.clamp(x,box.min.x,box.max.x);
       const closestZ=THREE.MathUtils.clamp(z,box.min.z,box.max.z);
       const dx=x-closestX,dz=z-closestZ;
@@ -300,7 +323,7 @@ export class WorldManager {
     let ceiling=Infinity;
     for(const obj of this.props){
       const d=obj.userData;if(!d||d.kind!=='prop'||d.held||d.ghost)continue;
-      const box=this.getPropBounds(obj,new THREE.Box3());
+      const box=this.getPropBounds(obj,this._queryBox);
       const closestX=THREE.MathUtils.clamp(x,box.min.x,box.max.x);
       const closestZ=THREE.MathUtils.clamp(z,box.min.z,box.max.z);
       const dx=x-closestX,dz=z-closestZ;
@@ -315,7 +338,7 @@ export class WorldManager {
     for(const obj of this.props){
       if(obj===exclude)continue;
       const d=obj.userData;if(!d||d.kind!=='prop'||d.held||d.ghost)continue;
-      const box=this.getPropBounds(obj,new THREE.Box3());
+      const box=this.getPropBounds(obj,this._queryBox);
       if(x+halfX<=box.min.x||x-halfX>=box.max.x||z+halfZ<=box.min.z||z-halfZ>=box.max.z)continue;
       if(box.max.y<=maxSupportY+.18&&box.max.y>support)support=box.max.y;
     }
@@ -326,7 +349,7 @@ export class WorldManager {
     let best=null,bestD=maxDistance;
     for(const obj of this.props){
       if(!obj.userData?.seat)continue;
-      const box=this.getPropBounds(obj,new THREE.Box3());
+      const box=this.getPropBounds(obj,this._queryBox);
       const dx=Math.max(box.min.x-pos.x,0,pos.x-box.max.x);
       const dz=Math.max(box.min.z-pos.z,0,pos.z-box.max.z);
       const seatTop=Number.isFinite(obj.userData.seatTopY)?obj.position.y+obj.userData.seatTopY:box.min.y+(box.max.y-box.min.y)*.68;
@@ -347,27 +370,49 @@ export class WorldManager {
     this.sunLight.intensity=.10+daylight*1.52;
     this.hemiLight.intensity=.22+daylight*.92;
     this.skyMaterial.uniforms.dayMix.value=THREE.MathUtils.clamp(daylight*1.25,0,1);
-    this.sunLight.castShadow=this.environment.shadows??true;
+    this.sunLight.castShadow=!!this.renderer.shadowMap.enabled&&(this.environment.shadows??true);
     if(this.environment.fog===false)this.scene.fog=null;else {const near=this.weatherModeApplied==='rain'?34:92,far=this.weatherModeApplied==='rain'?168:285;if(!this.scene.fog)this.scene.fog=new THREE.Fog(this.fogColor,near,far);else{this.scene.fog.color.setHex(this.fogColor);this.scene.fog.near=near;this.scene.fog.far=far;}}
-    if(this.cloudGroup)this.cloudGroup.visible=this.environment.clouds!==false;
+    if(this.cloudGroup)this.cloudGroup.visible=this.environment.clouds!==false&&!this.qualityHideClouds;
     this.setWeather(this.environment.weatherMode||'auto');
   }
 
   update(dt) {
-    if(this.environment.dayCycle){this.environment.time=(this.environment.time+dt/600)%1;this.setEnvironment({time:this.environment.time});}
-    if(this.sky)this.sky.position.copy(this.camera.position);
-    if(this.cloudGroup){this.cloudGroup.position.x=this.camera.position.x*.16;this.cloudGroup.position.z=this.camera.position.z*.16;this.cloudGroup.rotation.y+=dt*.0018;}
-    if(this.weatherGroup&&this.weatherPositions){this.weatherGroup.position.copy(this.camera.position);const rain=this.weatherModeApplied==='rain';for(let i=0;i<this.weatherCount;i++){const stride=rain?6:3;let y=this.weatherPositions[i*stride+1]-dt*(rain?23:2.2);let x=this.weatherPositions[i*stride]+dt*(rain?-.8:.45);const z=this.weatherPositions[i*stride+2]+dt*(rain?.08:.15);if(y<-6){y=22+Math.random()*11;x=(Math.random()-.5)*42;this.weatherPositions[i*stride+2]=(Math.random()-.5)*42;}this.weatherPositions[i*stride]=x;this.weatherPositions[i*stride+1]=y;this.weatherPositions[i*stride+2]=z;if(rain){this.weatherPositions[i*stride+3]=x-.1;this.weatherPositions[i*stride+4]=y-.48;this.weatherPositions[i*stride+5]=z;}}this.weatherGeometry.attributes.position.needsUpdate=true;}
+    this.environmentTick=(this.environmentTick||0)+dt;
+    if(this.environmentTick>=.2){
+      const tick=this.environmentTick;this.environmentTick=0;
+      if(this.environment.dayCycle){this.environment.time=(this.environment.time+tick/600)%1;this.setEnvironment({time:this.environment.time});}
+      if(this.cloudGroup)this.cloudGroup.rotation.y+=tick*.004;
+    }
+    if(this.weatherGroup&&this.weatherPositions){
+      this.weatherTick=(this.weatherTick||0)+dt;
+      if(this.weatherTick>=1/24){
+        const weatherDt=this.weatherTick;this.weatherTick=0;this.weatherGroup.position.copy(this.camera.position);
+        const rain=this.weatherModeApplied==='rain';
+        for(let i=0;i<this.weatherCount;i++){
+          const stride=rain?6:3;let y=this.weatherPositions[i*stride+1]-weatherDt*(rain?23:2.2);let x=this.weatherPositions[i*stride]+weatherDt*(rain?-.8:.45);const z=this.weatherPositions[i*stride+2]+weatherDt*(rain?.08:.15);
+          if(y<-6){y=22+Math.random()*11;x=(Math.random()-.5)*42;this.weatherPositions[i*stride+2]=(Math.random()-.5)*42;}
+          this.weatherPositions[i*stride]=x;this.weatherPositions[i*stride+1]=y;this.weatherPositions[i*stride+2]=z;
+          if(rain){this.weatherPositions[i*stride+3]=x-.1;this.weatherPositions[i*stride+4]=y-.48;this.weatherPositions[i*stride+5]=z;}
+        }
+        this.weatherGeometry.attributes.position.needsUpdate=true;
+      }
+    }
   }
 
   applyQuality(settings) {
     const coarse=matchMedia('(pointer: coarse)').matches;
-    const cap=settings.quality==='high'?(coarse?1.25:1.7):settings.quality==='low'?.85:(coarse?1.0:1.25);
-    const dpr=Math.min(cap,window.devicePixelRatio||1);
+    const tier=settings.quality||'medium';
+    const cap=coarse?(tier==='high'?.76:tier==='low'?.50:.62):(tier==='high'?1.35:tier==='low'?.82:1.0);
+    const adaptive=THREE.MathUtils.clamp(Number(settings.resolutionScale)||1,.70,1);
+    const dpr=Math.min(cap*adaptive,window.devicePixelRatio||1);
     this.renderer.setPixelRatio(dpr);
-    const shadows=!!settings.shadows&&settings.quality!=='low';
-    this.renderer.shadowMap.enabled=shadows;this.sunLight.castShadow=shadows;
-    this.sunLight.shadow.mapSize.set(settings.quality==='high'?1024:512,settings.quality==='high'?1024:512);
+    this.qualityHideClouds=coarse&&tier==='low';if(this.cloudGroup)this.cloudGroup.visible=this.environment.clouds!==false&&!this.qualityHideClouds;
+    const shadows=!coarse&&!!settings.shadows&&tier!=='low';
+    this.renderer.shadowMap.enabled=shadows;this.renderer.shadowMap.type=THREE.PCFShadowMap;this.sunLight.castShadow=shadows;
+    const shadowSize=coarse?384:(tier==='high'?1024:512);
+    this.sunLight.shadow.mapSize.set(shadowSize,shadowSize);
+    if(coarse){this.renderer.toneMapping=THREE.NoToneMapping;this.renderer.toneMappingExposure=1;}
+    else{this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1;}
     this.renderer.setSize(window.innerWidth,window.innerHeight,false);
   }
 

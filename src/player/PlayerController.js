@@ -6,7 +6,7 @@ export class PlayerController {
     this.camera=camera;this.world=world;this.input=input;
     this.position=new THREE.Vector3(0,0,0);this.velocityY=0;this.yaw=0;this.pitch=0;
     this.radius=.34;this.height=1.72;this.grounded=true;
-    this.walkSpeed=5.2;this.runSpeed=8.1;this.crouchSpeed=2.5;this.jumpPower=9.1;this.gravity=9.81;
+    this.walkSpeed=5.2;this.runSpeed=8.1;this.crouchSpeed=2.5;this.jumpPower=6.45;this.gravity=9.81;
     this.active=false;this.cameraDistance=5.2;this.cameraMode='first';this.lookSensitivity=1.15;
     this.sitting=false;this.currentSeat=null;this.aiming=false;this.defaultFov=camera.fov||75;this.recoilKick=0;
     this.maxHealth=100;this.health=this.maxHealth;this.maxStamina=100;this.stamina=this.maxStamina;this.staminaDrain=30;this.staminaRegen=22;this.isSprinting=false;this.onStaminaChange=null;this._lastStaminaBucket=100;this.downed=false;this.fallPeakY=0;this.fallStartY=0;this.onHealthChange=null;this.onVoidRecovery=null;this.voidRecoveryCooldown=0;

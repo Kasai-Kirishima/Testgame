@@ -1,10 +1,8 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { APP } from '../config.js';
 
 export class PlayerAvatar {
   constructor(world,player,ui){
-    this.world=world;this.player=player;this.ui=ui;this.loader=new GLTFLoader();
+    this.world=world;this.player=player;this.ui=ui;
     this.visible=false;this.blueprintVisible=false;this.weaponVisible=false;this.activeItem='hands';
     this.root=new THREE.Group();this.root.name='ZeroBrick_Player';
     this.body=new THREE.Group();this.root.add(this.body); // third-person body is intentionally not added to the scene
@@ -21,15 +19,16 @@ export class PlayerAvatar {
   buildFirstPersonArms(){
     // Arms are built as continuous sleeves from the lower screen edge to the item grip.
     // The elbow ends remain below the camera frame so no detached sleeve caps are visible.
-    const sleeve=this.material(0x53634a),skin=this.material(0xb58a70),cuff=this.material(0x34412f);
-    this.fpRig.position.set(0,0,0);
+    const sleeve=this.material(0x66765a),skin=this.material(0xc39a7a),cuff=this.material(0x3d4a36);
+    for(const mat of [sleeve,skin,cuff]){mat.depthTest=false;mat.depthWrite=false;}
+    this.fpRig.position.set(0,0,0);this.fpRig.frustumCulled=false;this.fpRig.renderOrder=1000;
     const makeArm=(name)=>{
       const group=new THREE.Group();group.name=name;this.fpRig.add(group);
-      const forearm=new THREE.Mesh(new THREE.CylinderGeometry(.082,.108,1,14,1,false),sleeve);
+      const forearm=new THREE.Mesh(new THREE.CylinderGeometry(.155,.17,1,12,1,false),sleeve);
       forearm.castShadow=true;forearm.receiveShadow=true;group.add(forearm);
-      const wristCuff=new THREE.Mesh(new THREE.CylinderGeometry(.083,.083,.06,14),cuff);group.add(wristCuff);
-      const hand=new THREE.Mesh(new THREE.SphereGeometry(.078,14,10),skin);hand.scale.set(1,.82,1.22);hand.castShadow=true;group.add(hand);
-      const thumb=new THREE.Mesh(new THREE.CapsuleGeometry(.019,.058,3,7),skin);thumb.position.set(.038,-.005,-.018);thumb.rotation.z=-.72;group.add(thumb);
+      const wristCuff=new THREE.Mesh(new THREE.CylinderGeometry(.16,.16,.07,12),cuff);group.add(wristCuff);
+      const hand=new THREE.Mesh(new THREE.SphereGeometry(.125,12,8),skin);hand.scale.set(1,.78,1.28);hand.castShadow=true;group.add(hand);
+      const thumb=new THREE.Mesh(new THREE.CapsuleGeometry(.031,.082,3,6),skin);thumb.position.set(.038,-.005,-.018);thumb.rotation.z=-.72;group.add(thumb);
       group.userData.parts={forearm,wristCuff,hand,thumb};
       return group;
     };
@@ -37,7 +36,8 @@ export class PlayerAvatar {
     this.fpRightArm=makeArm('RightForearm');
     this.fpWeaponMount=new THREE.Group();
     this.fpWeaponMount.name='VintarMount';
-    this.fpWeaponMount.position.set(.065,-.335,-.66);
+    this.fpWeaponMount.position.set(.055,-.285,-.72);
+    this.reloadBase={position:this.fpWeaponMount.position.clone(),rotation:this.fpWeaponMount.rotation.clone()};
     this.fpRig.add(this.fpWeaponMount);
     this.fpBlueprint=new THREE.Group();this.fpBlueprint.name='BlueprintMount';
     this.fpBlueprint.position.set(0,-.355,-.69);
@@ -74,17 +74,18 @@ export class PlayerAvatar {
     const size=box.getSize(new THREE.Vector3());const center=box.getCenter(new THREE.Vector3());
     model.position.sub(center);item.add(model);
     const max=Math.max(size.x,size.y,size.z,.001);item.scale.setScalar(maxSize/max);
-    item.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=true;}});
+    item.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;o.frustumCulled=false;o.renderOrder=1000;o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();const mats=Array.isArray(o.material)?o.material:[o.material];for(const mat of mats){mat.depthTest=false;mat.depthWrite=false;}}});
     return item;
   }
   async loadHeldItems(){
     if(this.heldItemsLoading)return;this.heldItemsLoading=true;
     try{
-      const gltf=await this.loader.loadAsync(`${APP.assetRoot}models/vintar.glb`);
-      const first=this.fitItem(gltf.scene,.78);
+      const weaponModel=await this.world.getModel('vintar');
+      const first=this.fitItem(weaponModel,.78);
       // In the supplied GLB the barrel/muzzle is on local -Z; keep the model unflipped so it points away from the camera.
       first.rotation.set(0,0,0);first.position.set(0,0,0);
       this.fpWeaponMount.add(first);
+      this.reloadBase={position:this.fpWeaponMount.position.clone(),rotation:this.fpWeaponMount.rotation.clone()};
       this.muzzle=new THREE.Object3D();this.muzzle.position.set(0,0,-.17);first.add(this.muzzle);
     }catch(error){console.warn('User Vintar asset unavailable:',error);}
     try{
@@ -105,17 +106,36 @@ export class PlayerAvatar {
       // there are no cut-off arm ends; wrists sit close to the camera and body.
       this.fpLeftArm.visible=this.visible;this.fpRightArm.visible=this.visible;
       if(weapon){
-        this.placeArm(this.fpLeftArm,[-.54,-1.16,-.28],[-.145,-.355,-.665]);
-        this.placeArm(this.fpRightArm,[.54,-1.16,-.28],[.17,-.365,-.625]);
+        // Left hand supports the forward handguard; right hand stays at the rear grip.
+        this.placeArm(this.fpLeftArm,[-.54,-.88,-.20],[-.205,-.405,-.91]);
+        this.placeArm(this.fpRightArm,[.54,-.88,-.20],[.185,-.405,-.55]);
+        this.weaponArmAnchors={leftElbow:[-.54,-.88,-.20],leftWrist:[-.205,-.405,-.91],rightElbow:[.54,-.88,-.20],rightWrist:[.185,-.405,-.55]};
       }else if(blueprint){
         // Palms touch the two side edges of the blueprint instead of pulling it apart.
-        this.placeArm(this.fpLeftArm,[-.56,-1.16,-.28],[-.305,-.37,-.72]);
-        this.placeArm(this.fpRightArm,[.56,-1.16,-.28],[.305,-.37,-.72]);
+        this.placeArm(this.fpLeftArm,[-.54,-.88,-.20],[-.285,-.43,-.76]);
+        this.placeArm(this.fpRightArm,[.54,-.88,-.20],[.285,-.43,-.76]);
       }else{
         // Relaxed fists in the lower foreground while no item is equipped.
-        this.placeArm(this.fpLeftArm,[-.56,-1.16,-.28],[-.245,-.49,-.72]);
-        this.placeArm(this.fpRightArm,[.56,-1.16,-.28],[.245,-.49,-.72]);
+        this.placeArm(this.fpLeftArm,[-.56,-.93,-.18],[-.27,-.50,-.63]);
+        this.placeArm(this.fpRightArm,[.56,-.93,-.18],[.27,-.50,-.63]);
       }
+    }
+  }
+
+
+  setReloadPose(progress=0){
+    if(!this.reloadBase||!this.fpWeaponMount)return;
+    const t=THREE.MathUtils.clamp(Number(progress)||0,0,1);
+    const phase=Math.sin(Math.PI*t);
+    this.fpWeaponMount.position.copy(this.reloadBase.position).add(new THREE.Vector3(.035*phase,-.17*phase,.07*phase));
+    this.fpWeaponMount.rotation.copy(this.reloadBase.rotation);
+    this.fpWeaponMount.rotation.x+=.36*phase;
+    this.fpWeaponMount.rotation.z-=.10*phase;
+    const a=this.weaponArmAnchors;
+    if(a&&this.weaponVisible){
+      const wrist=[a.rightWrist[0]+.10*phase,a.rightWrist[1]-.035*phase,a.rightWrist[2]+.055*phase];
+      this.placeArm(this.fpLeftArm,a.leftElbow,a.leftWrist);
+      this.placeArm(this.fpRightArm,a.rightElbow,wrist);
     }
   }
 
@@ -133,16 +153,5 @@ export class PlayerAvatar {
     if(this.muzzle){this.player.camera.updateMatrixWorld(true);return this.muzzle.getWorldPosition(out);}
     return out.copy(this.player.position).add(new THREE.Vector3(0,1.35,0));
   }
-  update(dt,player,move){
-    if(!this.visible)return;
-    this.root.position.copy(player.position);this.root.rotation.y=player.yaw+Math.PI;
-    const moving=Math.min(1,Math.abs(move.x)+Math.abs(move.z));
-    const swing=moving*Math.sin(performance.now()*.009)*(move.sprint?.78:.38);
-    if(this.leftLeg)this.leftLeg.rotation.x=swing;
-    if(this.rightLeg)this.rightLeg.rotation.x=-swing;
-    if(this.leftArm)this.leftArm.rotation.x=-swing*.65;
-    if(this.rightArm)this.rightArm.rotation.x=swing*.65;
-    if(player.sitting&&this.leftLeg&&this.rightLeg){this.leftLeg.rotation.x=-1.15;this.rightLeg.rotation.x=-1.15;}
-    this.syncViewMode();
-  }
+  update(){ /* First-person only: no per-frame third-person rig work. */ }
 }

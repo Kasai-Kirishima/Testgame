@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { APP, PROP_LIBRARY } from '../config.js';
 
 export class UIManager {
-  constructor(saveSystem){this.saves=saveSystem;this.callbacks={};this.settings=this.saves.getSettings(APP.defaultSettings);if(!this.settings._fpsHudMigrated){this.settings.showFPS=true;this.settings._fpsHudMigrated=true;this.saves.saveSettings(this.settings);}this.profile=this.saves.getProfile();this.activeScreen='main-menu';this.spawnTab='props';this.spawnCategory='Все';this.selectedProp='Bocka';this.comparePropKey=null;this.selectedMap='FlatGrass';this.avatarBusy=false;this.avatarLoadToken=0;this.toastTimer=null;this.hitMarkerTimer=null;this.previewRenderer=null;this.previewScene=null;this.previewCamera=null;this.previewGroup=null;this.previewSurface=null;this.previewRequest=0;this.bindBase();this.syncProfile();this.syncSettings();this.setVersionLabel();this.setKeyBindings(this.settings.keyBindings||{});}
+  constructor(saveSystem){this.saves=saveSystem;this.callbacks={};this.settings=this.saves.getSettings(APP.defaultSettings);if(!this.settings._fpsHudMigrated){this.settings.showFPS=true;this.settings._fpsHudMigrated=true;this.saves.saveSettings(this.settings);}this.profile=this.saves.getProfile();this.activeScreen='main-menu';this.spawnTab='props';this.spawnCategory='Все';this.selectedProp='Bocka';this.selectedMap='FlatGrass';this.avatarBusy=false;this.avatarLoadToken=0;this.toastTimer=null;this.hitMarkerTimer=null;this.previewRenderer=null;this.previewScene=null;this.previewCamera=null;this.previewGroup=null;this.previewSurface=null;this.previewRequest=0;this.bindBase();this.syncProfile();this.syncSettings();this.setVersionLabel();this.setKeyBindings(this.settings.keyBindings||{});}
   setCallbacks(callbacks){this.callbacks=callbacks;}
   byId(id){return document.getElementById(id);}
   showScreen(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));this.byId(id)?.classList.add('active');this.activeScreen=id;}
@@ -68,7 +68,8 @@ export class UIManager {
     if(amount)amount.textContent=`${ammo} / ${maxAmmo}`;
     if(label)label.textContent=state;
   }
-  setAimVisible(value){this.byId('aim-overlay')?.classList.toggle('hidden',!value);this.byId('crosshair')?.classList.toggle('aim-hidden',!!value||!this.settings.showCrosshair);}
+  setAimVisible(value){this.byId('aim-overlay')?.classList.toggle('hidden',!value);this.byId('crosshair')?.classList.toggle('aim-mode',!!value);this.byId('mobile-aim')?.classList.toggle('active',!!value);this.byId('crosshair')?.classList.toggle('hidden',!this.settings.showCrosshair);}
+  isAimActive(){return !this.byId('aim-overlay')?.classList.contains('hidden');}
   showHitMarker(){const cross=this.byId('crosshair');if(!cross)return;cross.classList.add('hit');clearTimeout(this.hitMarkerTimer);this.hitMarkerTimer=setTimeout(()=>cross.classList.remove('hit'),130);}
 
   setFps(fps){this.byId('fps-readout').textContent=`FPS: ${fps}`;this.byId('fps-readout').classList.toggle('hidden',!this.settings.showFPS);}
@@ -123,8 +124,8 @@ export class UIManager {
     this.byId('keybindings-list')?.addEventListener('click',e=>{const b=e.target.closest('[data-binding]');if(b)this.callbacks.onRebind?.(b.dataset.binding);});
     this.byId('reset-bindings-btn')?.addEventListener('click',()=>this.callbacks.onResetBindings?.());
     this.byId('mobile-jump').addEventListener('contextmenu',e=>e.preventDefault());
-    ['graphics-quality','shadows-toggle','antialias-toggle','object-limit-toggle','object-limit','sound-toggle','sound-volume','fps-toggle','stats-toggle','crosshair-toggle','camera-sensitivity','fov-range'].forEach(id=>{const el=this.byId(id);['change','input'].forEach(type=>el.addEventListener(type,()=>this.updateSettingsFromForm()));});
-    ['quick-quality','quick-shadows','quick-antialias','quick-sound','quick-volume','quick-limit-enabled','quick-object-limit','quick-fps','quick-stats','quick-fov'].forEach(id=>{const el=this.byId(id);['change','input'].forEach(type=>el.addEventListener(type,()=>this.updateQuickSettings()));});
+    ['graphics-quality','shadows-toggle','antialias-toggle','adaptive-resolution-toggle','object-limit-toggle','object-limit','sound-toggle','sound-volume','fps-toggle','stats-toggle','crosshair-toggle','camera-sensitivity','fov-range'].forEach(id=>{const el=this.byId(id);['change','input'].forEach(type=>el.addEventListener(type,()=>this.updateSettingsFromForm()));});
+    ['quick-quality','quick-shadows','quick-antialias','quick-adaptive-resolution','quick-sound','quick-volume','quick-limit-enabled','quick-object-limit','quick-fps','quick-stats','quick-fov'].forEach(id=>{const el=this.byId(id);['change','input'].forEach(type=>el.addEventListener(type,()=>this.updateQuickSettings()));});
     this.byId('spawn-content').addEventListener('click',e=>this.handleSpawnClick(e));
     this.byId('spawn-content').addEventListener('change',e=>this.handleSpawnChange(e));
     this.byId('spawn-content').addEventListener('input',e=>this.handleWorldInput(e));
@@ -207,14 +208,14 @@ export class UIManager {
     this.syncProfile();this.hideModal('profile-overlay');
   }
   readSettings(){return {
-    quality:this.byId('graphics-quality').value,shadows:this.byId('shadows-toggle').checked,antialias:this.byId('antialias-toggle').checked,
+    quality:this.byId('graphics-quality').value,shadows:this.byId('shadows-toggle').checked,antialias:this.byId('antialias-toggle').checked,adaptiveResolution:this.byId('adaptive-resolution-toggle')?.checked??true,
     limitObjects:this.byId('object-limit-toggle').checked,objectLimit:Number(this.byId('object-limit').value),
     sound:this.byId('sound-toggle').checked,volume:Number(this.byId('sound-volume').value),
     showFPS:this.byId('fps-toggle').checked,showStats:this.byId('stats-toggle').checked,showCrosshair:this.byId('crosshair-toggle')?.checked??true,
     cameraSensitivity:Number(this.byId('camera-sensitivity')?.value||1.15),fov:Number(this.byId('fov-range')?.value||78),physicsOnSpawn:this.settings.physicsOnSpawn??false
   };}
   syncSettings(){
-    this.byId('graphics-quality').value=this.settings.quality;this.byId('shadows-toggle').checked=this.settings.shadows;this.byId('antialias-toggle').checked=this.settings.antialias;
+    this.byId('graphics-quality').value=this.settings.quality;this.byId('shadows-toggle').checked=this.settings.shadows;this.byId('antialias-toggle').checked=this.settings.antialias;if(this.byId('adaptive-resolution-toggle'))this.byId('adaptive-resolution-toggle').checked=this.settings.adaptiveResolution!==false;
     this.byId('object-limit-toggle').checked=this.settings.limitObjects;this.byId('object-limit').value=String(this.settings.objectLimit);
     this.byId('sound-toggle').checked=this.settings.sound;this.byId('sound-volume').value=this.settings.volume;
     this.byId('fps-toggle').checked=this.settings.showFPS;this.byId('stats-toggle').checked=this.settings.showStats;if(this.byId('crosshair-toggle'))this.byId('crosshair-toggle').checked=this.settings.showCrosshair??true;
@@ -224,7 +225,7 @@ export class UIManager {
     if(this.byId('quick-fov'))this.byId('quick-fov').value=String(this.settings.fov??78);
     if(this.byId('quick-fov-value'))this.byId('quick-fov-value').textContent=`${this.settings.fov??78}°`;
     this.byId('object-limit-row').style.opacity=this.settings.limitObjects?'1':'.4';
-    this.byId('quick-quality').value=this.settings.quality;this.byId('quick-shadows').checked=this.settings.shadows;this.byId('quick-antialias').checked=this.settings.antialias;
+    this.byId('quick-quality').value=this.settings.quality;this.byId('quick-shadows').checked=this.settings.shadows;this.byId('quick-antialias').checked=this.settings.antialias;if(this.byId('quick-adaptive-resolution'))this.byId('quick-adaptive-resolution').checked=this.settings.adaptiveResolution!==false;
     this.byId('quick-sound').checked=this.settings.sound;this.byId('quick-volume').value=this.settings.volume;
     this.byId('quick-limit-enabled').checked=this.settings.limitObjects;this.byId('quick-object-limit').value=String(this.settings.objectLimit);
     this.byId('quick-fps').checked=this.settings.showFPS;this.byId('quick-stats').checked=this.settings.showStats;
@@ -235,7 +236,7 @@ export class UIManager {
     this.byId('fps-readout').classList.toggle('hidden',!this.settings.showFPS);this.byId('stats-readout').classList.toggle('hidden',!this.settings.showStats);this.setCrosshairVisible(this.settings.showCrosshair??true);
   }
   updateSettingsFromForm(){this.settings={...this.settings,...this.readSettings()};this.saves.saveSettings(this.settings);this.syncSettings();this.callbacks.onSettingsChange?.(this.settings);}
-  updateQuickSettings(){this.settings={...this.settings,quality:this.byId('quick-quality').value,shadows:this.byId('quick-shadows').checked,antialias:this.byId('quick-antialias').checked,sound:this.byId('quick-sound').checked,volume:Number(this.byId('quick-volume').value),limitObjects:this.byId('quick-limit-enabled').checked,objectLimit:Number(this.byId('quick-object-limit').value),showFPS:this.byId('quick-fps').checked,showStats:this.byId('quick-stats').checked,showCrosshair:this.settings.showCrosshair??true,fov:Number(this.byId('quick-fov')?.value||78)};this.saves.saveSettings(this.settings);this.syncSettings();this.callbacks.onSettingsChange?.(this.settings);}
+  updateQuickSettings(){this.settings={...this.settings,quality:this.byId('quick-quality').value,shadows:this.byId('quick-shadows').checked,antialias:this.byId('quick-antialias').checked,adaptiveResolution:this.byId('quick-adaptive-resolution')?.checked??true,sound:this.byId('quick-sound').checked,volume:Number(this.byId('quick-volume').value),limitObjects:this.byId('quick-limit-enabled').checked,objectLimit:Number(this.byId('quick-object-limit').value),showFPS:this.byId('quick-fps').checked,showStats:this.byId('quick-stats').checked,showCrosshair:this.settings.showCrosshair??true,fov:Number(this.byId('quick-fov')?.value||78)};this.saves.saveSettings(this.settings);this.syncSettings();this.callbacks.onSettingsChange?.(this.settings);}
 
   renderSaves(){
     const list=this.saves.list();const root=this.byId('saves-list');root.innerHTML='';
@@ -271,31 +272,11 @@ export class UIManager {
         const name=document.createElement('b');name.textContent=p.label;b.append(name);grid.append(b);
       });
       const detail=document.createElement('aside');detail.className='prop-detail';
-      const big=document.createElement('canvas');big.id='prop-live-preview';big.width=640;big.height=440;big.className='prop-live-preview';
-      big.setAttribute('aria-label',`3D-превью: ${active.label}`);
-      detail.append(big);this.renderLivePreview(active.key,big);
       const name=document.createElement('b');name.id='prop-selected-name';name.textContent=active.label;
-      const compareRow=document.createElement('div');compareRow.className='prop-detail-actions';
-      const compare=document.createElement('button');compare.className='outline-btn prop-compare-btn';compare.dataset.compareProp=active.key;compare.textContent=this.comparePropKey?'Выбрать / сравнить':'Сравнить';
+      const big=document.createElement('canvas');big.id='prop-live-preview';big.width=480;big.height=320;big.className='prop-live-preview';
+      big.setAttribute('aria-label',`3D-превью: ${active.label}`);
       const create=document.createElement('button');create.className='primary-btn prop-create';create.dataset.spawnSelected='1';create.textContent='Создать';
-      compareRow.append(compare,create);detail.append(name,compareRow,big);
-      if(this.comparePropKey&&this.comparePropKey!==active.key){
-        const first=PROP_LIBRARY.find(p=>p.key===this.comparePropKey);
-        if(first){
-          const compareBox=document.createElement('div');compareBox.className='prop-compare-box';
-          const heading=document.createElement('b');heading.textContent='Сравнение предметов';compareBox.append(heading);
-          const table=document.createElement('div');table.className='prop-compare-grid';
-          const metrics=[['Категория',p=>p.category],['Масса',p=>`${p.mass??0} кг`],['Масштаб',p=>`${Number(p.scale??1).toFixed(2)}×`]];
-          const firstName=document.createElement('strong');firstName.textContent=first.label;
-          const secondName=document.createElement('strong');secondName.textContent=active.label;
-          table.append(document.createElement('span'),firstName,secondName);
-          for(const [label,get] of metrics){const l=document.createElement('span');l.textContent=label;const a=document.createElement('span');a.textContent=get(first);const b=document.createElement('span');b.textContent=get(active);table.append(l,a,b);}
-          compareBox.append(table);
-          const clear=document.createElement('button');clear.className='text-btn prop-compare-clear';clear.dataset.clearCompare='1';clear.textContent='Сбросить сравнение';compareBox.append(clear);detail.append(compareBox);
-        }
-      }else if(this.comparePropKey===active.key){
-        const note=document.createElement('small');note.className='prop-compare-note';note.textContent='Выбери второй предмет в списке';detail.append(note);
-      }
+      detail.append(name,big,create);this.renderLivePreview(active.key,big);
       layout.append(grid,detail);root.append(layout);
       const physics=document.createElement('label');physics.className='physics-toggle';physics.innerHTML='<span>Физика при создании</span><input id="physics-on-spawn" type="checkbox">';
       physics.querySelector('input').checked=!!this.settings.physicsOnSpawn;
@@ -334,15 +315,15 @@ export class UIManager {
 
   ensurePreviewRenderer(){
     if(this.previewRenderer)return;
-    this.previewSurface=document.createElement('canvas');this.previewSurface.width=640;this.previewSurface.height=440;
+    this.previewSurface=document.createElement('canvas');this.previewSurface.width=420;this.previewSurface.height=280;
     this.previewRenderer=new THREE.WebGLRenderer({canvas:this.previewSurface,antialias:false,alpha:false,powerPreference:'low-power'});
-    this.previewRenderer.setPixelRatio(1);this.previewRenderer.setSize(640,440,false);
+    this.previewRenderer.setPixelRatio(1);this.previewRenderer.setSize(420,280,false);
     this.previewRenderer.outputColorSpace=THREE.SRGBColorSpace;this.previewRenderer.toneMapping=THREE.ACESFilmicToneMapping;
     this.previewScene=new THREE.Scene();this.previewScene.background=new THREE.Color(0x111a14);
     this.previewScene.add(new THREE.HemisphereLight(0xe6f0dd,0x455443,2.1));
     const keyLight=new THREE.DirectionalLight(0xfff2d8,2.6);keyLight.position.set(3.5,5,4);this.previewScene.add(keyLight);
     const fill=new THREE.DirectionalLight(0x9fcb80,1.1);fill.position.set(-4,2,-3);this.previewScene.add(fill);
-    this.previewCamera=new THREE.PerspectiveCamera(33,640/440,.01,200);
+    this.previewCamera=new THREE.PerspectiveCamera(33,420/280,.01,200);
   }
   drawPreviewToCanvas(canvas){
     if(!canvas?.isConnected||!this.previewRenderer)return;
@@ -374,8 +355,6 @@ export class UIManager {
   handleSpawnClick(e){
     const category=e.target.closest('[data-category]');if(category){this.spawnCategory=category.dataset.category;this.renderSpawnTab('props');return;}
     const prop=e.target.closest('[data-prop-select]');if(prop){this.selectedProp=prop.dataset.propSelect;this.renderSpawnTab('props');return;}
-    const compare=e.target.closest('[data-compare-prop]');if(compare){const key=compare.dataset.compareProp;if(!this.comparePropKey||this.comparePropKey===key){this.comparePropKey=this.comparePropKey===key?null:key;this.toast(this.comparePropKey?'Теперь выбери второй предмет':'Сравнение сброшено');}else{this.selectedProp=key;this.toast('Предметы готовы к сравнению');}this.renderSpawnTab('props');return;}
-    if(e.target.closest('[data-clear-compare]')){this.comparePropKey=null;this.renderSpawnTab('props');return;}
     if(e.target.closest('[data-spawn-selected]')){if(this.selectedProp)this.callbacks.onSpawnProp?.(this.selectedProp);return;}
     if(e.target.closest('[data-equip-weapon]')){this.callbacks.onEquipWeapon?.();this.selectToolButton('vintar-btn');this.setSpawnOpen(false);return;}
     if(e.target.closest('[data-spawn-vintar-prop]')){this.callbacks.onSpawnProp?.('vintar');this.setSpawnOpen(false);return;}

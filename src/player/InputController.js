@@ -19,7 +19,7 @@ export class InputController {
     this.enabled=false; this.pointerLocked=false; this.joyPointer=null;
     this.lookPointer=null; this.lookLast=null; this.rebindAction=null;
     this.onMenu=null; this.onPause=null; this.onUse=null; this.onConfirm=null;
-    this.onFireStart=null; this.onFireStop=null; this.onAim=null; this.onReload=null; this.onEquipWeapon=null; this.onEquipHands=null; this.onBlueprint=null;
+    this.onFireStart=null; this.onFireStop=null; this.onAim=null; this.onAimToggle=null; this.onReload=null; this.onEquipWeapon=null; this.onEquipHands=null; this.onBlueprint=null;
     this.onCancel=null; this.onAxis=null; this.onSit=null; this.onDrop=null; this.onBindingsChange=null;
     this.bind();
   }
@@ -85,7 +85,7 @@ export class InputController {
     const fire=this.byId('mobile-fire');
     if(fire){fire.addEventListener('pointerdown',e=>{e.preventDefault();fire.setPointerCapture?.(e.pointerId);this.onFireStart?.();fire.classList.add('active');});['pointerup','pointercancel','lostpointercapture'].forEach(t=>fire.addEventListener(t,()=>{this.onFireStop?.();fire.classList.remove('active');}));}
     const aim=this.byId('mobile-aim');
-    if(aim){aim.addEventListener('pointerdown',e=>{e.preventDefault();aim.setPointerCapture?.(e.pointerId);this.onAim?.(true);aim.classList.add('active');});['pointerup','pointercancel','lostpointercapture'].forEach(t=>aim.addEventListener(t,()=>{this.onAim?.(false);aim.classList.remove('active');}));}
+    if(aim){aim.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();aim.setPointerCapture?.(e.pointerId);this.onAimToggle?.();aim.classList.toggle('active',!!this.ui?.isAimActive?.());});['pointerup','pointercancel','lostpointercapture'].forEach(t=>aim.addEventListener(t,()=>aim.classList.remove('pressed')));}
     this.byId('mobile-reload')?.addEventListener('pointerdown',e=>{e.preventDefault();this.onReload?.();});
     this.byId('mobile-sit')?.addEventListener('pointerdown',e=>{e.preventDefault();this.onSit?.();});
   }

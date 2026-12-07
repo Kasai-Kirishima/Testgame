@@ -8,7 +8,7 @@ export class WeaponSystem {
     this.nexbots=nexbots;this.ui=ui;this.audio=audio;
     this.raycaster=new THREE.Raycaster();this.center=new THREE.Vector2(0,0);
     this.capacity=8;this.ammo=this.capacity;this.range=90;this.damage=34;
-    this.cooldown=0;this.fireInterval=.10;this.reloadDuration=1.15;this.reloadLeft=0;
+    this.cooldown=0;this.fireInterval=.085;this.reloadDuration=1.35;this.reloadLeft=0;
     this.equipped=false;this.aiming=false;this.triggerHeld=false;this.effects=[];this.decals=[];
     this.updateHud();
   }
@@ -41,7 +41,7 @@ export class WeaponSystem {
 
   reload(){
     if(!this.equipped||this.isReloading()||this.ammo>=this.capacity)return;
-    this.triggerHeld=false;this.setAiming(false);this.reloadLeft=this.reloadDuration;
+    this.triggerHeld=false;this.setAiming(false);this.reloadLeft=this.reloadDuration;this.avatar?.setReloadPose?.(0.001);
     this.audio?.play('reload');this.updateHud();
   }
 
@@ -49,7 +49,9 @@ export class WeaponSystem {
     this.cooldown=Math.max(0,this.cooldown-dt);
     if(this.reloadLeft>0){
       this.reloadLeft=Math.max(0,this.reloadLeft-dt);
-      if(this.reloadLeft===0){this.ammo=this.capacity;this.audio?.play('success');this.ui?.toast('Винтарь заряжен');}
+      const progress=1-(this.reloadLeft/this.reloadDuration);
+      this.avatar?.setReloadPose?.(progress);
+      if(this.reloadLeft===0){this.ammo=this.capacity;this.avatar?.setReloadPose?.(0);this.audio?.play('success');}
       this.updateHud();
     }
     for(let i=this.effects.length-1;i>=0;i--){
@@ -71,8 +73,8 @@ export class WeaponSystem {
 
   shoot(){
     if(!this.equipped||this.isReloading()||this.cooldown>0)return false;
-    if(this.ammo<=0){this.triggerHeld=false;this.audio?.play('empty');this.ui?.toast('Магазин пуст — нажми R');return false;}
-    this.ammo--;this.cooldown=this.fireInterval;this.player?.applyArcadeRecoil?.(this.aiming ? .008 : .018);
+    if(this.ammo<=0){this.triggerHeld=false;this.audio?.play('empty');return false;}
+    this.ammo--;this.cooldown=this.fireInterval;this.player?.applyArcadeRecoil?.(this.aiming ? .026 : .032);
     this.raycaster.setFromCamera(this.center,this.camera);this.raycaster.far=this.range;
     const targets=[...this.world.props,...this.nexbots.items].filter(o=>o?.visible!==false);
     const hit=this.raycaster.intersectObjects(targets,true).find(h=>h.distance<=this.range);
@@ -142,7 +144,7 @@ export class WeaponSystem {
     for(const e of this.effects){this.world.scene.remove(e.object);e.object.geometry?.dispose();e.material.dispose();}
     this.effects=[];
     for(const d of this.decals)this.disposeDecal(d);
-    this.decals=[];this.ammo=this.capacity;this.reloadLeft=0;this.cooldown=0;this.updateHud();
+    this.decals=[];this.ammo=this.capacity;this.reloadLeft=0;this.cooldown=0;this.avatar?.setReloadPose?.(0);this.updateHud();
   }
 
   dispose(){

@@ -129,6 +129,7 @@ export class ToolSystem {
   }
   cancelDuplicate(){if(this.ghost)this.ghost.parent?.remove(this.ghost);this.ghost=null;this.duplicateSource=null;this.duplicateRelative=false;this.ui?.setDuplicateControls(false);}
   update(){
+    if(!this.held&&!this.ghost)return;
     const forward=this.camera.getWorldDirection(new THREE.Vector3());
     if(this.held){
       const target=this.camera.position.clone().addScaledVector(forward,this.holdDistance);
