@@ -3,12 +3,14 @@ import { APP } from '../config.js';
 import { WorldManager } from '../world/WorldManager.js';
 import { InputController } from '../player/InputController.js';
 import { PlayerController } from '../player/PlayerController.js';
+import { PlayerAvatar } from '../player/PlayerAvatar.js';
 import { PhysicsSystem } from '../systems/PhysicsSystem.js';
 import { ToolSystem } from '../systems/ToolSystem.js';
 import { NexbotSystem } from '../systems/NexbotSystem.js';
 import { SaveSystem } from '../systems/SaveSystem.js';
 import { SoundSystem } from '../systems/SoundSystem.js';
 import { UIManager } from '../ui/UIManager.js';
+import { WeaponSystem } from '../systems/WeaponSystem.js';
 
 export class App {
   constructor() {
@@ -29,28 +31,16 @@ export class App {
     this.world=new WorldManager(this.renderer,this.camera,this.root);
     this.input=new InputController(this.renderer.domElement,this.ui);
     this.player=new PlayerController(this.camera,this.world,this.input);
+    this.avatar=new PlayerAvatar(this.world,this.player,this.ui);
     this.physics=new PhysicsSystem(this.world,this.settings);this.audio=new SoundSystem(this.settings);
     this.tools=new ToolSystem(this.world,this.camera,this.player,this.ui);
-    this.nexbots=new NexbotSystem(this.world,this.player,this.ui);
-    this.currentMap='FlatGrass';this.paused=false;this.gameReady=false;this.fpsFrames=0;this.fpsTimer=0;this.fps=0;this.lastFrame=performance.now();this.elapsed=0;
-    this.buildHands();this.bindCallbacks();this.bindWorldInputs();this.applySettings();this.registerServiceWorker();
+    this.nexbots=new NexbotSystem(this.world,this.player,this.ui);this.weapon=new WeaponSystem(this.world,this.camera,this.player,this.avatar,this.nexbots,this.ui,this.audio);
+    this.currentMap='FlatGrass';this.paused=false;this.gameReady=false;this.fpsFrames=0;this.fpsTimer=0;this.fps=0;this.lastFrame=performance.now();this.elapsed=0;this.lastSeatCheck=0;
+    this.bindCallbacks();this.bindWorldInputs();this.applySettings();this.registerServiceWorker();
     this.world.start('FlatGrass').then(()=>this.addMenuProps()).catch(console.error);
     this.animate=this.animate.bind(this);requestAnimationFrame(this.animate);
   }
 
-  buildHands(){
-    const hands=new THREE.Group();hands.name='FirstPersonHands';
-    const gloveMat=new THREE.MeshStandardMaterial({color:0x687c60,roughness:.85});
-    const skinMat=new THREE.MeshStandardMaterial({color:0xc19b7a,roughness:.9});
-    for(const side of [-1,1]){
-      const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.075,.44,4,8),gloveMat);arm.position.set(side*.34,-.31,-.52);arm.rotation.z=side*.45;hands.add(arm);
-      const palm=new THREE.Mesh(new THREE.SphereGeometry(.115,12,10),skinMat);palm.position.set(side*.38,-.22,-.72);palm.scale.set(1,.7,1.15);hands.add(palm);
-      const knuckle=new THREE.Mesh(new THREE.SphereGeometry(.08,10,8),skinMat);knuckle.position.set(side*.38,-.15,-.79);hands.add(knuckle);
-    }
-    this.camera.add(hands);this.hands=hands;hands.visible=false;
-    const tool=new THREE.Group();const frame=new THREE.Mesh(new THREE.BoxGeometry(.21,.28,.08),new THREE.MeshStandardMaterial({color:0x8bbd55,metalness:.25,roughness:.45,emissive:0x294717,emissiveIntensity:.3}));frame.position.set(.22,-.34,-.65);tool.add(frame);
-    const screen=new THREE.Mesh(new THREE.PlaneGeometry(.15,.18),new THREE.MeshBasicMaterial({color:0xbde77d,side:THREE.DoubleSide}));screen.position.set(.22,-.34,-.603);tool.add(screen);this.camera.add(tool);this.blueprintVisual=tool;tool.visible=false;
-  }
 
   bindCallbacks(){
     this.ui.setCallbacks({
@@ -62,7 +52,9 @@ export class App {
       onWorldSettings:(e)=>this.world.setEnvironment(e),
       getEnvironment:()=>this.world.environment,
       onSpawnProp:(key)=>this.spawnProp(key),
+      onPropPreview:(key)=>this.world.getModel(key),
       onAddNexbot:(data)=>this.nexbots.add(data),
+      onEquipWeapon:()=>this.equipWeapon(),
       onToolMode:(mode)=>this.setToolMode(mode),
       onToolAction:(action)=>this.toolAction(action),
       onDuplicate:(action,axis)=>this.duplicateAction(action,axis),
@@ -71,18 +63,31 @@ export class App {
     this.input.onMenu=()=>this.ui.setSpawnOpen(!this.ui.isSpawnOpen());
     this.input.onPause=()=>this.paused?this.resume():this.pause();
     this.input.onUse=()=>this.useAction();
+    this.input.onSit=()=>this.toggleSit();
     this.input.onConfirm=()=>this.tools.confirmDuplicate();
     this.input.onCancel=()=>this.tools.cancelDuplicate();
     this.input.onAxis=(axis)=>this.tools.setDuplicateAxis(axis);
+    this.input.onFireStart=()=>this.weapon.setTrigger(true);
+    this.input.onFireStop=()=>this.weapon.setTrigger(false);
+    this.input.onAim=(value)=>this.weapon.setAiming(value);
+    this.input.onReload=()=>this.weapon.reload();
+    this.input.onEquipWeapon=()=>this.equipWeapon();
+    this.input.onBlueprint=()=>this.setToolMode('blueprint');
   }
 
   bindWorldInputs(){
     window.addEventListener('wheel',e=>{if(!this.ui.isGameActive())return;e.preventDefault();this.tools.handleWheel(e.deltaY);},{passive:false});
     const gameSurface=document.getElementById('game-screen');
     gameSurface.addEventListener('pointerdown',e=>{
-      if(!this.ui.isGameActive() || e.target.closest('button,input,select,.overlay-panel,.modal-backdrop,.tool-dock,.dup-controls,#mobile-controls'))return;
+      if(!this.ui.isGameActive() || e.target.closest('button,input,select,.overlay-panel,.modal-backdrop,.tool-dock,.dup-controls,#mobile-controls,.mobile-combat'))return;
+      if(e.button===2 && this.weapon.equipped){this.weapon.setAiming(true);return;}
+      if(e.button===0 && this.weapon.equipped){this.weapon.setTrigger(true);return;}
       if(e.button===0 && this.tools.ghost) this.tools.confirmDuplicate();
       else if(e.button===0 && this.tools.mode==='scanner' && e.pointerType==='mouse') this.tools.scan();
+    });
+    window.addEventListener('pointerup',e=>{
+      if(e.button===0)this.weapon.setTrigger(false);
+      if(e.button===2)this.weapon.setAiming(false);
     });
     window.addEventListener('contextmenu',e=>{if(this.ui.isGameActive())e.preventDefault();});
   }
@@ -94,7 +99,7 @@ export class App {
 
   async startMap(mapKey='FlatGrass'){
     this.stopPlayer();this.nexbots.removeAll();this.currentMap=mapKey;this.ui.showGame(mapKey);this.ui.toast('Загрузка карты…');
-    await this.world.start(mapKey);this.player.reset();this.player.active=true;this.hands.visible=true;this.blueprintVisual.visible=true;this.input.setEnabled(true);this.paused=false;this.gameReady=true;
+    await this.world.start(mapKey);this.weapon.reset();this.player.reset();this.player.active=true;this.avatar.setVisible(true);this.avatar.setWeaponVisible(false);this.avatar.setBlueprintVisible(true);this.input.setEnabled(true);this.paused=false;this.gameReady=true;
     this.tools.cancelDuplicate();this.tools.held=null;this.tools.setMode('blueprint');this.ui.selectToolButton('blueprint-btn');this.ui.setToolName('Чертёж');this.ui.setToolDockVisible(true);
     this.ui.setStats({objects:0,map:this.currentMap,nexbots:0});this.ui.toast(`${mapKey} готова к строительству`);
   }
@@ -102,10 +107,10 @@ export class App {
   async loadSave(id){
     const save=this.saves.get(id);if(!save)return;
     this.stopPlayer();this.nexbots.removeAll();this.currentMap=save.mapKey;this.ui.showGame(this.currentMap);this.ui.toast('Загрузка сохранения…');
-    await this.world.start(this.currentMap);await this.world.restoreObjects(save.objects||[]);await this.nexbots.restore((save.objects||[]).filter(o=>o.kind==='nexbot'));this.tools.setMode('blueprint');this.ui.setToolDockVisible(true);this.ui.selectToolButton('blueprint-btn');
+    await this.world.start(this.currentMap);await this.world.restoreObjects(save.objects||[]);await this.nexbots.restore((save.objects||[]).filter(o=>o.kind==='nexbot'));this.weapon.reset();this.tools.setMode('blueprint');this.ui.setToolDockVisible(true);this.ui.selectToolButton('blueprint-btn');
     if(save.environment)this.world.setEnvironment(save.environment);
     if(save.player){this.player.position.set(save.player.x||0,save.player.y||0,save.player.z||6);this.player.yaw=save.player.yaw||0;this.player.pitch=save.player.pitch||0;this.player.updateCamera();}
-    this.player.active=true;this.hands.visible=true;this.blueprintVisual.visible=true;this.input.setEnabled(true);this.paused=false;this.gameReady=true;this.ui.setStats({objects:this.world.props.length,map:this.currentMap,nexbots:this.nexbots.items.length});this.ui.toast(`Загружено: ${save.name}`);
+    this.player.active=true;this.avatar.setVisible(true);this.avatar.setWeaponVisible(false);this.avatar.setBlueprintVisible(true);this.input.setEnabled(true);this.paused=false;this.gameReady=true;this.ui.setStats({objects:this.world.props.length,map:this.currentMap,nexbots:this.nexbots.items.length});this.ui.toast(`Загружено: ${save.name}`);
   }
 
   async spawnProp(key){
@@ -115,7 +120,19 @@ export class App {
     catch(e){console.error(e);this.ui.toast('Не удалось загрузить модель');}
   }
 
-  setToolMode(mode){this.tools.setMode(mode);this.blueprintVisual.visible=mode==='blueprint';this.ui.selectToolButton(mode==='scanner'?'scan-btn':'blueprint-btn');if(mode==='scanner')this.ui.setToolDockVisible(false);}
+  equipWeapon(){
+    if(!this.gameReady||this.paused)return;
+    this.tools.release();this.tools.cancelDuplicate();
+    this.weapon.setEquipped(true);this.avatar.setBlueprintVisible(false);
+    this.ui.setToolDockVisible(false);this.ui.setToolName('Винтарь');this.ui.selectToolButton('vintar-btn');
+  }
+  setToolMode(mode){
+    this.weapon.setEquipped(false);this.tools.setMode(mode);
+    this.avatar.setWeaponVisible(false);this.avatar.setBlueprintVisible(mode==='blueprint');
+    this.ui.selectToolButton(mode==='scanner'?'scan-btn':'blueprint-btn');
+    if(mode==='scanner')this.ui.setToolDockVisible(false);else this.ui.setToolDockVisible(true);
+    this.ui.setToolName(mode==='scanner'?'Сканер':'Чертёж');
+  }
   toolAction(action){
     if(action==='scan'){this.tools.scan();}
     if(action==='grab'){this.tools.grab();this.audio.play('grab');}
@@ -126,8 +143,16 @@ export class App {
     this.ui.setStats({objects:this.world.props.length,map:this.currentMap,nexbots:this.nexbots.items.length});
   }
   duplicateAction(action,value){if(action==='cancel')this.tools.cancelDuplicate();else if(action==='confirm')this.tools.confirmDuplicate();else if(action==='axis')this.tools.setDuplicateAxis(value);else if(action==='distance')this.tools.setDuplicateDistance(value);}
+  toggleSit(){
+    if(!this.gameReady||this.paused)return;
+    const ok=this.player.toggleSit();
+    if(!ok)this.ui.toast('Рядом нет стула');
+    else this.ui.setSitAvailability(true);
+  }
+
   useAction(){
     if(!this.ui.isGameActive())return;
+    if(this.weapon.equipped){this.weapon.shoot();return;}
     if(this.tools.mode==='scanner')this.tools.scan();else this.tools.grab();
   }
 
@@ -140,13 +165,13 @@ export class App {
     catch(e){console.error(e);this.ui.toast('Не удалось сохранить. Возможно, хранилище заполнено.');}
   }
 
-  pause(){if(!this.gameReady||this.paused)return;this.paused=true;this.audio.play('pause');this.player.active=false;this.input.setEnabled(false);this.tools.release();this.ui.showPause();}
+  pause(){if(!this.gameReady||this.paused)return;this.paused=true;this.weapon.setTrigger(false);this.weapon.setAiming(false);this.audio.play('pause');this.player.active=false;this.input.setEnabled(false);this.tools.release();this.ui.showPause();}
   resume(){if(!this.gameReady)return;this.paused=false;this.audio.play('success');this.ui.hidePause();this.ui.hideModal('game-settings-overlay');this.player.active=true;this.input.setEnabled(true);}
-  stopPlayer(){this.player.active=false;this.input.setEnabled(false);this.input.clear();this.tools.cancelDuplicate();this.tools.release();this.gameReady=false;}
-  returnToMaps(){this.stopPlayer();this.hands.visible=false;this.blueprintVisual.visible=false;this.paused=false;this.nexbots.removeAll();this.ui.showSingle();this.world.start('FlatGrass').then(()=>this.addMenuProps());}
+  stopPlayer(){this.player.active=false;this.input.setEnabled(false);this.input.clear();this.weapon?.reset();this.tools.cancelDuplicate();this.tools.release();this.gameReady=false;}
+  returnToMaps(){this.stopPlayer();this.avatar.setVisible(false);this.paused=false;this.nexbots.removeAll();this.ui.showSingle();this.world.start('FlatGrass').then(()=>this.addMenuProps());}
 
   updateSettings(settings){
-    this.settings=settings;this.physics.setSettings(settings);this.audio.update(settings);this.world.applyQuality(settings);if(!!settings.antialias!==this.antialiasApplied)this.ui.toast('Сглаживание применится после перезапуска игры.');
+    this.settings=settings;this.player.setCameraDistance(settings.cameraDistance);this.physics.setSettings(settings);this.audio.update(settings);this.world.applyQuality(settings);if(!!settings.antialias!==this.antialiasApplied)this.ui.toast('Сглаживание применится после перезапуска игры.');
     if(settings.showFPS)this.ui.setFps(this.fps);this.ui.setStats({objects:this.world.props.length,map:this.currentMap,nexbots:this.nexbots.items.length});
   }
   applySettings(){this.world.applyQuality(this.settings);this.physics.setSettings(this.settings);}
@@ -157,7 +182,7 @@ export class App {
   animate(now){
     requestAnimationFrame(this.animate);
     const dt=Math.min(.05,Math.max(.001,(now-this.lastFrame)/1000));this.lastFrame=now;this.elapsed+=dt;
-    if(this.gameReady&&!this.paused){this.player.update(dt);this.physics.update(dt);this.tools.update();this.nexbots.update(dt);}
+    if(this.gameReady&&!this.paused){this.player.update(dt);this.avatar.update(dt,this.player,this.input.getMovement());this.physics.update(dt);this.tools.update();this.nexbots.update(dt);this.weapon.update(dt);if(this.elapsed-this.lastSeatCheck>.25){this.lastSeatCheck=this.elapsed;this.ui.setSitAvailability(!!this.world.findNearbySeat(this.player.position,2.5)||this.player.sitting);}}
     else if(this.ui.activeScreen!=='game-screen'){}
     if(!this.paused)this.world.update(dt);
     if(this.ui.activeScreen==='main-menu'){

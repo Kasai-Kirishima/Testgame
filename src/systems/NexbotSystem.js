@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 export class NexbotSystem {
   constructor(world, player, ui){this.world=world;this.player=player;this.ui=ui;this.items=[];this.tagCooldown=0;}
-  async add({name='Нексбот',imageData='',mode='stand',id=null}={}){
+  async add({name='Нексбот',imageData='',mode='stand',id=null,hp=100}={}){
     if(this.items.length>=25){this.ui?.toast('Достигнут лимит персонажей для этой карты');return null;}
     let texture;
     if(imageData){
@@ -19,13 +19,23 @@ export class NexbotSystem {
     const ring=new THREE.Mesh(new THREE.RingGeometry(.42,.5,32),new THREE.MeshBasicMaterial({color:0x9bc85a,transparent:true,opacity:.7,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.025;root.add(ring);
     const forward=this.player.getForward(new THREE.Vector3());
     root.position.copy(this.player.position).addScaledVector(forward,5);root.position.y=0;
-    root.userData={id:id||crypto.randomUUID?.()||`${Date.now()}`,kind:'nexbot',name,imageData,mode,basePosition:root.position.clone(),target:root.position.clone(),speed:mode==='follow'?2.25:1.1,tagCooldown:0};
+    root.userData={id:id||crypto.randomUUID?.()||`${Date.now()}`,kind:'nexbot',name,imageData,mode,hp:Math.max(1,Number(hp)||100),maxHp:100,hitFlash:0,disabled:false,basePosition:root.position.clone(),target:root.position.clone(),speed:mode==='follow'?2.25:1.1,tagCooldown:0};
     this.world.scene.add(root);this.world.nexbots.push(root);this.items.push(root);
     this.ui?.toast(`${name} добавлен на карту`);return root;
+  }
+  applyArcadeDamage(bot,amount=34){
+    if(!bot||!this.items.includes(bot)||bot.userData.disabled)return;
+    const d=bot.userData;d.hp=Math.max(0,(Number(d.hp)||100)-Math.max(1,Number(amount)||1));d.hitFlash=.14;
+    if(d.hp<=0){d.disabled=true;bot.visible=false;this.ui?.toast(`${d.name}: отключён`);}
+    else this.ui?.toast(`${d.name}: ${d.hp} HP`);
   }
   update(dt){
     for(const bot of this.items){
       const d=bot.userData;
+      if(d.disabled)continue;
+      if(d.hitFlash>0){d.hitFlash=Math.max(0,d.hitFlash-dt);const mat=bot.children[0]?.material;if(mat?.color)mat.color.setHex(0xffc76b);}
+      else{const mat=bot.children[0]?.material;if(mat?.color)mat.color.setHex(0xffffff);}
+
       if(d.mode==='wander'){
         if(bot.position.distanceTo(d.target)<.8 || !d.targetAt || performance.now()>d.targetAt){
           d.target=new THREE.Vector3(d.basePosition.x+(Math.random()-.5)*15,0,d.basePosition.z+(Math.random()-.5)*15);d.targetAt=performance.now()+2500+Math.random()*3500;
@@ -42,7 +52,7 @@ export class NexbotSystem {
       const sprite=bot.children[0]; if(sprite){sprite.lookAt(this.player.position.x,sprite.getWorldPosition(new THREE.Vector3()).y,this.player.position.z);}
     }
   }
-  serialize(){return this.items.map(b=>({kind:'nexbot',id:b.userData.id,name:b.userData.name,imageData:b.userData.imageData,mode:b.userData.mode,x:b.position.x,z:b.position.z}));}
-  async restore(items=[]){for(const b of items){try{const root=await this.add({name:b.name,imageData:b.imageData,mode:b.mode,id:b.id});if(root){root.position.set(b.x||0,0,b.z||0);root.userData.basePosition=root.position.clone();}}catch(e){console.warn('Nexbot restore failed',e);}}}
+  serialize(){return this.items.filter(b=>!b.userData.disabled).map(b=>({kind:'nexbot',id:b.userData.id,name:b.userData.name,imageData:b.userData.imageData,mode:b.userData.mode,hp:b.userData.hp,x:b.position.x,z:b.position.z}));}
+  async restore(items=[]){for(const b of items){try{const root=await this.add({name:b.name,imageData:b.imageData,mode:b.mode,id:b.id,hp:b.hp});if(root){root.position.set(b.x||0,0,b.z||0);root.userData.basePosition=root.position.clone();}}catch(e){console.warn('Nexbot restore failed',e);}}}
   removeAll(){for(const b of this.items)this.world.scene.remove(b);this.items=[];this.world.nexbots=[];}
 }

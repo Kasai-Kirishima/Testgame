@@ -1,7 +1,9 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { APP, PROP_LIBRARY } from '../config.js';
 
 export class UIManager {
-  constructor(saveSystem){this.saves=saveSystem;this.callbacks={};this.settings=this.saves.getSettings(APP.defaultSettings);this.profile=this.saves.getProfile();this.activeScreen='main-menu';this.spawnTab='props';this.spawnCategory='Все';this.toastTimer=null;this.bindBase();this.syncProfile();this.syncSettings();}
+  constructor(saveSystem){this.saves=saveSystem;this.callbacks={};this.settings=this.saves.getSettings(APP.defaultSettings);this.profile=this.saves.getProfile();this.activeScreen='main-menu';this.spawnTab='props';this.spawnCategory='Все';this.selectedProp='Bocka';this.toastTimer=null;this.hitMarkerTimer=null;this.bindBase();this.syncProfile();this.syncSettings();}
   setCallbacks(callbacks){this.callbacks=callbacks;}
   byId(id){return document.getElementById(id);}
   showScreen(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));this.byId(id)?.classList.add('active');this.activeScreen=id;}
@@ -23,6 +25,21 @@ export class UIManager {
   setDuplicateAxis(axis){this.byId('dup-controls').querySelectorAll('[data-axis]').forEach(b=>b.classList.toggle('active',b.dataset.axis===axis));}
   updateToolDockState(physicsEnabled){this.byId('tool-freeze').textContent=physicsEnabled?'Заморозить':'Включить физику';}
   setSpawnOpen(open){this.byId('spawn-panel').classList.toggle('hidden',!open);if(open){this.renderSpawnTab(this.spawnTab);}}
+  setSitAvailability(available){const button=this.byId('mobile-sit');if(button)button.classList.toggle('hidden',!available);}
+  setWeaponEquipped(value){
+    this.byId('vintar-btn')?.classList.toggle('selected',!!value);
+    this.byId('mobile-combat')?.classList.toggle('hidden',!value);
+    this.byId('weapon-hud')?.classList.toggle('hidden',!value);
+  }
+  setWeaponState({equipped=false,ammo=12,maxAmmo=12,state='ГОТОВ'}={}){
+    this.setWeaponEquipped(equipped);
+    const amount=this.byId('weapon-ammo'),label=this.byId('weapon-state');
+    if(amount)amount.textContent=`${ammo} / ${maxAmmo}`;
+    if(label)label.textContent=state;
+  }
+  setAimVisible(value){this.byId('aim-overlay')?.classList.toggle('hidden',!value);this.byId('crosshair')?.classList.toggle('aim-hidden',!!value);}
+  showHitMarker(){const cross=this.byId('crosshair');if(!cross)return;cross.classList.add('hit');clearTimeout(this.hitMarkerTimer);this.hitMarkerTimer=setTimeout(()=>cross.classList.remove('hit'),130);}
+
   setFps(fps){this.byId('fps-readout').textContent=`FPS: ${fps}`;this.byId('fps-readout').classList.toggle('hidden',!this.settings.showFPS);}
   setStats({objects=0,map='FlatGrass',nexbots=0}){this.byId('stats-readout').innerHTML=`Объекты: ${objects}<br>Персонажи: ${nexbots}<br>Карта: ${map}`;this.byId('stats-readout').classList.toggle('hidden',!this.settings.showStats);}
 
@@ -53,6 +70,7 @@ export class UIManager {
     this.byId('fullscreen-btn').addEventListener('click',()=>this.toggleFullscreen());
     this.byId('minimize-btn').addEventListener('click',()=>this.minimizeFullscreen());
     this.byId('blueprint-btn').addEventListener('click',()=>{this.callbacks.onToolMode?.('blueprint');this.selectToolButton('blueprint-btn');});
+    this.byId('vintar-btn').addEventListener('click',()=>this.callbacks.onEquipWeapon?.());
     this.byId('scan-btn').addEventListener('click',()=>{this.callbacks.onToolMode?.('scanner');this.selectToolButton('scan-btn');this.callbacks.onToolAction?.('scan');});
     this.byId('tool-grab').addEventListener('click',()=>this.callbacks.onToolAction?.('grab'));
     this.byId('tool-freeze').addEventListener('click',()=>this.callbacks.onToolAction?.('freeze'));
@@ -65,8 +83,8 @@ export class UIManager {
     this.byId('dup-distance').addEventListener('input',e=>this.callbacks.onDuplicate?.('distance',Number(e.target.value)));
     this.byId('scan-btn').addEventListener('dblclick',e=>e.preventDefault());
     this.byId('mobile-jump').addEventListener('contextmenu',e=>e.preventDefault());
-    ['graphics-quality','shadows-toggle','antialias-toggle','object-limit-toggle','object-limit','sound-toggle','sound-volume','fps-toggle','stats-toggle'].forEach(id=>this.byId(id).addEventListener('change',()=>this.updateSettingsFromForm()));
-    ['quick-quality','quick-shadows','quick-antialias','quick-sound','quick-volume','quick-limit-enabled','quick-object-limit','quick-fps','quick-stats'].forEach(id=>this.byId(id).addEventListener('change',()=>this.updateQuickSettings()));
+    ['graphics-quality','shadows-toggle','antialias-toggle','object-limit-toggle','object-limit','sound-toggle','sound-volume','fps-toggle','stats-toggle','camera-distance'].forEach(id=>{const el=this.byId(id);['change','input'].forEach(type=>el.addEventListener(type,()=>this.updateSettingsFromForm()));});
+    ['quick-quality','quick-shadows','quick-antialias','quick-sound','quick-volume','quick-limit-enabled','quick-object-limit','quick-fps','quick-stats','quick-camera-distance'].forEach(id=>{const el=this.byId(id);['change','input'].forEach(type=>el.addEventListener(type,()=>this.updateQuickSettings()));});
     this.byId('spawn-content').addEventListener('click',e=>this.handleSpawnClick(e));
     this.byId('spawn-content').addEventListener('change',e=>this.handleSpawnChange(e));
     this.byId('spawn-content').addEventListener('input',e=>this.handleWorldInput(e));
@@ -74,7 +92,7 @@ export class UIManager {
   }
 
   isSpawnOpen(){return !this.byId('spawn-panel').classList.contains('hidden');}
-  selectToolButton(id){this.byId('blueprint-btn').classList.toggle('selected',id==='blueprint-btn');this.byId('scan-btn').classList.toggle('selected',id==='scan-btn');}
+  selectToolButton(id){this.byId('blueprint-btn').classList.toggle('selected',id==='blueprint-btn');this.byId('scan-btn').classList.toggle('selected',id==='scan-btn');this.byId('vintar-btn')?.classList.toggle('selected',id==='vintar-btn');}
   async toggleFullscreen(){try{if(!document.fullscreenElement){await document.documentElement.requestFullscreen?.();try{await screen.orientation?.lock?.('landscape');}catch{}}else await document.exitFullscreen?.();}catch(e){this.toast('Полный экран недоступен в этом браузере');}}
   async minimizeFullscreen(){try{if(document.fullscreenElement)await document.exitFullscreen();else this.toast('Сверни приложение системным жестом телефона или кнопкой окна');}catch{}}
 
@@ -88,26 +106,36 @@ export class UIManager {
     limitObjects:this.byId('object-limit-toggle').checked,objectLimit:Number(this.byId('object-limit').value),
     sound:this.byId('sound-toggle').checked,volume:Number(this.byId('sound-volume').value),
     showFPS:this.byId('fps-toggle').checked,showStats:this.byId('stats-toggle').checked,
-    physicsOnSpawn:this.settings.physicsOnSpawn??false
+    cameraDistance:Number(this.byId('camera-distance').value),physicsOnSpawn:this.settings.physicsOnSpawn??false
   };}
   syncSettings(){
     this.byId('graphics-quality').value=this.settings.quality;this.byId('shadows-toggle').checked=this.settings.shadows;this.byId('antialias-toggle').checked=this.settings.antialias;
     this.byId('object-limit-toggle').checked=this.settings.limitObjects;this.byId('object-limit').value=String(this.settings.objectLimit);
     this.byId('sound-toggle').checked=this.settings.sound;this.byId('sound-volume').value=this.settings.volume;
     this.byId('fps-toggle').checked=this.settings.showFPS;this.byId('stats-toggle').checked=this.settings.showStats;
+    this.byId('camera-distance').value=String(this.settings.cameraDistance??5.8);
     this.byId('object-limit-row').style.opacity=this.settings.limitObjects?'1':'.4';
-    this.byId('quick-quality').value=this.settings.quality;this.byId('quick-shadows').checked=this.settings.shadows;this.byId('quick-antialias').checked=this.settings.antialias;this.byId('quick-sound').checked=this.settings.sound;this.byId('quick-volume').value=this.settings.volume;this.byId('quick-limit-enabled').checked=this.settings.limitObjects;this.byId('quick-object-limit').value=String(this.settings.objectLimit);this.byId('quick-fps').checked=this.settings.showFPS;this.byId('quick-stats').checked=this.settings.showStats;
+    this.byId('quick-quality').value=this.settings.quality;this.byId('quick-shadows').checked=this.settings.shadows;this.byId('quick-antialias').checked=this.settings.antialias;
+    this.byId('quick-sound').checked=this.settings.sound;this.byId('quick-volume').value=this.settings.volume;
+    this.byId('quick-limit-enabled').checked=this.settings.limitObjects;this.byId('quick-object-limit').value=String(this.settings.objectLimit);
+    this.byId('quick-camera-distance').value=String(this.settings.cameraDistance??5.8);
+    this.byId('quick-fps').checked=this.settings.showFPS;this.byId('quick-stats').checked=this.settings.showStats;
+    this.byId('object-limit-value').textContent=String(this.settings.objectLimit);
+    this.byId('quick-object-limit-value').textContent=String(this.settings.objectLimit);
+    this.byId('sound-volume-value').textContent=`${this.settings.volume}%`;
+    this.byId('camera-distance-value').textContent=`${(this.settings.cameraDistance??5.8).toFixed(1)} м`;
+    this.byId('quick-camera-distance-value').textContent=`${(this.settings.cameraDistance??5.8).toFixed(1)} м`;
     this.byId('fps-readout').classList.toggle('hidden',!this.settings.showFPS);this.byId('stats-readout').classList.toggle('hidden',!this.settings.showStats);
   }
   updateSettingsFromForm(){this.settings={...this.settings,...this.readSettings()};this.saves.saveSettings(this.settings);this.syncSettings();this.callbacks.onSettingsChange?.(this.settings);}
-  updateQuickSettings(){this.settings={...this.settings,quality:this.byId('quick-quality').value,shadows:this.byId('quick-shadows').checked,antialias:this.byId('quick-antialias').checked,sound:this.byId('quick-sound').checked,volume:Number(this.byId('quick-volume').value),limitObjects:this.byId('quick-limit-enabled').checked,objectLimit:Number(this.byId('quick-object-limit').value),showFPS:this.byId('quick-fps').checked,showStats:this.byId('quick-stats').checked};this.saves.saveSettings(this.settings);this.syncSettings();this.callbacks.onSettingsChange?.(this.settings);}
+  updateQuickSettings(){this.settings={...this.settings,quality:this.byId('quick-quality').value,shadows:this.byId('quick-shadows').checked,antialias:this.byId('quick-antialias').checked,sound:this.byId('quick-sound').checked,volume:Number(this.byId('quick-volume').value),limitObjects:this.byId('quick-limit-enabled').checked,objectLimit:Number(this.byId('quick-object-limit').value),cameraDistance:Number(this.byId('quick-camera-distance').value),showFPS:this.byId('quick-fps').checked,showStats:this.byId('quick-stats').checked};this.saves.saveSettings(this.settings);this.syncSettings();this.callbacks.onSettingsChange?.(this.settings);}
 
   renderSaves(){
     const list=this.saves.list();const root=this.byId('saves-list');root.innerHTML='';
-    if(!list.length){root.innerHTML='<div class="spawn-note">Пока нет сохранений. Запусти карту и нажми «Сохранить прогресс» в меню паузы.</div>';return;}
+    if(!list.length){root.innerHTML='<div class="spawn-note">Нет сохранений</div>';return;}
     for(const save of list){
       const row=document.createElement('div');row.className='save-row';
-      const thumb=document.createElement('div');thumb.className='save-thumb';thumb.style.background=save.mapKey==='FlatSnow'?'linear-gradient(140deg,#eaf0eb,#839d9a)':save.mapKey==='FlatSand'?'linear-gradient(140deg,#d9c18e,#8d744b)':'linear-gradient(140deg,#76a453,#304e32)';
+      const thumb=document.createElement('div');thumb.className='save-thumb';thumb.style.backgroundImage=`url(./assets/maps/${save.mapKey||'FlatGrass'}.jpg)`;thumb.style.backgroundSize='cover';thumb.style.backgroundPosition='center';
       const meta=document.createElement('div');meta.className='save-meta';const title=document.createElement('b');title.textContent=save.name;const details=document.createElement('small');details.textContent=`${save.mapKey} · ${new Date(save.createdAt).toLocaleString('ru-RU')} · ${save.objects?.length||0} объектов`;meta.append(title,details);
       const load=document.createElement('button');load.textContent='Загрузить';load.addEventListener('click',()=>{this.hideModal('saves-overlay');this.callbacks.onLoadSave?.(save.id);});
       const remove=document.createElement('button');remove.textContent='×';remove.title='Удалить сохранение';remove.addEventListener('click',()=>{if(confirm('Удалить это сохранение?')){this.saves.delete(save.id);this.renderSaves();}});
@@ -115,45 +143,108 @@ export class UIManager {
     }
   }
 
-  renderSpawnTab(tab){const root=this.byId('spawn-content');root.innerHTML='';
+  renderSpawnTab(tab){
+    const root=this.byId('spawn-content');root.innerHTML='';
     if(tab==='props'){
-      const title=document.createElement('div');title.className='spawn-section-title';title.textContent='ВЫБЕРИ КАТЕГОРИЮ';root.append(title);
-      const cats=['Все','Дом','Улица','Лес','Стройка'];const row=document.createElement('div');row.className='spawn-category-row';
+      const cats=['Все',...new Set(PROP_LIBRARY.map(p=>p.category))];
+      const row=document.createElement('div');row.className='spawn-category-row';
       cats.forEach(cat=>{const b=document.createElement('button');b.className='category-pill'+(this.spawnCategory===cat?' active':'');b.textContent=cat;b.dataset.category=cat;row.append(b);});root.append(row);
+      const layout=document.createElement('div');layout.className='prop-browser-layout';
       const grid=document.createElement('div');grid.className='prop-grid';
-      PROP_LIBRARY.filter(p=>this.spawnCategory==='Все'||p.category===this.spawnCategory).forEach(p=>{const b=document.createElement('button');b.className='prop-card';b.dataset.spawnProp=p.key;b.innerHTML=`<span class="prop-icon">${p.icon}</span><span><b></b><small></small></span>`;b.querySelector('b').textContent=p.label;b.querySelector('small').textContent=p.description;grid.append(b);});root.append(grid);
-      const note=document.createElement('div');note.className='spawn-note';note.textContent='Выбери объект — он появится перед игроком. Физику при создании можно включить ниже или в настройках мира.';root.append(note);
-      const physics=document.createElement('label');physics.className='spawn-form check-row';physics.innerHTML='<span style="font-size:10px">Физика сразу после создания</span><input id="physics-on-spawn" type="checkbox">';physics.querySelector('input').checked=!!this.settings.physicsOnSpawn;physics.querySelector('input').addEventListener('change',e=>{this.settings.physicsOnSpawn=e.target.checked;this.saves.saveSettings(this.settings);this.callbacks.onSettingsChange?.(this.settings);});root.append(physics);
+      
+      const available=PROP_LIBRARY.filter(p=>this.spawnCategory==='Все'||p.category===this.spawnCategory);
+      if(!available.some(p=>p.key===this.selectedProp))this.selectedProp=available[0]?.key||PROP_LIBRARY[0].key;
+      const active=PROP_LIBRARY.find(p=>p.key===this.selectedProp)||PROP_LIBRARY[0];
+      available.forEach(p=>{
+        const b=document.createElement('button');b.className='prop-card'+(p.key===this.selectedProp?' selected':'');b.dataset.propSelect=p.key;
+        if(p.format==='fbx'){const preview=document.createElement('div');preview.className='prop-thumb-fbx';preview.textContent='▤';b.append(preview);}
+        else{const img=document.createElement('img');img.loading='lazy';img.alt='';img.src=`./assets/previews/props/${p.key}.png`;b.append(img);}
+        const name=document.createElement('b');name.textContent=p.label;b.append(name);grid.append(b);
+      });
+      const detail=document.createElement('aside');detail.className='prop-detail';
+      let big;
+      if(active.format==='fbx'){
+        big=document.createElement('canvas');big.id='prop-live-preview';big.width=360;big.height=240;big.className='prop-live-preview';
+        detail.append(big);this.renderLivePreview(active.key,big);
+      }else{
+        big=document.createElement('img');big.id='prop-selected-preview';big.alt='';big.src=`./assets/previews/props/${active.key}.png`;detail.append(big);
+      }
+      const name=document.createElement('b');name.id='prop-selected-name';name.textContent=active.label;
+      const create=document.createElement('button');create.className='primary-btn prop-create';create.dataset.spawnSelected='1';create.textContent='Создать';
+      detail.append(name,create);layout.append(grid,detail);root.append(layout);
+      const physics=document.createElement('label');physics.className='physics-toggle';physics.innerHTML='<span>Физика при создании</span><input id="physics-on-spawn" type="checkbox">';
+      physics.querySelector('input').checked=!!this.settings.physicsOnSpawn;
+      physics.querySelector('input').addEventListener('change',e=>{this.settings.physicsOnSpawn=e.target.checked;this.saves.saveSettings(this.settings);this.callbacks.onSettingsChange?.(this.settings);});root.append(physics);
+    }else if(tab==='weapons'){
+      root.innerHTML=`<div class="weapon-select-card"><canvas id="vintar-preview" width="520" height="250"></canvas><div class="weapon-select-meta"><div><b>Винтарь</b><small>Аркадное оружие · магазин 8</small></div><button class="primary-btn" data-equip-weapon="1">Взять в руки</button></div></div>`;
+      this.renderWeaponPreview(this.byId('vintar-preview'));
     }else if(tab==='nexbots'){
-      root.innerHTML=`<div class="spawn-section-title">ДОБАВИТЬ ПЕРСОНАЖА</div><div class="spawn-form">
+      root.innerHTML=`<div class="spawn-form">
         <label>Название<input id="nexbot-name" type="text" maxlength="24" value="Нексбот"></label>
-        <label>Картинка с устройства<input id="nexbot-image" type="file" accept="image/*"></label>
-        <label>Поведение<select id="nexbot-mode"><option value="stand">Стоит на месте</option><option value="wander">Мирно блуждает</option><option value="follow">Следует и ставит метку касанием</option></select></label>
-        <div class="spawn-note">Персонаж использует загруженную картинку как игровой спрайт. Система не наносит урон: при сближении может только показать уведомление о касании.</div>
-        <button class="primary-btn" data-add-nexbot="1">Добавить на карту</button>
+        <label>Картинка<input id="nexbot-image" type="file" accept="image/*"></label>
+        <label>Поведение<select id="nexbot-mode"><option value="stand">Стоит</option><option value="wander">Блуждает</option><option value="follow">Следует</option></select></label>
+        <button class="primary-btn" data-add-nexbot="1">Добавить</button>
       </div>`;
     }else if(tab==='tools'){
-      root.innerHTML=`<div class="spawn-section-title">ИНСТРУМЕНТЫ</div><div class="tool-list">
-        <button class="tool-card" data-tool-mode="blueprint"><span>▤</span><span><b>Чертёж</b><small>Брать, переносить, замораживать, дублировать и удалять пропы</small></span></button>
-        <button class="tool-card" data-tool-mode="scanner"><span>⌕</span><span><b>Сканер</b><small>Определяет объект под центральным прицелом</small></span></button>
-      </div><div class="spawn-note">Для переноса используй кнопку «Взять». Колёсико мыши или жест прокрутки меняет расстояние. В режиме дублирования оси X/Y/Z переключаются кнопками или клавишами.</div>`;
+      root.innerHTML=`<div class="tool-list">
+        <button class="tool-card" data-tool-mode="blueprint"><span>▤</span><b>Чертёж</b></button>
+        <button class="tool-card" data-tool-mode="scanner"><span>⌕</span><b>Сканер</b></button>
+      </div>`;
     }else if(tab==='world'){
-      root.innerHTML=`<div class="spawn-section-title">ОКРУЖЕНИЕ МИРА</div><div class="world-controls">
+      root.innerHTML=`<div class="world-controls">
         <label class="check-row"><span>Смена дня и ночи</span><input id="day-cycle" type="checkbox" checked></label>
-        <label>Время суток <span id="time-label">День</span><input id="world-time" type="range" min="0" max="1" step="0.01" value="0.35"></label>
-        <label class="check-row"><span>Физика при создании пропов</span><input id="world-physics" type="checkbox"></label>
-        <label class="check-row"><span>Туман горизонта</span><input id="world-fog" type="checkbox" checked></label>
-        <button class="outline-btn" data-world-apply="1">Применить настройки мира</button>
-      </div><div class="spawn-note">Небо использует плавный градиент без видимых границ куба или сферы. Изменения сохраняются вместе с картой.</div>`;
+        <label>Время суток <output id="time-label">День</output><input id="world-time" type="range" min="0" max="1" step="0.01" value="0.35"></label>
+        <label class="check-row"><span>Физика при создании</span><input id="world-physics" type="checkbox"></label>
+        <label class="check-row"><span>Туман</span><input id="world-fog" type="checkbox" checked></label>
+        <button class="outline-btn" data-world-apply="1">Применить</button>
+      </div>`;
       const env=this.callbacks.getEnvironment?.()||{};
-      this.byId('day-cycle').checked=env.dayCycle??true;this.byId('world-time').value=env.time??.35;this.byId('world-physics').checked=!!this.settings.physicsOnSpawn;this.byId('world-fog').checked=env.fog??true;this.updateTimeLabel();
+      this.byId('day-cycle').checked=env.dayCycle??true;this.byId('world-time').value=env.time??.35;
+      this.byId('world-physics').checked=!!this.settings.physicsOnSpawn;this.byId('world-fog').checked=env.fog??true;this.updateTimeLabel();
     }
+  }
+
+  async renderLivePreview(key,canvas){
+    try{
+      const object=await this.callbacks.onPropPreview?.(key);if(!object||!canvas.isConnected)return;
+      const scene=new THREE.Scene();scene.background=new THREE.Color(0x18251c);
+      scene.add(new THREE.HemisphereLight(0xe4efdd,0x465441,2));
+      const light=new THREE.DirectionalLight(0xffffff,2.1);light.position.set(3,5,4);scene.add(light);
+      const group=new THREE.Group();group.add(object);scene.add(group);
+      const box=new THREE.Box3().setFromObject(group);const size=box.getSize(new THREE.Vector3());const center=box.getCenter(new THREE.Vector3());
+      group.position.sub(center);const max=Math.max(size.x,size.y,size.z,1);
+      const camera=new THREE.PerspectiveCamera(34,canvas.width/canvas.height,.01,100);
+      camera.position.set(max*1.45,max*1.05,max*1.65);camera.lookAt(0,0,0);
+      const renderer=new THREE.WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:'low-power'});
+      renderer.setPixelRatio(1);renderer.setSize(canvas.width,canvas.height,false);renderer.outputColorSpace=THREE.SRGBColorSpace;
+      renderer.render(scene,camera);renderer.dispose();
+    }catch(error){console.warn('Preview render failed:',key,error);}
+  }
+
+  async renderWeaponPreview(canvas){
+    if(!canvas)return;
+    let renderer;
+    try{
+      const loader=new GLTFLoader();const gltf=await loader.loadAsync('./assets/models/vintar.glb');
+      if(!canvas.isConnected)return;
+      const scene=new THREE.Scene();scene.background=new THREE.Color(0x18251c);
+      scene.add(new THREE.HemisphereLight(0xe4efdd,0x465441,2));
+      const light=new THREE.DirectionalLight(0xffffff,2.2);light.position.set(3,5,4);scene.add(light);
+      const group=new THREE.Group();group.add(gltf.scene);scene.add(group);
+      const box=new THREE.Box3().setFromObject(group);const size=box.getSize(new THREE.Vector3());const center=box.getCenter(new THREE.Vector3());
+      group.position.sub(center);const max=Math.max(size.x,size.y,size.z,1);
+      const camera=new THREE.PerspectiveCamera(34,canvas.width/canvas.height,.01,100);camera.position.set(max*2.2,max*1.05,max*.5);camera.lookAt(0,0,0);
+      renderer=new THREE.WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:'low-power'});renderer.setPixelRatio(1);renderer.setSize(canvas.width,canvas.height,false);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.render(scene,camera);
+    }catch(error){console.warn('Vintar preview failed:',error);}
+    finally{renderer?.dispose();}
   }
 
   updateTimeLabel(){const el=this.byId('time-label');const t=Number(this.byId('world-time')?.value||.35);if(el)el.textContent=t<.22?'Ночь':t<.32?'Рассвет':t<.72?'День':t<.82?'Закат':'Ночь';}
   handleSpawnClick(e){
     const category=e.target.closest('[data-category]');if(category){this.spawnCategory=category.dataset.category;this.renderSpawnTab('props');return;}
-    const prop=e.target.closest('[data-spawn-prop]');if(prop){this.callbacks.onSpawnProp?.(prop.dataset.spawnProp);return;}
+    const prop=e.target.closest('[data-prop-select]');if(prop){this.selectedProp=prop.dataset.propSelect;this.renderSpawnTab('props');return;}
+    if(e.target.closest('[data-spawn-selected]')){if(this.selectedProp)this.callbacks.onSpawnProp?.(this.selectedProp);return;}
+    if(e.target.closest('[data-equip-weapon]')){this.callbacks.onEquipWeapon?.();this.setSpawnOpen(false);return;}
     const tool=e.target.closest('[data-tool-mode]');if(tool){this.callbacks.onToolMode?.(tool.dataset.toolMode);this.setToolName(tool.dataset.toolMode==='scanner'?'Сканер':'Чертёж');this.setSpawnOpen(false);return;}
     if(e.target.closest('[data-add-nexbot]')){this.createNexbotFromForm();return;}
     if(e.target.closest('[data-world-apply]')){this.applyWorldSettings();return;}

@@ -1,13 +1,13 @@
 {
   "name": "ZeroBrick — 3D Sandbox",
   "short_name": "ZeroBrick",
-  "description": "Browser 3D world builder",
+  "description": "3D sandbox builder",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "landscape",
-  "background_color": "#0d130f",
-  "theme_color": "#101711",
+  "background_color": "#0b100d",
+  "theme_color": "#0b100d",
   "icons": [
     {"src":"./icons/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any maskable"},
     {"src":"./icons/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}
