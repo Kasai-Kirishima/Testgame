@@ -9,7 +9,7 @@ export class WorldManager {
     this.scene=new THREE.Scene(); this.worldHalf=APP.worldSize/2;
     this.loader=new GLTFLoader(); this.fbxLoader=new FBXLoader();
     this.modelCache=new Map(); this.modelPromises=new Map(); this.textureCache=new Map();
-    this.props=[]; this.nexbots=[]; this.mapKey='FlatGrass';
+    this.props=[]; this.nexbots=[]; this.mapKey='FlatGrass'; this.startRequest=0;
     this.environment={dayCycle:true,time:.35,sunIntensity:1,fog:true};
     this.textureLoader=new THREE.TextureLoader(); this.skyMaterial=null; this.sunLight=null; this.hemiLight=null; this.ground=null;
     this.scene.fog=new THREE.Fog(0x9ab19a,95,235);
@@ -37,6 +37,7 @@ export class WorldManager {
   }
 
   async start(mapKey='FlatGrass') {
+    const requestId=++this.startRequest;
     this.mapKey=APP.maps[mapKey]?mapKey:'FlatGrass'; this.clearWorldObjects();
     if(this.ground){this.scene.remove(this.ground);this.ground.geometry.dispose();this.ground.material.dispose();this.ground=null;}
     const config=APP.maps[this.mapKey]; let mapTexture=null;
@@ -45,6 +46,7 @@ export class WorldManager {
       mapTexture.wrapS=mapTexture.wrapT=THREE.RepeatWrapping; mapTexture.repeat.set(38,38);
       mapTexture.colorSpace=THREE.SRGBColorSpace; mapTexture.anisotropy=Math.min(6,this.renderer.capabilities.getMaxAnisotropy());
     } catch(e){console.warn('Ground texture fallback:',config.texture,e);}
+    if(requestId!==this.startRequest){mapTexture?.dispose?.();return false;}
     const groundMat=mapTexture?new THREE.MeshStandardMaterial({map:mapTexture,roughness:1,metalness:0}):new THREE.MeshStandardMaterial({color:config.fallback,roughness:1});
     const floorGeometry=new THREE.PlaneGeometry(APP.worldSize,APP.worldSize,1,1); floorGeometry.rotateX(-Math.PI/2);
     this.ground=new THREE.Mesh(floorGeometry,groundMat); this.ground.receiveShadow=true; this.ground.name='TiledGround'; this.scene.add(this.ground);

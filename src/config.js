@@ -1,6 +1,6 @@
 export const APP = {
   name: 'ZeroBrick',
-  version: '0.3.1',
+  version: '0.3.4',
   maps: {
     FlatGrass: { label: 'FlatGrass', texture: 'trava.jpg', preview: 'FlatGrass.jpg', fallback: 0x567d43, sky: 0x9bb9a1 },
     FlatSand:  { label: 'FlatSand',  texture: 'send.jpg',  preview: 'FlatSand.jpg',  fallback: 0xb69a68, sky: 0xb7b3a0 },
@@ -12,7 +12,7 @@ export const APP = {
     quality: 'medium', shadows: true, antialias: false,
     limitObjects: true, objectLimit: 300,
     sound: true, volume: 65, showFPS: false, showStats: false,
-    physicsOnSpawn: false, maxNexbots: 25, cameraDistance: 5.8
+    physicsOnSpawn: false, maxNexbots: 25, cameraDistance: 5.2
   }
 };
 
@@ -42,6 +42,6 @@ export const PROP_LIBRARY = [
 ];
 
 export const HUMAN_MODEL = {
-  url: 'https://models.vinish.dev/animations/mannequin-man.glb',
-  credit: 'Mannequin Man by vinish.dev — CC BY 4.0 — https://vinish.dev/free-3d-models/character-animations'
+  url: 'https://models.vinish.dev/people/casual-man.glb',
+  credit: 'Casual Man by vinish.dev — CC BY 4.0 — https://vinish.dev/free-3d-models/people'
 };

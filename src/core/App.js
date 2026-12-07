@@ -37,7 +37,9 @@ export class App {
     this.nexbots=new NexbotSystem(this.world,this.player,this.ui);this.weapon=new WeaponSystem(this.world,this.camera,this.player,this.avatar,this.nexbots,this.ui,this.audio);
     this.currentMap='FlatGrass';this.paused=false;this.gameReady=false;this.fpsFrames=0;this.fpsTimer=0;this.fps=0;this.lastFrame=performance.now();this.elapsed=0;this.lastSeatCheck=0;
     this.bindCallbacks();this.bindWorldInputs();this.applySettings();this.registerServiceWorker();
-    this.world.start('FlatGrass').then(()=>this.addMenuProps()).catch(console.error);
+    this.world.start('FlatGrass').then(()=>{
+      if(!this.gameReady && ['main-menu','single-menu'].includes(this.ui.activeScreen))return this.addMenuProps();
+    }).catch(console.error);
     this.animate=this.animate.bind(this);requestAnimationFrame(this.animate);
   }
 
@@ -93,24 +95,43 @@ export class App {
   }
 
   async addMenuProps(){
+    const isMenu=()=>!this.gameReady && ['main-menu','single-menu'].includes(this.ui.activeScreen);
     const menuProps=[['Bocka',-1,0,0],['Kamen2',2,0,-1],['Doska',1,0,2],['Kanistra',-2,0,1]];
-    for(const [key,x,y,z] of menuProps){try{await this.world.addProp(key,{x,y,z},{physicsEnabled:false});}catch(e){console.warn('Menu prop failed',key,e);}}
+    for(const [key,x,y,z] of menuProps){
+      if(!isMenu())return;
+      try{
+        const object=await this.world.addProp(key,{x,y,z},{physicsEnabled:false});
+        // A menu prop that finishes loading after the game starts must not block the spawn point.
+        if(!isMenu())this.world.removeProp(object);
+      }catch(e){console.warn('Menu prop failed',key,e);}
+    }
   }
 
   async startMap(mapKey='FlatGrass'){
+    if(!['FlatGrass','FlatSand','FlatSnow'].includes(mapKey))mapKey='FlatGrass';
     this.stopPlayer();this.nexbots.removeAll();this.currentMap=mapKey;this.ui.showGame(mapKey);this.ui.toast('Загрузка карты…');
-    await this.world.start(mapKey);this.weapon.reset();this.player.reset();this.player.active=true;this.avatar.setVisible(true);this.avatar.setWeaponVisible(false);this.avatar.setBlueprintVisible(true);this.input.setEnabled(true);this.paused=false;this.gameReady=true;
-    this.tools.cancelDuplicate();this.tools.held=null;this.tools.setMode('blueprint');this.ui.selectToolButton('blueprint-btn');this.ui.setToolName('Чертёж');this.ui.setToolDockVisible(true);
-    this.ui.setStats({objects:0,map:this.currentMap,nexbots:0});this.ui.toast(`${mapKey} готова к строительству`);
+    try{
+      const worldStarted=await this.world.start(mapKey);
+      if(!worldStarted)return;
+      this.weapon.reset();this.player.reset({x:0,y:0,z:12});this.player.setCameraDistance(this.settings.cameraDistance||5.2);
+      this.player.active=true;this.avatar.setVisible(true);this.avatar.setWeaponVisible(false);this.avatar.setBlueprintVisible(true);
+      this.input.clear();this.input.setEnabled(true);this.paused=false;this.gameReady=true;
+      this.player.updateCamera();this.resize();try{this.renderer.domElement.focus({preventScroll:true});}catch{this.renderer.domElement.focus?.();}
+      this.tools.cancelDuplicate();this.tools.held=null;this.tools.setMode('blueprint');this.ui.selectToolButton('blueprint-btn');this.ui.setToolName('Чертёж');this.ui.setToolDockVisible(true);
+      this.ui.setStats({objects:0,map:this.currentMap,nexbots:0});this.ui.toast(`${mapKey} готова`);
+    }catch(error){
+      console.error('Map load failed:',error);this.stopPlayer();this.ui.showSingle();this.ui.toast('Не удалось загрузить карту');
+    }
   }
 
   async loadSave(id){
     const save=this.saves.get(id);if(!save)return;
     this.stopPlayer();this.nexbots.removeAll();this.currentMap=save.mapKey;this.ui.showGame(this.currentMap);this.ui.toast('Загрузка сохранения…');
-    await this.world.start(this.currentMap);await this.world.restoreObjects(save.objects||[]);await this.nexbots.restore((save.objects||[]).filter(o=>o.kind==='nexbot'));this.weapon.reset();this.tools.setMode('blueprint');this.ui.setToolDockVisible(true);this.ui.selectToolButton('blueprint-btn');
+    const worldStarted=await this.world.start(this.currentMap);if(!worldStarted)return;
+    await this.world.restoreObjects(save.objects||[]);await this.nexbots.restore((save.objects||[]).filter(o=>o.kind==='nexbot'));this.weapon.reset();this.tools.setMode('blueprint');this.ui.setToolDockVisible(true);this.ui.selectToolButton('blueprint-btn');
     if(save.environment)this.world.setEnvironment(save.environment);
-    if(save.player){this.player.position.set(save.player.x||0,save.player.y||0,save.player.z||6);this.player.yaw=save.player.yaw||0;this.player.pitch=save.player.pitch||0;this.player.updateCamera();}
-    this.player.active=true;this.avatar.setVisible(true);this.avatar.setWeaponVisible(false);this.avatar.setBlueprintVisible(true);this.input.setEnabled(true);this.paused=false;this.gameReady=true;this.ui.setStats({objects:this.world.props.length,map:this.currentMap,nexbots:this.nexbots.items.length});this.ui.toast(`Загружено: ${save.name}`);
+    if(save.player){this.player.position.set(save.player.x??0,save.player.y??0,save.player.z??0);this.player.yaw=save.player.yaw??0;this.player.pitch=save.player.pitch??0;this.player.updateCamera();}else{this.player.reset({x:0,y:0,z:12});this.player.setCameraDistance(this.settings.cameraDistance||5.2);}
+    this.player.active=true;this.avatar.setVisible(true);this.avatar.setWeaponVisible(false);this.avatar.setBlueprintVisible(true);this.input.clear();this.input.setEnabled(true);this.paused=false;this.gameReady=true;this.player.updateCamera();this.resize();this.ui.setStats({objects:this.world.props.length,map:this.currentMap,nexbots:this.nexbots.items.length});this.ui.toast(`Загружено: ${save.name}`);
   }
 
   async spawnProp(key){
@@ -168,7 +189,12 @@ export class App {
   pause(){if(!this.gameReady||this.paused)return;this.paused=true;this.weapon.setTrigger(false);this.weapon.setAiming(false);this.audio.play('pause');this.player.active=false;this.input.setEnabled(false);this.tools.release();this.ui.showPause();}
   resume(){if(!this.gameReady)return;this.paused=false;this.audio.play('success');this.ui.hidePause();this.ui.hideModal('game-settings-overlay');this.player.active=true;this.input.setEnabled(true);}
   stopPlayer(){this.player.active=false;this.input.setEnabled(false);this.input.clear();this.weapon?.reset();this.tools.cancelDuplicate();this.tools.release();this.gameReady=false;}
-  returnToMaps(){this.stopPlayer();this.avatar.setVisible(false);this.paused=false;this.nexbots.removeAll();this.ui.showSingle();this.world.start('FlatGrass').then(()=>this.addMenuProps());}
+  returnToMaps(){
+    this.stopPlayer();this.avatar.setVisible(false);this.paused=false;this.nexbots.removeAll();this.ui.showSingle();
+    this.world.start('FlatGrass').then(()=>{
+      if(!this.gameReady && this.ui.activeScreen==='single-menu')return this.addMenuProps();
+    }).catch(console.error);
+  }
 
   updateSettings(settings){
     this.settings=settings;this.player.setCameraDistance(settings.cameraDistance);this.physics.setSettings(settings);this.audio.update(settings);this.world.applyQuality(settings);if(!!settings.antialias!==this.antialiasApplied)this.ui.toast('Сглаживание применится после перезапуска игры.');

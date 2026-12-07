@@ -12,23 +12,25 @@ export class InputController {
   }
   bind(){
     window.addEventListener('keydown',e=>{
-      const key=e.key.toLowerCase();
-      if(key===' ' && !e.target.closest('input,textarea,select'))e.preventDefault();
-      if(e.target.closest('input,textarea,select,[contenteditable="true"]'))return;
-      this.keys.add(key); if(!this.enabled)return;
-      if(key===' '&&!e.repeat)this.jumpQueued=true;
-      if(key==='i'&&!e.repeat)this.onMenu?.();
-      if(key==='escape'&&!e.repeat)this.onPause?.();
-      if(key==='e'&&!e.repeat)this.onUse?.();
-      if(key==='f'&&!e.repeat)this.onSit?.();
-      if(key==='r'&&!e.repeat)this.onReload?.();
-      if(key==='2'&&!e.repeat)this.onEquipWeapon?.();
-      if(key==='1'&&!e.repeat)this.onBlueprint?.();
-      if(key==='enter'&&!e.repeat)this.onConfirm?.();
-      if(key==='backspace'&&!e.repeat)this.onCancel?.();
-      if(['x','y','z'].includes(key)&&!e.repeat)this.onAxis?.(key);
+      const code=e.code||'';
+      const typing=e.target?.closest?.('input,textarea,select,[contenteditable="true"]');
+      if(typing)return;
+      if(this.enabled && ['KeyW','KeyA','KeyS','KeyD','Space','ShiftLeft','ShiftRight','ControlLeft','ControlRight','KeyC'].includes(code))e.preventDefault();
+      if(code)this.keys.add(code);
+      if(!this.enabled)return;
+      if(code==='Space'&&!e.repeat)this.jumpQueued=true;
+      if(code==='KeyI'&&!e.repeat)this.onMenu?.();
+      if(code==='Escape'&&!e.repeat)this.onPause?.();
+      if(code==='KeyE'&&!e.repeat)this.onUse?.();
+      if(code==='KeyF'&&!e.repeat)this.onSit?.();
+      if(code==='KeyR'&&!e.repeat)this.onReload?.();
+      if(code==='Digit2'&&!e.repeat)this.onEquipWeapon?.();
+      if(code==='Digit1'&&!e.repeat)this.onBlueprint?.();
+      if(code==='Enter'&&!e.repeat)this.onConfirm?.();
+      if(code==='Backspace'&&!e.repeat)this.onCancel?.();
+      if(['KeyX','KeyY','KeyZ'].includes(code)&&!e.repeat)this.onAxis?.(code.slice(-1).toLowerCase());
     });
-    window.addEventListener('keyup',e=>this.keys.delete(e.key.toLowerCase()));
+    window.addEventListener('keyup',e=>this.keys.delete(e.code||''));
     window.addEventListener('blur',()=>{this.keys.clear();this.pointerLocked=false;this.crouch=false;this.sprint=false;this.moveX=this.moveZ=0;this.onFireStop?.();this.onAim?.(false);});
     document.addEventListener('pointerlockchange',()=>{this.pointerLocked=document.pointerLockElement===this.canvas;});
     const surface=document.getElementById('game-screen')||this.canvas;
@@ -88,13 +90,16 @@ export class InputController {
   consumeLook(){const out={x:this.lookDX,y:this.lookDY};this.lookDX=this.lookDY=0;return out;}
   consumeJump(){const value=this.jumpQueued;this.jumpQueued=false;return value;}
   getMovement(){
-    // Laptop movement is WASD only. Arrow keys are deliberately not mapped.
-    const x=(this.keys.has('d')?1:0)-(this.keys.has('a')?1:0)+this.moveX;
-    const z=(this.keys.has('s')?1:0)-(this.keys.has('w')?1:0)+this.moveZ;
+    const x=(this.keys.has('KeyD')?1:0)-(this.keys.has('KeyA')?1:0)+this.moveX;
+    const z=(this.keys.has('KeyS')?1:0)-(this.keys.has('KeyW')?1:0)+this.moveZ;
     const len=Math.hypot(x,z);
-    return {x:len>1?x/len:x,z:len>1?z/len:z,sprint:this.sprint||this.keys.has('shift'),crouch:this.crouch||this.keys.has('control')||this.keys.has('c')};
+    return {x:len>1?x/len:x,z:len>1?z/len:z,sprint:this.sprint||this.keys.has('ShiftLeft')||this.keys.has('ShiftRight'),crouch:this.crouch||this.keys.has('ControlLeft')||this.keys.has('ControlRight')||this.keys.has('KeyC')};
   }
-  setEnabled(value){this.enabled=value;if(!value){if(document.pointerLockElement)document.exitPointerLock?.();this.clear();}}
+  setEnabled(value){
+    this.enabled=!!value;
+    if(!this.enabled){if(document.pointerLockElement)document.exitPointerLock?.();this.clear();return;}
+    try{this.canvas?.focus({preventScroll:true});}catch{try{this.canvas?.focus();}catch{}}
+  }
   isTouchDevice(){return matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0;}
   clear(){this.keys.clear();this.moveX=this.moveZ=0;this.crouch=this.sprint=false;this.jumpQueued=false;this.onFireStop?.();this.onAim?.(false);}
 }

@@ -5,7 +5,7 @@ import { HUMAN_MODEL, APP } from '../config.js';
 export class PlayerAvatar {
   constructor(world,player,ui){
     this.world=world;this.player=player;this.ui=ui;this.loader=new GLTFLoader();
-    this.root=null;this.mixer=null;this.actions=new Map();this.activeAction=null;this.visible=false;
+    this.root=null;this.mixer=null;this.actions=new Map();this.activeAction=null;this.visible=false;this.modelGroundOffset=0;this.loadError=null;
     this.blueprintVisible=true;this.blueprint=null;this.weapon=null;this.muzzle=null;this.weaponVisible=false;this.load();
   }
   async load(){
@@ -13,15 +13,22 @@ export class PlayerAvatar {
       const gltf=await this.loader.loadAsync(HUMAN_MODEL.url);
       this.root=gltf.scene;this.root.name='PlayerRiggedAvatar';
       this.root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=true;}});
+      this.root.updateMatrixWorld(true);
+      const bounds=new THREE.Box3().setFromObject(this.root);
+      const height=bounds.max.y-bounds.min.y;
+      if(height>0.05){const fit=1.78/height;this.root.scale.setScalar(fit);this.modelGroundOffset=-bounds.min.y*fit;}
       this.world.scene.add(this.root);
+      this.root.position.set(this.player.position.x,this.player.position.y+this.modelGroundOffset,this.player.position.z);
+      this.root.visible=this.visible;
       this.mixer=new THREE.AnimationMixer(this.root);
       for(const clip of gltf.animations||[]){this.actions.set(clip.name.toLowerCase(),this.mixer.clipAction(clip));}
-      await this.attachBlueprint();
-      await this.attachWeapon();
-      this.root.visible=this.visible;
+      // The character is made visible immediately; optional held-item assets load independently.
       this.playState('idle');
+      void this.attachBlueprint();
+      void this.attachWeapon();
     }catch(error){
       console.warn('Player model could not be loaded; browser network/CORS may block it.',error);
+      this.loadError=error;
       this.ui?.toast('Модель персонажа не загрузилась: проверь интернет');
     }
   }
@@ -84,7 +91,7 @@ export class PlayerAvatar {
   update(dt,player,move){
     if(!this.root)return;
     this.root.visible=this.visible;if(!this.visible)return;
-    this.root.position.copy(player.position);this.root.position.y=player.position.y;
+    this.root.position.copy(player.position);this.root.position.y=player.position.y+this.modelGroundOffset;
     this.root.rotation.y=player.yaw+Math.PI;
     if(player.sitting)this.playState('sit');
     else if(!player.grounded)this.playState('jump');

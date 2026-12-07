@@ -3,14 +3,21 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { APP, PROP_LIBRARY } from '../config.js';
 
 export class UIManager {
-  constructor(saveSystem){this.saves=saveSystem;this.callbacks={};this.settings=this.saves.getSettings(APP.defaultSettings);this.profile=this.saves.getProfile();this.activeScreen='main-menu';this.spawnTab='props';this.spawnCategory='Все';this.selectedProp='Bocka';this.toastTimer=null;this.hitMarkerTimer=null;this.bindBase();this.syncProfile();this.syncSettings();}
+  constructor(saveSystem){this.saves=saveSystem;this.callbacks={};this.settings=this.saves.getSettings(APP.defaultSettings);this.profile=this.saves.getProfile();this.activeScreen='main-menu';this.spawnTab='props';this.spawnCategory='Все';this.selectedProp='Bocka';this.selectedMap='FlatGrass';this.avatarBusy=false;this.avatarLoadToken=0;this.toastTimer=null;this.hitMarkerTimer=null;this.bindBase();this.syncProfile();this.syncSettings();this.setVersionLabel();}
   setCallbacks(callbacks){this.callbacks=callbacks;}
   byId(id){return document.getElementById(id);}
   showScreen(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));this.byId(id)?.classList.add('active');this.activeScreen=id;}
   isGameActive(){return this.activeScreen==='game-screen'&&this.byId('pause-overlay')?.classList.contains('hidden')&&this.byId('game-settings-overlay')?.classList.contains('hidden');}
   showGame(mapKey){this.byId('hud-map-name').textContent=mapKey;this.showScreen('game-screen');this.setSpawnOpen(false);this.hideModal('pause-overlay');this.hideModal('game-settings-overlay');}
   showMain(){this.showScreen('main-menu');}
-  showSingle(){this.renderSaves();this.showScreen('single-menu');}
+  showSingle(){this.renderSaves();this.showScreen('single-menu');this.selectMap(this.selectedMap);}
+  selectMap(mapKey){
+    if(!['FlatGrass','FlatSand','FlatSnow'].includes(mapKey))mapKey='FlatGrass';
+    this.selectedMap=mapKey;
+    document.querySelectorAll('.map-card').forEach(card=>{const selected=card.dataset.map===mapKey;card.classList.toggle('selected',selected);card.setAttribute('aria-pressed',String(selected));const marker=card.querySelector('.map-arrow');if(marker)marker.textContent=selected?'✓':'○';});
+    const label=this.byId('selected-map-name');if(label)label.textContent=mapKey;
+  }
+  setVersionLabel(){const version=`v${APP.version}`;for(const id of ['app-version','footer-version']){const el=this.byId(id);if(el)el.textContent=version;}}
   openSettings(){this.syncSettings();this.showScreen('settings-screen');}
   showPause(){this.showModal('pause-overlay');this.byId('spawn-panel').classList.add('hidden');this.byId('tool-dock').classList.add('hidden');}
   hidePause(){this.hideModal('pause-overlay');}
@@ -51,12 +58,13 @@ export class UIManager {
     this.byId('exit-btn').addEventListener('click',()=>this.showModal('exit-modal'));
     this.byId('close-exit-modal').addEventListener('click',()=>this.hideModal('exit-modal'));
     document.querySelectorAll('[data-back="main"]').forEach(b=>b.addEventListener('click',()=>this.showMain()));
-    document.querySelectorAll('.map-card').forEach(b=>b.addEventListener('click',()=>this.callbacks.onStartMap?.(b.dataset.map)));
+    document.querySelectorAll('.map-card').forEach(b=>b.addEventListener('click',()=>this.selectMap(b.dataset.map)));
+    this.byId('start-selected-map-btn')?.addEventListener('click',()=>this.callbacks.onStartMap?.(this.selectedMap));
     this.byId('load-saves-btn').addEventListener('click',()=>{this.renderSaves();this.showModal('saves-overlay');});
     document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>this.hideModal(b.dataset.close)));
     this.byId('edit-account').addEventListener('click',()=>this.openProfile());
     this.byId('save-profile-btn').addEventListener('click',()=>this.saveProfileFromForm());
-    this.byId('avatar-upload').addEventListener('change',e=>this.previewAvatar(e.target.files?.[0]));
+    this.byId('avatar-upload').addEventListener('change',e=>{const file=e.target.files?.[0];e.target.value='';if(file)this.previewAvatar(file);});
     this.byId('pause-btn').addEventListener('click',()=>this.callbacks.onPause?.());
     this.byId('resume-btn').addEventListener('click',()=>this.callbacks.onResume?.());
     this.byId('save-game-btn').addEventListener('click',()=>this.callbacks.onSave?.());
@@ -96,11 +104,61 @@ export class UIManager {
   async toggleFullscreen(){try{if(!document.fullscreenElement){await document.documentElement.requestFullscreen?.();try{await screen.orientation?.lock?.('landscape');}catch{}}else await document.exitFullscreen?.();}catch(e){this.toast('Полный экран недоступен в этом браузере');}}
   async minimizeFullscreen(){try{if(document.fullscreenElement)await document.exitFullscreen();else this.toast('Сверни приложение системным жестом телефона или кнопкой окна');}catch{}}
 
-  syncProfile(){this.byId('account-name').textContent=this.profile.nickname||'Игрок';this.byId('account-id').textContent=this.profile.id;this.byId('account-avatar').src=this.profile.avatar||'./icons/avatar.svg';}
-  openProfile(){this.byId('nickname-input').value=this.profile.nickname||'Игрок';this.byId('profile-id-text').textContent=this.profile.id;this.byId('profile-preview-img').src=this.profile.avatar||'./icons/avatar.svg';this.showModal('profile-overlay');}
-  previewAvatar(file){if(!file)return;if(file.size>5_000_000){this.toast('Исходное изображение должно быть меньше 5 МБ');return;}const reader=new FileReader();reader.onload=()=>{const img=new Image();img.onload=()=>{const canvas=document.createElement('canvas');const scale=Math.min(1,256/Math.max(img.width,img.height));canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);this.profile.avatar=canvas.toDataURL('image/jpeg',.8);this.byId('profile-preview-img').src=this.profile.avatar;};img.src=reader.result;};reader.readAsDataURL(file);}
-  saveProfileFromForm(){this.profile.nickname=(this.byId('nickname-input').value||'Игрок').trim().slice(0,22);this.saves.saveProfile(this.profile);this.syncProfile();this.hideModal('profile-overlay');this.toast('Профиль сохранён');}
-
+  syncProfile(){
+    const nickname=(this.profile.nickname||'Игрок').trim()||'Игрок';
+    this.byId('account-name').textContent=nickname;
+    this.byId('account-id').textContent=this.profile.id||'00000000';
+    this.byId('account-avatar').src=this.profile.avatar||'./icons/avatar.svg';
+  }
+  openProfile(){
+    this.profile=this.saves.getProfile();this.syncProfile();
+    this.byId('nickname-input').value=this.profile.nickname||'Игрок';
+    this.byId('profile-id-text').textContent=this.profile.id||'00000000';
+    this.byId('profile-preview-img').src=this.profile.avatar||'./icons/avatar.svg';
+    this.byId('save-profile-btn').disabled=false;
+    this.showModal('profile-overlay');
+  }
+  async previewAvatar(file){
+    if(!file)return;
+    if(!file.type?.startsWith('image/')){this.toast('Выбери изображение');return;}
+    if(file.size>8_000_000){this.toast('Изображение должно быть меньше 8 МБ');return;}
+    const token=++this.avatarLoadToken;
+    const button=this.byId('save-profile-btn');
+    this.avatarBusy=true;button.disabled=true;
+    try{
+      const dataUrl=await new Promise((resolve,reject)=>{
+        const reader=new FileReader();reader.onerror=()=>reject(new Error('Не удалось прочитать файл'));
+        reader.onload=()=>resolve(reader.result);reader.readAsDataURL(file);
+      });
+      const image=await new Promise((resolve,reject)=>{
+        const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(new Error('Формат изображения не поддерживается'));img.src=dataUrl;
+      });
+      if(token!==this.avatarLoadToken)return;
+      const canvas=document.createElement('canvas');
+      const side=192;canvas.width=side;canvas.height=side;
+      const ctx=canvas.getContext('2d',{alpha:false});
+      if(!ctx)throw new Error('Canvas недоступен');
+      ctx.fillStyle='#18251b';ctx.fillRect(0,0,side,side);
+      const scale=Math.max(side/image.width,side/image.height);
+      const w=image.width*scale,h=image.height*scale;
+      ctx.drawImage(image,(side-w)/2,(side-h)/2,w,h);
+      const compressed=canvas.toDataURL('image/jpeg',.72);
+      this.profile.avatar=compressed;
+      this.byId('profile-preview-img').src=compressed;
+      this.toast('Изображение добавлено');
+    }catch(error){if(token===this.avatarLoadToken){console.warn('Avatar import failed:',error);this.toast('Не удалось загрузить изображение');}}
+    finally{if(token===this.avatarLoadToken){this.avatarBusy=false;button.disabled=false;}}
+  }
+  saveProfileFromForm(){
+    if(this.avatarBusy){this.toast('Изображение ещё загружается');return;}
+    const nickname=(this.byId('nickname-input').value||'Игрок').trim().replace(/[\u0000-\u001f]/g,'').slice(0,22)||'Игрок';
+    const next={...this.profile,nickname,updatedAt:Date.now()};
+    const saved=this.saves.saveProfile(next);
+    this.profile=next;
+    if(saved===false)this.toast('Профиль сохранён до закрытия вкладки');
+    else this.toast('Профиль сохранён');
+    this.syncProfile();this.hideModal('profile-overlay');
+  }
   readSettings(){return {
     quality:this.byId('graphics-quality').value,shadows:this.byId('shadows-toggle').checked,antialias:this.byId('antialias-toggle').checked,
     limitObjects:this.byId('object-limit-toggle').checked,objectLimit:Number(this.byId('object-limit').value),
@@ -156,19 +214,17 @@ export class UIManager {
       if(!available.some(p=>p.key===this.selectedProp))this.selectedProp=available[0]?.key||PROP_LIBRARY[0].key;
       const active=PROP_LIBRARY.find(p=>p.key===this.selectedProp)||PROP_LIBRARY[0];
       available.forEach(p=>{
-        const b=document.createElement('button');b.className='prop-card'+(p.key===this.selectedProp?' selected':'');b.dataset.propSelect=p.key;
-        if(p.format==='fbx'){const preview=document.createElement('div');preview.className='prop-thumb-fbx';preview.textContent='▤';b.append(preview);}
-        else{const img=document.createElement('img');img.loading='lazy';img.alt='';img.src=`./assets/previews/props/${p.key}.png`;b.append(img);}
+        const b=document.createElement('button');b.type='button';b.className='prop-card'+(p.key===this.selectedProp?' selected':'');b.dataset.propSelect=p.key;
+        const frame=document.createElement('span');frame.className='prop-thumb-frame';
+        const img=document.createElement('img');img.loading='lazy';img.alt='';img.src=`./assets/previews/props/${p.key}.png`;
+        img.onerror=()=>{img.remove();const fallback=document.createElement('span');fallback.className='prop-thumb-fallback';fallback.textContent=p.icon||'◇';frame.append(fallback);};
+        frame.append(img);b.append(frame);
         const name=document.createElement('b');name.textContent=p.label;b.append(name);grid.append(b);
       });
       const detail=document.createElement('aside');detail.className='prop-detail';
-      let big;
-      if(active.format==='fbx'){
-        big=document.createElement('canvas');big.id='prop-live-preview';big.width=360;big.height=240;big.className='prop-live-preview';
-        detail.append(big);this.renderLivePreview(active.key,big);
-      }else{
-        big=document.createElement('img');big.id='prop-selected-preview';big.alt='';big.src=`./assets/previews/props/${active.key}.png`;detail.append(big);
-      }
+      const big=document.createElement('canvas');big.id='prop-live-preview';big.width=640;big.height=440;big.className='prop-live-preview';
+      big.setAttribute('aria-label',`3D-превью: ${active.label}`);
+      detail.append(big);this.renderLivePreview(active.key,big);
       const name=document.createElement('b');name.id='prop-selected-name';name.textContent=active.label;
       const create=document.createElement('button');create.className='primary-btn prop-create';create.dataset.spawnSelected='1';create.textContent='Создать';
       detail.append(name,create);layout.append(grid,detail);root.append(layout);
@@ -205,20 +261,29 @@ export class UIManager {
   }
 
   async renderLivePreview(key,canvas){
+    let renderer;
     try{
-      const object=await this.callbacks.onPropPreview?.(key);if(!object||!canvas.isConnected)return;
-      const scene=new THREE.Scene();scene.background=new THREE.Color(0x18251c);
-      scene.add(new THREE.HemisphereLight(0xe4efdd,0x465441,2));
-      const light=new THREE.DirectionalLight(0xffffff,2.1);light.position.set(3,5,4);scene.add(light);
+      const object=await this.callbacks.onPropPreview?.(key);
+      if(!object||!canvas.isConnected)return;
+      const scene=new THREE.Scene();scene.background=new THREE.Color(0x111a14);
+      scene.add(new THREE.HemisphereLight(0xe6f0dd,0x455443,2.1));
+      const keyLight=new THREE.DirectionalLight(0xfff2d8,2.6);keyLight.position.set(3.5,5,4);scene.add(keyLight);
+      const fill=new THREE.DirectionalLight(0x9fcb80,1.1);fill.position.set(-4,2,-3);scene.add(fill);
       const group=new THREE.Group();group.add(object);scene.add(group);
-      const box=new THREE.Box3().setFromObject(group);const size=box.getSize(new THREE.Vector3());const center=box.getCenter(new THREE.Vector3());
-      group.position.sub(center);const max=Math.max(size.x,size.y,size.z,1);
-      const camera=new THREE.PerspectiveCamera(34,canvas.width/canvas.height,.01,100);
-      camera.position.set(max*1.45,max*1.05,max*1.65);camera.lookAt(0,0,0);
-      const renderer=new THREE.WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:'low-power'});
-      renderer.setPixelRatio(1);renderer.setSize(canvas.width,canvas.height,false);renderer.outputColorSpace=THREE.SRGBColorSpace;
-      renderer.render(scene,camera);renderer.dispose();
+      group.updateMatrixWorld(true);
+      const box=new THREE.Box3().setFromObject(group);const center=box.getCenter(new THREE.Vector3());
+      group.position.sub(center);group.rotation.y=-.48;group.updateMatrixWorld(true);
+      const fitted=new THREE.Box3().setFromObject(group);const sphere=fitted.getBoundingSphere(new THREE.Sphere());
+      const radius=Math.max(sphere.radius,.05);
+      const camera=new THREE.PerspectiveCamera(33,canvas.width/canvas.height,.01,200);
+      const distance=radius/Math.sin(THREE.MathUtils.degToRad(camera.fov*.5))*1.12;
+      camera.position.set(distance*.85,distance*.55,distance*1.12);camera.lookAt(0,0,0);
+      renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'low-power'});
+      renderer.setPixelRatio(1);renderer.setSize(canvas.width,canvas.height,false);
+      renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
+      renderer.render(scene,camera);
     }catch(error){console.warn('Preview render failed:',key,error);}
+    finally{if(renderer)renderer.dispose();}
   }
 
   async renderWeaponPreview(canvas){

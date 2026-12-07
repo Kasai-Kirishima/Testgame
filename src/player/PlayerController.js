@@ -3,14 +3,19 @@ import * as THREE from 'three';
 export class PlayerController {
   constructor(camera,world,input){
     this.camera=camera;this.world=world;this.input=input;
-    this.position=new THREE.Vector3(0,0,6);this.velocityY=0;this.yaw=0;this.pitch=0;
+    this.position=new THREE.Vector3(0,0,0);this.velocityY=0;this.yaw=0;this.pitch=0;
     this.radius=.34;this.height=1.72;this.grounded=true;
     this.walkSpeed=5.2;this.runSpeed=8.1;this.crouchSpeed=2.5;this.jumpPower=6.1;this.gravity=18;
-    this.active=false;this.cameraDistance=5.8;this.sitting=false;this.currentSeat=null;this.aiming=false;this.defaultFov=camera.fov||75;this.recoilKick=0;
-    this.cameraTarget=new THREE.Vector3();
+    this.active=false;this.cameraDistance=4.8;this.sitting=false;this.currentSeat=null;this.aiming=false;this.defaultFov=camera.fov||75;this.recoilKick=0;
+    this.cameraTarget=new THREE.Vector3();this.updateCamera();
   }
-  reset(){this.position.set(0,0,6);this.velocityY=0;this.yaw=0;this.pitch=0;this.grounded=true;this.sitting=false;this.currentSeat=null;this.updateCamera();}
-  setCameraDistance(distance){this.cameraDistance=THREE.MathUtils.clamp(Number(distance)||5.8,3.2,9);this.updateCamera();}
+  reset(spawn={x:0,y:0,z:12}){
+    this.position.set(spawn.x??0,spawn.y??0,spawn.z??12);
+    this.velocityY=0;this.yaw=0;this.pitch=0;this.grounded=true;this.height=1.72;
+    this.sitting=false;this.currentSeat=null;this.aiming=false;this.recoilKick=0;
+    this.camera.fov=this.defaultFov;this.camera.updateProjectionMatrix();this.updateCamera();
+  }
+  setCameraDistance(distance){this.cameraDistance=THREE.MathUtils.clamp(Number(distance)||5.2,3.2,9);this.updateCamera();}
   setAiming(value){this.aiming=!!value;this.camera.fov=this.aiming?52:this.defaultFov;this.camera.updateProjectionMatrix();this.updateCamera();}
   applyArcadeRecoil(amount=.018){this.recoilKick=Math.min(.09,this.recoilKick+Math.max(0,amount));}
   getForward(out=new THREE.Vector3()){return out.set(-Math.sin(this.yaw),0,-Math.cos(this.yaw)).normalize();}
@@ -21,7 +26,7 @@ export class PlayerController {
     const look=this.input.consumeLook();const sensitivity=this.input.isTouchDevice()?.0042:.0021;
     this.yaw-=look.x*sensitivity;this.pitch-=look.y*sensitivity;
     if(this.recoilKick>0){this.pitch-=this.recoilKick;this.recoilKick*=Math.exp(-dt*15);if(this.recoilKick<.0005)this.recoilKick=0;}
-    this.pitch=THREE.MathUtils.clamp(this.pitch,-.55,.72);
+    this.pitch=THREE.MathUtils.clamp(this.pitch,-.42,.42);
     if(!this.sitting){
       const speed=move.crouch?this.crouchSpeed:(move.sprint?this.runSpeed:this.walkSpeed);
       const forward=this.getForward(),right=new THREE.Vector3(Math.cos(this.yaw),0,-Math.sin(this.yaw));
@@ -44,16 +49,15 @@ export class PlayerController {
   updateCamera(){
     const forward=this.getForward();
     const right=new THREE.Vector3(Math.cos(this.yaw),0,-Math.sin(this.yaw));
-    const distance=this.cameraDistance*(this.aiming ? .68 : 1);
-    const horizontal=distance*Math.cos(this.pitch);
-    const vertical=1.7+distance*Math.sin(this.pitch);
-    this.camera.position.copy(this.position).addScaledVector(forward,-horizontal);
-    this.camera.position.addScaledVector(right,this.aiming ? .34 : 0);
-    this.camera.position.y=this.position.y+vertical;
-    this.cameraTarget.copy(this.position).addScaledVector(forward,this.aiming?2.05:1.8);
-    this.cameraTarget.addScaledVector(right,this.aiming ? .23 : 0);
-    this.cameraTarget.y=this.position.y+(this.sitting?1.0:1.25);
+    const distance=this.cameraDistance*(this.aiming ? .82 : 1);
+    this.camera.position.copy(this.position).addScaledVector(forward,-distance);
+    this.camera.position.addScaledVector(right,this.aiming ? .18 : 0);
+    this.camera.position.y=this.position.y+(this.sitting?1.75:2.35);
+    this.cameraTarget.copy(this.position).addScaledVector(forward,this.aiming?1.55:1.35);
+    this.cameraTarget.addScaledVector(right,this.aiming ? .10 : 0);
+    this.cameraTarget.y=this.position.y+(this.sitting ? .9 : 1.18)+this.pitch*2.1;
     this.camera.lookAt(this.cameraTarget);
+    this.camera.updateMatrixWorld();
   }
   sitOn(seat){
     if(!seat?.userData?.seat)return false;

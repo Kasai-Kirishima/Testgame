@@ -25,7 +25,7 @@
     <section id="main-menu" class="screen active">
       <div class="menu-shade"></div>
       <header class="topbar">
-        <div class="brand-lockup"><div class="brand-mark">Z</div><div><div class="brand-name">ZeroBrick</div></div></div>
+        <div class="brand-lockup"><div class="brand-mark">Z</div><div><div class="brand-name">ZeroBrick</div><div class="brand-sub" id="app-version">v0.3.4</div></div></div>
         <div class="account-card">
           <img id="account-avatar" class="avatar" alt="Аватар" src="./icons/avatar.svg">
           <div class="account-meta"><strong id="account-name">Игрок</strong><small>ID <span id="account-id">00000000</span></small></div>
@@ -43,15 +43,19 @@
         <button id="settings-btn" class="menu-btn"><span class="btn-symbol">⚙</span><span><b>Настройки</b></span></button>
         <button id="exit-btn" class="menu-btn exit-btn"><span class="btn-symbol">⤴</span><span><b>Выход</b></span></button>
       </nav>
-      <footer class="menu-footer"><span>ZEROBRICK</span><span>v0.3.1</span></footer>
+      <footer class="menu-footer"><span>ZEROBRICK</span><span id="footer-version">v0.3.4</span></footer>
     </section>
 
     <section id="single-menu" class="screen">
       <header class="page-header"><button class="back-btn" data-back="main">← Назад</button><div><h2>Одиночная игра</h2></div><button id="load-saves-btn" class="outline-btn">↥ Загрузить</button></header>
       <div class="map-grid">
-        <button class="map-card" data-map="FlatGrass"><div class="map-preview"><img src="./assets/maps/FlatGrass.jpg" alt="FlatGrass"></div><div class="map-info"><h3>FlatGrass</h3><span class="map-arrow">↗</span></div></button>
-        <button class="map-card" data-map="FlatSand"><div class="map-preview"><img src="./assets/maps/FlatSand.jpg" alt="FlatSand"></div><div class="map-info"><h3>FlatSand</h3><span class="map-arrow">↗</span></div></button>
-        <button class="map-card" data-map="FlatSnow"><div class="map-preview"><img src="./assets/maps/FlatSnow.jpg" alt="FlatSnow"></div><div class="map-info"><h3>FlatSnow</h3><span class="map-arrow">↗</span></div></button>
+        <button class="map-card selected" data-map="FlatGrass" type="button" aria-pressed="true"><div class="map-preview"><img src="./assets/maps/FlatGrass.jpg" alt="FlatGrass"></div><div class="map-info"><h3>FlatGrass</h3><span class="map-arrow">✓</span></div></button>
+        <button class="map-card" data-map="FlatSand" type="button" aria-pressed="false"><div class="map-preview"><img src="./assets/maps/FlatSand.jpg" alt="FlatSand"></div><div class="map-info"><h3>FlatSand</h3><span class="map-arrow">○</span></div></button>
+        <button class="map-card" data-map="FlatSnow" type="button" aria-pressed="false"><div class="map-preview"><img src="./assets/maps/FlatSnow.jpg" alt="FlatSnow"></div><div class="map-info"><h3>FlatSnow</h3><span class="map-arrow">○</span></div></button>
+      </div>
+      <div class="single-menu-action">
+        <div class="selected-map-label">Выбрана карта <strong id="selected-map-name">FlatGrass</strong></div>
+        <button id="start-selected-map-btn" type="button" class="primary-btn">Начать игру <span class="btn-arrow">↗</span></button>
       </div>
 
     </section>
@@ -78,7 +82,7 @@
       </div>
     </section>
 
-    <section id="game-screen" class="screen game-screen">
+    <section id="game-screen" class="screen game-screen" tabindex="-1">
       <div id="game-hud">
         <div class="hud-top-left"><div class="hud-pill"><span class="status-dot"></span><span id="hud-map-name">FlatGrass</span></div><div class="hud-pill subtle" id="hud-tool-name">Чертёж</div></div>
         <div class="hud-top-right"><button id="fullscreen-btn" class="hud-btn" title="Полный экран">⛶</button><button id="minimize-btn" class="hud-btn" title="Выйти из полного экрана">－</button><button id="pause-btn" class="hud-btn pause-btn">Ⅱ</button></div>
