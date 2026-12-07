@@ -6,7 +6,7 @@ export class ToolSystem {
     this.raycaster=new THREE.Raycaster(); this.center=new THREE.Vector2(0,0);
     this.mode='blueprint'; this.held=null; this.heldPhysicsState=null; this.holdDistance=3.2;
     this.ghost=null; this.duplicateSource=null; this.duplicateDistance=3.5; this.duplicateAxis='free'; this.lastDuplicateOffset=null; this.duplicateRelative=false;
-    this.lastTarget=null; this.maxCarryMass=180;
+    this.lastTarget=null; this.maxCarryMass=320; this.lastHeldPosition=null;
   }
   setMode(){ this.mode='blueprint'; this.ui?.setToolName('Чертёж'); this.ui?.setToolDockVisible(true); }
   getTarget(maxDistance=24){
@@ -45,7 +45,8 @@ export class ToolSystem {
     if((data.halfX||.5)>3.2 || (data.height||1)>5.5 || (data.mass||10)>this.maxCarryMass){this.ui?.toast('Этот объект слишком большой для чертежа');return;}
     this.held=target.root; this.holdDistance=THREE.MathUtils.clamp(target.hit.distance,2.1,7);
     this.heldPhysicsState={physicsEnabled:!!data.physicsEnabled,frozen:!!data.frozen};
-    data.held=true;data.velocity ||= new THREE.Vector3();data.velocity.set(0,0,0);
+    this.lastHeldPosition=target.root.position.clone();
+    data.held=true;data.sleeping=false;data.velocity ||= new THREE.Vector3();data.velocity.set(0,0,0);
     this.ui?.updateToolDockState(!!data.physicsEnabled);
     this.ui?.toast('Объект взят · двигай камерой · колёсико меняет расстояние');
   }
@@ -53,16 +54,29 @@ export class ToolSystem {
     if(!this.held)return;
     const data=this.held.userData;data.held=false;
     const state=this.heldPhysicsState||{physicsEnabled:false,frozen:true};
-    data.physicsEnabled=!!state.physicsEnabled;data.frozen=state.physicsEnabled?!!state.frozen:true;
-    data.velocity ||= new THREE.Vector3();data.velocity.set(0,0,0);
-    this.held=null;this.heldPhysicsState=null;this.ui?.toast('Объект отпущен');
+    data.physicsEnabled=!!state.physicsEnabled;data.frozen=!!state.frozen;
+    data.velocity ||= new THREE.Vector3();
+    if(!data.physicsEnabled||data.frozen)data.velocity.set(0,0,0);
+    else data.sleeping=false;
+    this.held=null;this.heldPhysicsState=null;this.lastHeldPosition=null;this.ui?.toast('Объект отпущен');
+  }
+  throwHeld(){
+    if(!this.held){this.ui?.toast('Сначала возьми предмет');return false;}
+    const obj=this.held,data=obj.userData;
+    const direction=this.camera.getWorldDirection(new THREE.Vector3()).normalize();
+    data.held=false;data.physicsEnabled=true;data.frozen=false;data.sleeping=false;
+    data.velocity ||= new THREE.Vector3();data.angularVelocity ||= new THREE.Vector3();
+    data.velocity.copy(direction).multiplyScalar(8.2);data.velocity.y+=2.1;
+    data.angularVelocity.set((Math.random()-.5)*3.2,(Math.random()-.5)*2.2,(Math.random()-.5)*3.2);
+    this.held=null;this.heldPhysicsState=null;this.lastHeldPosition=null;
+    this.ui?.updateToolDockState(true);this.ui?.toast('Предмет брошен');return true;
   }
   togglePhysics(){
     const target=this.held || this.getTarget()?.root;
     if(!target){this.ui?.toast('Сначала наведи чертёж на объект');return;}
     const d=target.userData;d.velocity ||= new THREE.Vector3();
     d.physicsEnabled=!d.physicsEnabled;d.frozen=!d.physicsEnabled;
-    if(!d.physicsEnabled)d.velocity.set(0,0,0);
+    if(!d.physicsEnabled){d.velocity.set(0,0,0);d.angularVelocity?.set(0,0,0);d.sleeping=true;}else d.sleeping=false;
     if(this.held===target&&this.heldPhysicsState)this.heldPhysicsState={physicsEnabled:d.physicsEnabled,frozen:d.frozen};
     this.ui?.toast(d.physicsEnabled?'Физика включена':'Объект заморожен');
     this.ui?.updateToolDockState(d.physicsEnabled);
@@ -126,6 +140,8 @@ export class ToolSystem {
       target.y=Math.max(-(data.bottomOffset||0)+.035,target.y);
       this.held.position.lerp(target,.48*carryFactor);
       this.held.rotation.y=this.player.yaw;
+      this.held.updateMatrixWorld(true);
+      this.lastHeldPosition?.copy(this.held.position);
     }
     if(this.ghost && this.duplicateSource){
       const sourcePos=this.duplicateSource.position;

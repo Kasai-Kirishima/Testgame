@@ -8,7 +8,7 @@ export class WeaponSystem {
     this.nexbots=nexbots;this.ui=ui;this.audio=audio;
     this.raycaster=new THREE.Raycaster();this.center=new THREE.Vector2(0,0);
     this.capacity=8;this.ammo=this.capacity;this.range=90;this.damage=34;
-    this.cooldown=0;this.fireInterval=.22;this.reloadDuration=1.15;this.reloadLeft=0;
+    this.cooldown=0;this.fireInterval=.10;this.reloadDuration=1.15;this.reloadLeft=0;
     this.equipped=false;this.aiming=false;this.triggerHeld=false;this.effects=[];this.decals=[];
     this.updateHud();
   }

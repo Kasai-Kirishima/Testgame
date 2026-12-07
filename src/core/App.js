@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { APP } from '../config.js';
 import { WorldManager } from '../world/WorldManager.js';
-import { InputController } from '../player/InputController.js';
+import { InputController, DEFAULT_BINDINGS } from '../player/InputController.js';
 import { PlayerController } from '../player/PlayerController.js';
 import { PlayerAvatar } from '../player/PlayerAvatar.js';
 import { PhysicsSystem } from '../systems/PhysicsSystem.js';
@@ -29,9 +29,11 @@ export class App {
     this.camera=new THREE.PerspectiveCamera(75,window.innerWidth/window.innerHeight,.1,1000);
     this.camera.position.set(22,14,22);this.camera.lookAt(0,0,0);
     this.world=new WorldManager(this.renderer,this.camera,this.root);
-    this.input=new InputController(this.renderer.domElement,this.ui);
+    this.input=new InputController(this.renderer.domElement,this.ui);this.input.setBindings(this.settings.keyBindings||{});
+    this.input.onBindingsChange=(action,code,bindings)=>{this.settings={...this.settings,keyBindings:bindings};this.ui.settings=this.settings;this.saves.saveSettings(this.settings);this.ui.setKeyBindings(bindings);this.ui.toast('Раскладка сохранена');};
     this.player=new PlayerController(this.camera,this.world,this.input);
     this.player.onHealthChange=(health,maxHealth)=>this.ui.setHealth(health,maxHealth);
+    this.player.onVoidRecovery=()=>this.ui.toast('Возвращён на безопасную поверхность');
     this.avatar=new PlayerAvatar(this.world,this.player,this.ui);
     this.physics=new PhysicsSystem(this.world,this.settings);this.audio=new SoundSystem(this.settings);
     this.tools=new ToolSystem(this.world,this.camera,this.player,this.ui);
@@ -59,7 +61,9 @@ export class App {
       onPropPreview:(key)=>this.world.getModel(key),
       onAddNexbot:(data)=>this.nexbots.add(data),
       onEquipWeapon:()=>this.equipWeapon(),
-      onToggleCamera:()=>this.toggleCamera(),
+      onEquipHands:()=>this.equipHands(),
+      onResetBindings:()=>{this.input.setBindings(DEFAULT_BINDINGS);this.settings={...this.settings,keyBindings:this.input.getBindings()};this.ui.settings=this.settings;this.saves.saveSettings(this.settings);this.ui.setKeyBindings(this.settings.keyBindings);this.ui.toast('Раскладка сброшена');},
+      onRebind:(action)=>this.input.startRebind(action),
       onToolMode:(mode)=>this.setToolMode(mode),
       onToolAction:(action)=>this.toolAction(action),
       onDuplicate:(action,axis)=>this.duplicateAction(action,axis),
@@ -77,23 +81,23 @@ export class App {
     this.input.onAim=(value)=>this.weapon.setAiming(value);
     this.input.onReload=()=>this.weapon.reload();
     this.input.onEquipWeapon=()=>this.equipWeapon();
+    this.input.onEquipHands=()=>this.equipHands();
     this.input.onBlueprint=()=>this.setToolMode('blueprint');
-    this.input.onCameraToggle=()=>this.toggleCamera();
   }
 
   bindWorldInputs(){
     window.addEventListener('wheel',e=>{if(!this.ui.isGameActive())return;e.preventDefault();this.tools.handleWheel(e.deltaY);},{passive:false});
     const gameSurface=document.getElementById('game-screen');
     gameSurface.addEventListener('pointerdown',e=>{
-      if(!this.ui.isGameActive() || e.target.closest('button,input,select,.overlay-panel,.modal-backdrop,.tool-dock,.dup-controls,#mobile-controls,.mobile-combat'))return;
-      if(e.button===2 && this.weapon.equipped){this.weapon.setAiming(true);return;}
-      if(e.button===0 && this.weapon.equipped){this.weapon.setTrigger(true);return;}
-      if(e.button===0 && this.tools.ghost) this.tools.confirmDuplicate();
+      if(!this.ui.isGameActive()||e.target.closest('button,input,select,.overlay-panel,.modal-backdrop,.tool-dock,.dup-controls,#mobile-controls,.mobile-combat'))return;
+      if(this.input.captureMouseBinding(e.button)){e.preventDefault();return;}
+      if(e.button===0&&this.weapon.equipped){this.weapon.setTrigger(true);return;}
+      if(e.button===2&&this.weapon.equipped){this.weapon.setAiming(true);return;}
+      if(this.input.matchesMouseBinding('interact',e.button)){e.preventDefault();this.useAction();return;}
+      if(e.button===2&&this.tools.held){e.preventDefault();this.tools.throwHeld();return;}
+      if(e.button===0&&this.tools.ghost)this.tools.confirmDuplicate();
     });
-    window.addEventListener('pointerup',e=>{
-      if(e.button===0)this.weapon.setTrigger(false);
-      if(e.button===2)this.weapon.setAiming(false);
-    });
+    window.addEventListener('pointerup',e=>{if(e.button===0)this.weapon.setTrigger(false);if(e.button===2)this.weapon.setAiming(false);});
     window.addEventListener('contextmenu',e=>{if(this.ui.isGameActive())e.preventDefault();});
   }
 
@@ -117,11 +121,11 @@ export class App {
       const worldStarted=await this.world.start(mapKey);
       if(!worldStarted)return;
       this.world.setSpawnPoint({x:0,z:12});
-      this.weapon.reset();this.player.reset(this.world.getSpawnPoint());this.player.setCameraMode(this.player.cameraMode||'first');this.player.setCameraDistance(this.settings.cameraDistance||5.2);this.player.setLookSensitivity(this.settings.cameraSensitivity||1.15);
-      this.player.active=true;this.avatar.setVisible(true);this.ui.setCameraMode(this.player.cameraMode);this.avatar.setWeaponVisible(false);this.avatar.setBlueprintVisible(true);
+      this.weapon.reset();this.player.reset(this.world.getSpawnPoint());this.player.setCameraMode('first');this.player.setCameraDistance(this.settings.cameraDistance||5.2);this.player.setLookSensitivity(this.settings.cameraSensitivity||1.15);
+      this.player.active=true;this.avatar.setVisible(true);this.avatar.setEmptyHands();this.ui.setCameraMode('first');this.ui.selectToolButton('hands-btn');this.ui.setToolName('Пустые руки');
       this.input.clear();this.input.setEnabled(true);this.paused=false;this.gameReady=true;
       this.player.updateCamera();this.resize();try{this.renderer.domElement.focus({preventScroll:true});}catch{this.renderer.domElement.focus?.();}
-      this.tools.cancelDuplicate();this.tools.held=null;this.tools.setMode('blueprint');this.ui.selectToolButton('blueprint-btn');this.ui.setToolName('Чертёж');this.ui.setToolDockVisible(true);
+      this.tools.cancelDuplicate();this.tools.held=null;this.tools.setMode('blueprint');this.ui.selectToolButton('hands-btn');this.ui.setToolName('Пустые руки');this.ui.setToolDockVisible(false);
       this.ui.setStats({objects:0,map:this.currentMap,nexbots:0});this.ui.toast(`${mapKey} готова`);
     }catch(error){
       console.error('Map load failed:',error);this.stopPlayer();this.ui.showSingle();this.ui.toast('Не удалось загрузить карту');
@@ -135,9 +139,9 @@ export class App {
     await this.world.restoreObjects(save.objects||[]);await this.nexbots.restore((save.objects||[]).filter(o=>o.kind==='nexbot'));this.weapon.reset();this.tools.setMode('blueprint');this.ui.setToolDockVisible(true);this.ui.selectToolButton('blueprint-btn');
     this.world.setSpawnPoint(save.spawnPoint||{x:0,z:12});
     if(save.environment)this.world.setEnvironment(save.environment);
-    if(save.player){const savedX=save.player.x??0,savedZ=save.player.z??0,savedY=Math.max(0,save.player.y??0);const savedSupport=this.world.getGroundHeightAt(savedX,savedZ,this.player.radius,savedY+.45);const isOnSupport=Math.abs(savedY-savedSupport)<=.42;this.player.position.set(savedX,isOnSupport?savedSupport:savedY,savedZ);this.player.velocityY=0;this.player.grounded=isOnSupport;this.player.fallPeakY=this.player.position.y;this.player.fallStartY=this.player.position.y;this.player.restoreHealth();this.player.yaw=save.player.yaw??0;this.player.pitch=save.player.pitch??0;this.player.setCameraMode(save.player.cameraMode||'first');this.player.updateCamera();}else{this.player.reset(this.world.getSpawnPoint());this.player.setCameraMode(this.player.cameraMode||'first');this.player.setCameraDistance(this.settings.cameraDistance||5.2);}
-    this.player.setLookSensitivity(this.settings.cameraSensitivity||1.15);this.ui.setCameraMode(this.player.cameraMode);
-    this.player.active=true;this.avatar.setVisible(true);this.avatar.setWeaponVisible(false);this.avatar.setBlueprintVisible(true);this.input.clear();this.input.setEnabled(true);this.paused=false;this.gameReady=true;this.player.updateCamera();this.resize();this.ui.setStats({objects:this.world.props.length,map:this.currentMap,nexbots:this.nexbots.items.length});this.ui.toast(`Загружено: ${save.name}`);
+    if(save.player){const savedX=THREE.MathUtils.clamp(Number(save.player.x)||0,-this.world.worldHalf+2,this.world.worldHalf-2),savedZ=THREE.MathUtils.clamp(Number(save.player.z)||0,-this.world.worldHalf+2,this.world.worldHalf-2),rawY=Math.max(-3,Number(save.player.y)||0);const savedSupport=this.world.getGroundHeightAt(savedX,savedZ,this.player.radius,Infinity);const savedY=Math.max(savedSupport,rawY);const isOnSupport=rawY<=savedSupport+.45;this.player.position.set(savedX,isOnSupport?savedSupport:savedY,savedZ);this.player.velocityY=0;this.player.grounded=isOnSupport;this.player.fallPeakY=this.player.position.y;this.player.fallStartY=this.player.position.y;this.player.restoreHealth();this.player.yaw=save.player.yaw??0;this.player.pitch=save.player.pitch??0;this.player.setCameraMode('first');this.player.updateCamera();}else{this.player.reset(this.world.getSpawnPoint());this.player.setCameraMode('first');this.player.setCameraDistance(this.settings.cameraDistance||5.2);}
+    this.player.setLookSensitivity(this.settings.cameraSensitivity||1.15);this.ui.setCameraMode('first');
+    this.player.active=true;this.avatar.setVisible(true);this.avatar.setEmptyHands();this.ui.selectToolButton('hands-btn');this.ui.setToolName('Пустые руки');this.ui.setToolDockVisible(false);this.input.clear();this.input.setEnabled(true);this.paused=false;this.gameReady=true;this.player.updateCamera();this.resize();this.ui.setStats({objects:this.world.props.length,map:this.currentMap,nexbots:this.nexbots.items.length});this.ui.toast(`Загружено: ${save.name}`);
   }
 
   async spawnProp(key){
@@ -145,35 +149,50 @@ export class App {
     if(key==='SpawnPoint'){
       const forward=this.player.getForward(new THREE.Vector3());
       const position=this.player.position.clone().addScaledVector(forward,4.5);
-      position.y=this.world.getGroundHeightAt(position.x,position.z,.38,this.player.position.y+.8);
+      position.y=this.world.getGroundHeightAt(position.x,position.z,.45,Infinity);
       this.world.setSpawnPoint(position);
       this.ui.toast('Место спавна установлено');
       return;
     }
     const worldRequest=this.world.startRequest;
     if(this.settings.limitObjects && this.world.props.length>=this.settings.objectLimit){this.ui.toast(`Лимит объектов: ${this.settings.objectLimit}`);return;}
-    const forward=this.player.getForward(new THREE.Vector3());const pos=this.player.position.clone().addScaledVector(forward,5);pos.y=0;
     try{
+      // Load/validate the chosen model before calculating its spawn position.
+      // Slow GLB/FBX downloads must not leave an object at an old player location.
+      await this.world.getModel(key);
+      if(!this.gameReady||this.paused||worldRequest!==this.world.startRequest)return;
+      const forward=this.player.getForward(new THREE.Vector3());
+      const pos=this.player.position.clone().addScaledVector(forward,4.2);pos.y=0;
       const object=await this.world.addProp(key,pos,{physicsEnabled:!!this.settings.physicsOnSpawn});
-      // A prop requested just before a map switch must never leak into the next world.
       if(!this.gameReady||this.paused||worldRequest!==this.world.startRequest){this.world.removeProp(object);return;}
-      // Align the model's real bottom with the ground and move only this prop out of the player's collider.
       const data=object.userData;
-      // Keep the support height selected by WorldManager; do not reset the prop to y=0.
+      const getBox=()=>{object.updateMatrixWorld(true);return this.world.getPropBounds(object,new THREE.Box3());};
       const overlapsPlayer=()=>{
-        const minY=object.position.y+(data.bottomOffset||0),maxY=minY+(data.height||1);
-        const vertical=this.player.position.y+this.player.height>minY+.02&&this.player.position.y<maxY-.02;
-        const horizontal=Math.abs(this.player.position.x-object.position.x)<(data.halfX||.5)+this.player.radius&&Math.abs(this.player.position.z-object.position.z)<(data.halfZ||.5)+this.player.radius;
-        return vertical&&horizontal;
+        const box=getBox();
+        const vertical=this.player.position.y+this.player.height>box.min.y+.04&&this.player.position.y<box.max.y-.04;
+        const dx=THREE.MathUtils.clamp(this.player.position.x,box.min.x,box.max.x)-this.player.position.x;
+        const dz=THREE.MathUtils.clamp(this.player.position.z,box.min.z,box.max.z)-this.player.position.z;
+        return vertical&&dx*dx+dz*dz<(this.player.radius+.08)**2;
       };
-      for(let attempt=0;attempt<10&&overlapsPlayer();attempt++){
-        object.position.addScaledVector(forward,1.05);
+      const overlapsProp=()=>{
+        const box=getBox();
+        return this.world.props.some(other=>{
+          if(other===object||other.userData?.ghost||other.userData?.held)return false;
+          const otherBox=this.world.getPropBounds(other,new THREE.Box3());
+          // A few millimetres of tolerance avoids rejecting objects that merely touch.
+          otherBox.expandByScalar(-.015);
+          return box.intersectsBox(otherBox);
+        });
+      };
+      for(let attempt=0;attempt<20&&(overlapsPlayer()||overlapsProp());attempt++){
+        object.position.addScaledVector(forward,.72);object.updateMatrixWorld(true);
         object.position.x=THREE.MathUtils.clamp(object.position.x,-this.world.worldHalf+(data.halfX||.5),this.world.worldHalf-(data.halfX||.5));
         object.position.z=THREE.MathUtils.clamp(object.position.z,-this.world.worldHalf+(data.halfZ||.5),this.world.worldHalf-(data.halfZ||.5));
       }
-      if(overlapsPlayer()){this.world.removeProp(object);this.ui.toast('Не удалось найти свободное место для пропа');return;}
-      const supportY=this.world.getSupportHeightForBox(object.position.x,object.position.z,data.halfX||.5,data.halfZ||.5,object);
-      object.position.y=supportY-(data.bottomOffset||0);
+      if(overlapsPlayer()||overlapsProp()){this.world.removeProp(object);this.ui.toast('Рядом нет свободного места для этого предмета');return;}
+      const bounds=this.world.getPropBounds(object,new THREE.Box3());
+      const supportY=this.world.getSupportHeightForBox(object.position.x,object.position.z,(bounds.max.x-bounds.min.x)*.5,(bounds.max.z-bounds.min.z)*.5,object);
+      if(!data.physicsEnabled){object.position.y+=supportY-bounds.min.y;}
       object.updateMatrixWorld(true);
       this.audio.play('spawn');this.ui.setStats({objects:this.world.props.length,map:this.currentMap,nexbots:this.nexbots.items.length});this.ui.toast('Объект добавлен');
     }
@@ -183,16 +202,19 @@ export class App {
   equipWeapon(){
     if(!this.gameReady||this.paused)return;
     this.tools.release();this.tools.cancelDuplicate();
-    this.weapon.setEquipped(true);this.avatar.setBlueprintVisible(false);
+    this.weapon.setEquipped(true);this.avatar.setWeaponVisible(true);
     this.ui.setToolDockVisible(false);this.ui.setToolName('Винтарь');this.ui.selectToolButton('vintar-btn');
   }
-  toggleCamera(){
+  toggleCamera(){return 'first';}
+
+  equipHands(){
     if(!this.gameReady||this.paused)return;
-    const mode=this.player.toggleCameraMode();this.avatar.syncViewMode();this.ui.setCameraMode(mode);
+    this.weapon.setEquipped(false);this.weapon.setTrigger(false);this.weapon.setAiming(false);this.tools.release();this.tools.cancelDuplicate();
+    this.avatar.setEmptyHands();this.ui.selectToolButton('hands-btn');this.ui.setToolName('Пустые руки');this.ui.setToolDockVisible(false);
   }
 
   setToolMode(){
-    this.weapon.setEquipped(false);this.tools.setMode('blueprint');
+    this.weapon.setEquipped(false);this.weapon.setTrigger(false);this.tools.setMode('blueprint');
     this.avatar.setWeaponVisible(false);this.avatar.setBlueprintVisible(true);
     this.ui.selectToolButton('blueprint-btn');this.ui.setToolDockVisible(true);
     this.ui.setToolName('Чертёж');
@@ -200,6 +222,7 @@ export class App {
   toolAction(action){
     if(action==='grab'){this.tools.grab();this.audio.play('grab');}
     if(action==='release')this.tools.release();
+    if(action==='throw')this.tools.throwHeld();
     if(action==='freeze')this.tools.togglePhysics();
     if(action==='duplicate')this.tools.startDuplicate();
     if(action==='delete'){this.tools.remove();this.audio.play('delete');}
@@ -216,6 +239,10 @@ export class App {
   useAction(){
     if(!this.ui.isGameActive())return;
     if(this.weapon.equipped){this.weapon.shoot();return;}
+    if(this.tools.ghost){this.tools.confirmDuplicate();return;}
+    if(this.player.sitting){this.player.stand();return;}
+    if(this.world.findNearbySeat(this.player.position,2.0)){this.toggleSit();return;}
+    if(this.tools.held){this.tools.release();return;}
     this.tools.grab();
   }
 
@@ -235,10 +262,10 @@ export class App {
     this.weapon.reset();this.tools.cancelDuplicate();this.tools.release();this.tools.setMode('blueprint');
     this.player.reset(this.world.getSpawnPoint());this.player.setCameraMode('first');
     this.player.setCameraDistance(this.settings.cameraDistance||5.2);this.player.setLookSensitivity(this.settings.cameraSensitivity||1.15);
-    this.player.active=true;this.avatar.setVisible(true);this.avatar.setWeaponVisible(false);this.avatar.setBlueprintVisible(true);
-    this.ui.setCameraMode('first');this.ui.selectToolButton('blueprint-btn');this.ui.setToolDockVisible(true);
+    this.player.active=true;this.avatar.setVisible(true);this.avatar.setEmptyHands();
+    this.ui.setCameraMode('first');this.ui.selectToolButton('hands-btn');this.ui.setToolName('Пустые руки');this.ui.setToolDockVisible(false);
     this.paused=false;this.input.clear();this.input.setEnabled(true);this.ui.hidePause();this.ui.hideModal('game-settings-overlay');
-    this.ui.toast('Возрождение');
+    this.ui.toast('Перерождение');
   }
   stopPlayer(){this.player.active=false;this.input.setEnabled(false);this.input.clear();this.weapon?.reset();this.tools.cancelDuplicate();this.tools.release();this.gameReady=false;}
   returnToMaps(){
@@ -249,7 +276,7 @@ export class App {
   }
 
   updateSettings(settings){
-    this.settings=settings;this.player.setCameraDistance(settings.cameraDistance);this.player.setLookSensitivity(settings.cameraSensitivity||1.15);this.physics.setSettings(settings);this.audio.update(settings);this.world.applyQuality(settings);if(!!settings.antialias!==this.antialiasApplied)this.ui.toast('Сглаживание применится после перезапуска игры.');
+    this.settings=settings;this.input.setBindings(settings.keyBindings||{});this.player.setCameraDistance(settings.cameraDistance);this.player.setLookSensitivity(settings.cameraSensitivity||1.15);this.physics.setSettings(settings);this.audio.update(settings);this.world.applyQuality(settings);if(!!settings.antialias!==this.antialiasApplied)this.ui.toast('Сглаживание применится после перезапуска игры.');
     if(settings.showFPS)this.ui.setFps(this.fps);this.ui.setStats({objects:this.world.props.length,map:this.currentMap,nexbots:this.nexbots.items.length});
   }
   applySettings(){this.world.applyQuality(this.settings);this.physics.setSettings(this.settings);}
@@ -260,7 +287,7 @@ export class App {
   animate(now){
     requestAnimationFrame(this.animate);
     const dt=Math.min(.05,Math.max(.001,(now-this.lastFrame)/1000));this.lastFrame=now;this.elapsed+=dt;
-    if(this.gameReady&&!this.paused){this.player.update(dt);this.avatar.update(dt,this.player,this.input.getMovement());this.physics.update(dt);this.tools.update();this.nexbots.update(dt);this.weapon.update(dt);if(this.player.downed&&!this.paused){this.pause();this.ui.toast('Здоровье закончилось — возродись через паузу');}if(this.elapsed-this.lastSeatCheck>.25){this.lastSeatCheck=this.elapsed;this.ui.setSitAvailability(!!this.world.findNearbySeat(this.player.position,2.5)||this.player.sitting);}}
+    if(this.gameReady&&!this.paused){this.physics.update(dt);this.player.update(dt);this.avatar.update(dt,this.player,this.input.getMovement());this.tools.update(dt);this.nexbots.update(dt);this.weapon.update(dt);if(this.player.downed&&!this.paused){this.pause();this.ui.toast('Здоровье закончилось — выбери «Переродиться» в паузе');}if(this.elapsed-this.lastSeatCheck>.25){this.lastSeatCheck=this.elapsed;this.ui.setSitAvailability(!!this.world.findNearbySeat(this.player.position,2.5)||this.player.sitting);}}
     else if(this.ui.activeScreen!=='game-screen'){}
     if(!this.paused)this.world.update(dt);
     if(this.ui.activeScreen==='main-menu'){

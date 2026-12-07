@@ -166,59 +166,71 @@ export class WorldManager {
   }
 
   async addProp(key,position,options={}) {
-    const meta=PROP_LIBRARY.find(p=>p.key===key); if(!meta)throw new Error(`Unknown prop: ${key}`);
+    const meta=PROP_LIBRARY.find(p=>p.key===key);
+    if(!meta)throw new Error(`Unknown model: ${key}`);
     if(meta.special==='spawnpoint')throw new Error('Место спавна размещается как специальный маркер');
-    const model=await this.getModel(key); const root=new THREE.Group(); root.add(model); root.name=meta.label;
-    root.updateMatrixWorld(true);
-    const rawBox=new THREE.Box3().setFromObject(model); const rawSize=rawBox.getSize(new THREE.Vector3());
-    if(rawBox.isEmpty() || !Number.isFinite(rawSize.x+rawSize.y+rawSize.z) || Math.max(rawSize.x,rawSize.y,rawSize.z)<.001) {
-      throw new Error(`Модель ${key} не содержит видимой геометрии`);
-    }
-    const target=options.scale??meta.scale??1.1;
-    const factor=target/(Math.max(rawSize.x,rawSize.y,rawSize.z)||1);
+    const safePosition={x:Number.isFinite(Number(position?.x))?Number(position.x):0,y:Number.isFinite(Number(position?.y))?Math.max(0,Number(position.y)):0,z:Number.isFinite(Number(position?.z))?Number(position.z):0};
+    const model=await this.getModel(key);
+    const root=new THREE.Group();root.add(model);root.name=meta.label;root.updateMatrixWorld(true);
+    const rawBox=new THREE.Box3().setFromObject(model);const rawSize=rawBox.getSize(new THREE.Vector3());
+    if(rawBox.isEmpty()||!Number.isFinite(rawSize.x+rawSize.y+rawSize.z)||Math.max(rawSize.x,rawSize.y,rawSize.z)<.001)throw new Error(`Модель ${key} не содержит видимой геометрии`);
+    const target=THREE.MathUtils.clamp(Number(options.scale??meta.scale??1.1)||1.1,.05,8);
+    const factor=target/Math.max(rawSize.x,rawSize.y,rawSize.z,1e-5);
     model.scale.multiplyScalar(factor);model.updateMatrixWorld(true);
     const scaledBox=new THREE.Box3().setFromObject(model);const center=scaledBox.getCenter(new THREE.Vector3());
     model.position.x-=center.x;model.position.y-=scaledBox.min.y;model.position.z-=center.z;
-    root.position.set(Number(position.x)||0,Math.max(0,Number(position.y)||0),Number(position.z)||0);
-    root.rotation.set(options.rx||0,options.ry||0,options.rz||0);root.updateMatrixWorld(true);
+    root.position.set(safePosition.x,safePosition.y,safePosition.z);
+    root.rotation.set(Number(options.rx)||0,Number(options.ry)||0,Number(options.rz)||0);root.updateMatrixWorld(true);
     let finalBox=new THREE.Box3().setFromObject(root);
-    if(finalBox.min.y<0){root.position.y-=finalBox.min.y;root.updateMatrixWorld(true);finalBox=new THREE.Box3().setFromObject(root);}
-    const finalSize=finalBox.getSize(new THREE.Vector3());
-    const halfX=Math.max(.12,finalSize.x*.5),halfZ=Math.max(.12,finalSize.z*.5);
+    if(finalBox.min.y<0){root.position.y-=finalBox.min.y;root.updateMatrixWorld(true);finalBox.setFromObject(root);}
+    let finalSize=finalBox.getSize(new THREE.Vector3());
+    if(!Number.isFinite(finalSize.x+finalSize.y+finalSize.z)||Math.max(finalSize.x,finalSize.y,finalSize.z)>18)throw new Error(`Модель ${key} слишком большая или имеет некорректные размеры`);
+    const halfX=Math.max(.08,finalSize.x*.5),halfZ=Math.max(.08,finalSize.z*.5);
     root.position.x=THREE.MathUtils.clamp(root.position.x,-this.worldHalf+halfX+.2,this.worldHalf-halfX-.2);
     root.position.z=THREE.MathUtils.clamp(root.position.z,-this.worldHalf+halfZ+.2,this.worldHalf-halfZ-.2);
-    root.updateMatrixWorld(true);
+    root.updateMatrixWorld(true);finalBox.setFromObject(root);finalSize=finalBox.getSize(new THREE.Vector3());
+    const physicsEnabled=options.physicsEnabled??false;
+    const mass=THREE.MathUtils.clamp(Number(meta.mass)||Math.max(.2,finalSize.x*finalSize.y*finalSize.z*12),.2,500);
     root.userData={
       id:options.id||crypto.randomUUID?.()||`${Date.now()}_${Math.random()}`,kind:'prop',modelKey:key,label:meta.label,
-      physicsEnabled:options.physicsEnabled??false,frozen:options.frozen??!(options.physicsEnabled??false),velocity:new THREE.Vector3(),
-      halfX,halfZ,height:Math.max(.12,finalSize.y),bottomOffset:finalBox.min.y-root.position.y,mass:Number(meta.mass)||Math.max(.2,finalSize.x*finalSize.y*finalSize.z*12),
-      seat:!!meta.seat,seatTopY:meta.seat?Math.min(.95,Math.max(.35,finalSize.y*.72)):null,targetScale:target
+      physicsEnabled,frozen:options.frozen??false,velocity:new THREE.Vector3(),angularVelocity:new THREE.Vector3(),sleeping:false,
+      halfX,halfZ,height:Math.max(.12,finalSize.y),bottomOffset:finalBox.min.y-root.position.y,
+      mass,seat:!!meta.seat,seatTopY:meta.seat?THREE.MathUtils.clamp(finalSize.y*(meta.seatTopRatio||.72),.35,1.25):null,
+      targetScale:target
     };
-    // Place the model on the highest surface under its actual footprint.
-    const supportY=Math.max(0,Number(position.y)||0,this.getSupportHeightForBox(root.position.x,root.position.z,halfX,halfZ));
-    root.position.y=supportY-(root.userData.bottomOffset||0);
+    const supportY=Math.max(0,safePosition.y,this.getSupportHeightForBox(root.position.x,root.position.z,halfX,halfZ));
+    root.position.y=supportY-(root.userData.bottomOffset||0)+(physicsEnabled ? .06 : 0);
     root.updateMatrixWorld(true);
-    this.scene.add(root); this.props.push(root); return root;
+    this.scene.add(root);this.props.push(root);return root;
   }
 
   registerClone(clone,key,options={}) {
     const id=crypto.randomUUID?.()||`${Date.now()}_${Math.random()}`;
-    const box=new THREE.Box3().setFromObject(clone);const size=box.getSize(new THREE.Vector3());
-    clone.userData={...options,id,kind:'prop',modelKey:key,label:options.label||key,velocity:new THREE.Vector3(),physicsEnabled:!!options.physicsEnabled,frozen:!options.physicsEnabled,
-      halfX:options.halfX??Math.max(.12,size.x*.5),halfZ:options.halfZ??Math.max(.12,size.z*.5),height:options.height??Math.max(.12,size.y),bottomOffset:options.bottomOffset??(box.min.y-clone.position.y)};
+    clone.updateMatrixWorld(true);const box=new THREE.Box3().setFromObject(clone);const size=box.getSize(new THREE.Vector3());
+    clone.userData={...options,id,kind:'prop',modelKey:key,label:options.label||key,velocity:new THREE.Vector3(),angularVelocity:new THREE.Vector3(),sleeping:false,
+      physicsEnabled:!!options.physicsEnabled,frozen:!!options.frozen,
+      halfX:options.halfX??Math.max(.08,size.x*.5),halfZ:options.halfZ??Math.max(.08,size.z*.5),height:options.height??Math.max(.12,size.y),bottomOffset:options.bottomOffset??(box.min.y-clone.position.y)};
     this.scene.add(clone);this.props.push(clone);return clone;
   }
 
   removeProp(root){const i=this.props.indexOf(root);if(i>=0)this.props.splice(i,1);this.scene.remove(root);}
   getProp(id){return this.props.find(p=>p.userData.id===id);}
 
+  getPropBounds(obj,target=new THREE.Box3()) {
+    obj.updateMatrixWorld(true);
+    return target.setFromObject(obj);
+  }
+
   getBlockingProp(pos,radius,height) {
+    const playerMin=pos.y+.06,playerMax=pos.y+height-.04;
     for(const obj of this.props){
       const d=obj.userData;if(!d||d.kind!=='prop'||d.held||d.ghost)continue;
-      const minY=obj.position.y+(d.bottomOffset||0),maxY=minY+(d.height||1);
-      // Standing exactly on an object's upper face is not a side collision.
-      if(pos.y>=maxY-.025 || pos.y+height<=minY+.015)continue;
-      if(Math.abs(pos.x-obj.position.x)<(d.halfX||.5)+radius&&Math.abs(pos.z-obj.position.z)<(d.halfZ||.5)+radius)return obj;
+      const box=this.getPropBounds(obj,new THREE.Box3());
+      if(playerMin>=box.max.y-.025||playerMax<=box.min.y+.015)continue;
+      const closestX=THREE.MathUtils.clamp(pos.x,box.min.x,box.max.x);
+      const closestZ=THREE.MathUtils.clamp(pos.z,box.min.z,box.max.z);
+      const dx=pos.x-closestX,dz=pos.z-closestZ;
+      if(dx*dx+dz*dz<radius*radius)return obj;
     }
     return null;
   }
@@ -229,38 +241,66 @@ export class WorldManager {
     let support=0;
     for(const obj of this.props){
       const d=obj.userData;if(!d||d.kind!=='prop'||d.held||d.ghost)continue;
-      const halfX=Math.max(.12,d.halfX||.5),halfZ=Math.max(.12,d.halfZ||.5);
-      if(Math.abs(x-obj.position.x)>halfX+radius*.45 || Math.abs(z-obj.position.z)>halfZ+radius*.45)continue;
-      const top=obj.position.y+(d.bottomOffset||0)+(d.height||1);
-      if(top<=maxTop+.025 && top>support)support=top;
+      const box=this.getPropBounds(obj,new THREE.Box3());
+      const closestX=THREE.MathUtils.clamp(x,box.min.x,box.max.x);
+      const closestZ=THREE.MathUtils.clamp(z,box.min.z,box.max.z);
+      const dx=x-closestX,dz=z-closestZ;
+      if(dx*dx+dz*dz>radius*radius*1.8)continue;
+      if(box.max.y<=maxTop+.08&&box.max.y>support)support=box.max.y;
     }
-    return support;
+    return Math.max(0,support);
   }
 
+  getCeilingHeightAt(x,z,radius,headMin,headMax) {
+    let ceiling=Infinity;
+    for(const obj of this.props){
+      const d=obj.userData;if(!d||d.kind!=='prop'||d.held||d.ghost)continue;
+      const box=this.getPropBounds(obj,new THREE.Box3());
+      const closestX=THREE.MathUtils.clamp(x,box.min.x,box.max.x);
+      const closestZ=THREE.MathUtils.clamp(z,box.min.z,box.max.z);
+      const dx=x-closestX,dz=z-closestZ;
+      if(dx*dx+dz*dz>radius*radius*1.8)continue;
+      if(box.min.y>=headMin-.035&&box.min.y<=headMax+.025)ceiling=Math.min(ceiling,box.min.y);
+    }
+    return ceiling;
+  }
 
   getSupportHeightForBox(x,z,halfX,halfZ,exclude=null) {
     let support=0;
     for(const obj of this.props){
       if(obj===exclude)continue;
       const d=obj.userData;if(!d||d.kind!=='prop'||d.held||d.ghost)continue;
-      if(Math.abs(x-obj.position.x)>=halfX+(d.halfX||.5) || Math.abs(z-obj.position.z)>=halfZ+(d.halfZ||.5))continue;
-      const top=obj.position.y+(d.bottomOffset||0)+(d.height||1);
-      if(top>support)support=top;
+      const box=this.getPropBounds(obj,new THREE.Box3());
+      if(x+halfX<=box.min.x||x-halfX>=box.max.x||z+halfZ<=box.min.z||z-halfZ>=box.max.z)continue;
+      if(box.max.y>support)support=box.max.y;
     }
     return support;
   }
 
   findNearbySeat(pos,maxDistance=2.1) {
     let best=null,bestD=maxDistance;
-    for(const obj of this.props){if(!obj.userData?.seat)continue;const d=Math.hypot(obj.position.x-pos.x,obj.position.z-pos.z);if(d<bestD){best=obj;bestD=d;}}
+    for(const obj of this.props){
+      if(!obj.userData?.seat)continue;
+      const box=this.getPropBounds(obj,new THREE.Box3());
+      const dx=Math.max(box.min.x-pos.x,0,pos.x-box.max.x);
+      const dz=Math.max(box.min.z-pos.z,0,pos.z-box.max.z);
+      const seatTop=obj.position.y+(obj.userData.seatTopY||.72);
+      const vertical=Math.abs((pos.y+.72)-seatTop);
+      const d=Math.hypot(dx,dz);
+      if(vertical<1.35&&d<bestD){best=obj;bestD=d;}
+    }
     return best;
   }
 
   setEnvironment(values={}) {
-    this.environment={...this.environment,...values}; const t=this.environment.time??.35; const angle=t*Math.PI*2-Math.PI/2;
-    const daylight=Math.max(0,Math.sin(angle)*.85+.15);
-    if(this.environment.dayCycle){this.sunLight.position.set(Math.cos(angle)*90,Math.sin(angle)*100,35);this.sunLight.intensity=.12+daylight*1.5;this.hemiLight.intensity=.25+daylight*.9;this.skyMaterial.uniforms.dayMix.value=THREE.MathUtils.clamp(daylight*1.25,0,1);}
-    else{this.sunLight.intensity=this.environment.sunIntensity??1.2;this.hemiLight.intensity=.85;this.skyMaterial.uniforms.dayMix.value=1;}
+    this.environment={...this.environment,...values};
+    const t=THREE.MathUtils.clamp(Number(this.environment.time??.35),0,1);
+    const angle=t*Math.PI*2-Math.PI/2;
+    const daylight=THREE.MathUtils.clamp(Math.sin(angle)*.85+.15,0,1);
+    this.sunLight.position.set(Math.cos(angle)*90,Math.sin(angle)*100,35);
+    this.sunLight.intensity=.10+daylight*1.52;
+    this.hemiLight.intensity=.22+daylight*.92;
+    this.skyMaterial.uniforms.dayMix.value=THREE.MathUtils.clamp(daylight*1.25,0,1);
     this.sunLight.castShadow=this.environment.shadows??true;
     if(this.environment.fog===false)this.scene.fog=null;else if(!this.scene.fog)this.scene.fog=new THREE.Fog(this.fogColor,95,235);else this.scene.fog.color.setHex(this.fogColor);
   }

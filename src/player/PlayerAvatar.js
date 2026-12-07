@@ -5,55 +5,33 @@ import { APP } from '../config.js';
 export class PlayerAvatar {
   constructor(world,player,ui){
     this.world=world;this.player=player;this.ui=ui;this.loader=new GLTFLoader();
-    this.visible=false;this.blueprintVisible=true;this.weaponVisible=false;
+    this.visible=false;this.blueprintVisible=false;this.weaponVisible=false;this.activeItem='hands';
     this.root=new THREE.Group();this.root.name='ZeroBrick_Player';
-    this.body=new THREE.Group();this.root.add(this.body);this.world.scene.add(this.root);
+    this.body=new THREE.Group();this.root.add(this.body); // third-person body is intentionally not added to the scene
     this.rightHand=null;this.weaponThird=null;this.blueprintThird=null;this.muzzle=null;
     this.fpRig=new THREE.Group();this.fpRig.name='FirstPersonHands';
     this.world.scene.add(this.player.camera);
     this.player.camera.add(this.fpRig);
-    this.buildBody();this.buildFirstPersonArms();
+    this.buildFirstPersonArms();
     this.fpRig.visible=false;this.root.visible=false;
     this.loadHeldItems();
   }
   material(color,roughness=.82){return new THREE.MeshStandardMaterial({color,roughness,metalness:.04});}
   mesh(geometry,material,parent,position){const o=new THREE.Mesh(geometry,material);o.position.set(...position);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
-  buildBody(){
-    const jacket=this.material(0x435b3d),pants=this.material(0x303d31),boots=this.material(0x171d18),skin=this.material(0xb98d6a),belt=this.material(0x242b22);
-    this.mesh(new THREE.BoxGeometry(.48,.72,.30),jacket,this.body,[0,1.23,0]);
-    this.mesh(new THREE.BoxGeometry(.46,.20,.31),belt,this.body,[0,.83,0]);
-    const head=this.mesh(new THREE.SphereGeometry(.19,12,10),skin,this.body,[0,1.80,0]);head.scale.set(.88,1.08,.92);
-    this.mesh(new THREE.BoxGeometry(.24,.10,.23),jacket,this.body,[0,2.00,0]);
-    this.leftArm=new THREE.Group();this.rightArm=new THREE.Group();this.leftLeg=new THREE.Group();this.rightLeg=new THREE.Group();
-    this.body.add(this.leftArm,this.rightArm,this.leftLeg,this.rightLeg);
-    this.mesh(new THREE.CapsuleGeometry(.105,.43,3,7),jacket,this.leftArm,[0,-.25,0]);
-    this.mesh(new THREE.CapsuleGeometry(.105,.43,3,7),jacket,this.rightArm,[0,-.25,0]);
-    this.mesh(new THREE.SphereGeometry(.105,10,8),skin,this.leftArm,[0,-.53,-.015]);
-    this.mesh(new THREE.SphereGeometry(.105,10,8),skin,this.rightArm,[0,-.53,-.015]);
-    this.leftArm.position.set(-.31,1.48,0);this.rightArm.position.set(.31,1.48,0);
-    this.mesh(new THREE.CapsuleGeometry(.125,.50,3,7),pants,this.leftLeg,[0,-.35,0]);
-    this.mesh(new THREE.CapsuleGeometry(.125,.50,3,7),pants,this.rightLeg,[0,-.35,0]);
-    this.mesh(new THREE.BoxGeometry(.25,.13,.42),boots,this.leftLeg,[0,-.68,-.07]);
-    this.mesh(new THREE.BoxGeometry(.25,.13,.42),boots,this.rightLeg,[0,-.68,-.07]);
-    this.leftLeg.position.set(-.14,.72,0);this.rightLeg.position.set(.14,.72,0);
-    this.rightHand=new THREE.Group();this.rightHand.position.set(.0,-.53,-.02);this.rightArm.add(this.rightHand);
-    this.weaponThird=new THREE.Group();this.weaponThird.position.set(.02,-.08,-.10);this.weaponThird.rotation.set(0,Math.PI,0);this.rightHand.add(this.weaponThird);
-    this.blueprintThird=this.makeBlueprint();this.blueprintThird.position.set(.08,-.10,-.07);this.rightHand.add(this.blueprintThird);
-  }
   buildFirstPersonArms(){
     const sleeve=this.material(0x40593b),skin=this.material(0xb98d6a),seam=this.material(0x263525);
     this.fpRig.position.set(0,0,0);
     const makeArm=(x,y,z,rot)=>{
       const g=new THREE.Group();g.position.set(x,y,z);g.rotation.z=rot;this.fpRig.add(g);
-      const upper=this.mesh(new THREE.CapsuleGeometry(.064,.28,3,8),sleeve,g,[0,-.02,0]);upper.rotation.z=.18;
-      this.mesh(new THREE.CylinderGeometry(.065,.065,.065,10),seam,g,[0,-.205,0]);
-      const hand=this.mesh(new THREE.SphereGeometry(.059,10,8),skin,g,[0,-.275,-.05]);hand.scale.set(1,.82,1.12);
+      const upper=this.mesh(new THREE.CapsuleGeometry(.052,.26,3,8),sleeve,g,[0,-.02,0]);upper.rotation.z=.18;
+      this.mesh(new THREE.CylinderGeometry(.053,.053,.06,10),seam,g,[0,-.205,0]);
+      const hand=this.mesh(new THREE.SphereGeometry(.048,10,8),skin,g,[0,-.275,-.05]);hand.scale.set(1,.82,1.12);
       return g;
     };
-    this.fpLeftArm=makeArm(-.265,-.30,-.43,.32);
-    this.fpRightArm=makeArm(.265,-.30,-.40,-.30);
-    this.fpWeaponMount=new THREE.Group();this.fpWeaponMount.position.set(.18,-.29,-.70);this.fpWeaponMount.rotation.set(0,0,0);this.fpRig.add(this.fpWeaponMount);
-    this.fpBlueprint=this.makeBlueprint();this.fpBlueprint.position.set(-.34,-.27,-.72);this.fpBlueprint.rotation.set(.05,.12,-.10);this.fpRig.add(this.fpBlueprint);
+    this.fpLeftArm=makeArm(-.235,-.32,-.46,.20);
+    this.fpRightArm=makeArm(.235,-.32,-.46,-.20);
+    this.fpWeaponMount=new THREE.Group();this.fpWeaponMount.position.set(.055,-.365,-.72);this.fpWeaponMount.rotation.set(0,0,0);this.fpRig.add(this.fpWeaponMount);
+    this.fpBlueprint=this.makeBlueprint();this.fpBlueprint.position.set(0,-.34,-.78);this.fpBlueprint.rotation.set(.02,0,0);this.fpBlueprint.scale.setScalar(1.48);this.fpRig.add(this.fpBlueprint);
   }
   makeBlueprint(){
     const g=new THREE.Group();g.name='HandheldBlueprint';return g;
@@ -81,39 +59,44 @@ export class PlayerAvatar {
     if(this.heldItemsLoading)return;this.heldItemsLoading=true;
     try{
       const gltf=await this.loader.loadAsync(`${APP.assetRoot}models/vintar.glb`);
-      const first=this.fitItem(gltf.scene,.62),third=first.clone(true);
-      first.rotation.set(0,Math.PI,0);third.rotation.set(0,0,0);
-      this.fpWeaponMount.add(first);this.weaponThird.add(third);
-      this.muzzle=new THREE.Object3D();this.muzzle.position.set(0,0,.34);first.add(this.muzzle);
+      const first=this.fitItem(gltf.scene,.68);
+      // In the supplied GLB the barrel/muzzle is on local -Z; keep the model unflipped so it points away from the camera.
+      first.rotation.set(0,0,0);first.position.set(0,.015,0);
+      this.fpWeaponMount.add(first);
+      this.muzzle=new THREE.Object3D();this.muzzle.position.set(0,0,-.34);first.add(this.muzzle);
     }catch(error){console.warn('User Vintar asset unavailable:',error);}
     try{
-      const gltf=await this.loader.loadAsync(`${APP.assetRoot}models/chertesh.glb`);
-      const first=this.fitItem(gltf.scene,.34),third=first.clone(true);
-      first.position.set(0,0,0);first.rotation.set(.1,.05,-.12);
-      third.position.set(0,0,0);third.rotation.set(Math.PI/2,0,Math.PI/2);
-      this.fpBlueprint.add(first);this.blueprintThird.add(third);
-    }catch(error){console.warn('Blueprint model unavailable; using simple in-game blueprint.',error);this.addFallbackBlueprint(this.fpBlueprint);this.addFallbackBlueprint(this.blueprintThird);}
+      const blueprintModel=await this.world.getModel('chertesh'); // uses the exact same texture/material path as the spawned prop
+      const first=this.fitItem(blueprintModel,.48);
+      first.position.set(0,0,0);first.rotation.set(.1,.05,-.04);
+      this.fpBlueprint.add(first);
+    }catch(error){console.warn('Blueprint model unavailable; using simple in-game blueprint.',error);this.addFallbackBlueprint(this.fpBlueprint);}
     this.syncHeldVisibility();this.heldItemsLoading=false;
   }
   syncHeldVisibility(){
-    const first=this.player.cameraMode==='first';
-    const showWeapon=this.visible&&this.weaponVisible;
-    const showBlueprint=this.visible&&this.blueprintVisible&&!this.weaponVisible;
-    // Only one held-item rig is visible at a time: camera rig in 1P, body rig in 3P.
-    this.fpWeaponMount.visible=first&&showWeapon;
-    this.fpBlueprint.visible=first&&showBlueprint;
-    this.weaponThird.visible=!first&&showWeapon;
-    this.blueprintThird.visible=!first&&showBlueprint;
+    this.fpWeaponMount.visible=this.visible&&this.weaponVisible;
+    this.fpBlueprint.visible=this.visible&&this.blueprintVisible&&!this.weaponVisible;
+    // Arms remain visible in the default empty-hands mode and support either held item.
+    const weapon=this.weaponVisible,blueprint=this.blueprintVisible&&!weapon;
+    if(this.fpLeftArm&&this.fpRightArm){
+      // In weapon mode each forearm ends at a separate grip point on the rifle.
+      // Arm-end hand meshes, rather than separate floating hand props, are aligned to the held item's two grip points.
+      this.fpLeftArm.position.set(weapon?.09:blueprint?-.305:-.205,weapon?-.265:blueprint?-.267:-.32,weapon?-.82:blueprint?-.50:-.46);
+      this.fpRightArm.position.set(weapon?-.01:blueprint?.305:.205,weapon?-.265:blueprint?-.267:-.32,weapon?-.55:blueprint?-.50:-.46);
+      this.fpLeftArm.rotation.x=weapon?.86:blueprint?1.02:0;
+      this.fpRightArm.rotation.x=weapon?.86:blueprint?1.02:0;
+    }
   }
-  setVisible(value){this.visible=!!value;this.root.visible=this.visible;this.syncViewMode();}
-  setBlueprintVisible(value){this.blueprintVisible=!!value;this.syncHeldVisibility();}
-  setWeaponVisible(value){this.weaponVisible=!!value;this.syncHeldVisibility();}
+  setVisible(value){this.visible=!!value;this.root.visible=false;this.syncViewMode();}
+  setEmptyHands(){this.activeItem='hands';this.weaponVisible=false;this.blueprintVisible=false;this.syncHeldVisibility();}
+  setBlueprintVisible(value){this.activeItem=value?'blueprint':'hands';this.blueprintVisible=!!value;this.weaponVisible=false;this.syncHeldVisibility();}
+  setWeaponVisible(value){this.activeItem=value?'weapon':'hands';this.weaponVisible=!!value;this.blueprintVisible=false;this.syncHeldVisibility();}
   syncViewMode(){
-    const first=this.player.cameraMode==='first';
-    this.body.visible=this.visible&&!first;
-    this.fpRig.visible=this.visible&&first;
+    this.body.visible=false;
+    this.fpRig.visible=this.visible;
     this.syncHeldVisibility();
   }
+
   getMuzzlePosition(out=new THREE.Vector3()){
     if(this.muzzle){this.player.camera.updateMatrixWorld(true);return this.muzzle.getWorldPosition(out);}
     return out.copy(this.player.position).add(new THREE.Vector3(0,1.35,0));
@@ -127,7 +110,7 @@ export class PlayerAvatar {
     if(this.rightLeg)this.rightLeg.rotation.x=-swing;
     if(this.leftArm)this.leftArm.rotation.x=-swing*.65;
     if(this.rightArm)this.rightArm.rotation.x=swing*.65;
-    if(player.sitting){this.leftLeg.rotation.x=-1.15;this.rightLeg.rotation.x=-1.15;}
+    if(player.sitting&&this.leftLeg&&this.rightLeg){this.leftLeg.rotation.x=-1.15;this.rightLeg.rotation.x=-1.15;}
     this.syncViewMode();
   }
 }

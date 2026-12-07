@@ -299,8 +299,6 @@ input[type=range]{touch-action:pan-x;cursor:pointer}
 #menu-nickname-input:focus{border-color:#b2cd88;box-shadow:0 0 0 2px rgba(178,205,136,.1)}
 .account-editor .account-meta small{font-size:8px;color:#9eae9c}
 .profile-save-btn{width:30px;height:30px;border-radius:8px;background:#839e5d;color:#10190f;font-size:17px;font-weight:900}
-.camera-mode-btn{min-width:42px;font-size:10px;font-weight:800;letter-spacing:.03em}
-.camera-mode-btn.active{background:#7f9e5b;color:#10180e;border-color:#c7e29e}
 /* Keep the spawn window entirely inside the visible viewport on all screens. */
 #spawn-panel.overlay-panel{position:fixed;left:50%;right:auto;top:calc(env(safe-area-inset-top,0px) + 10px);bottom:calc(env(safe-area-inset-bottom,0px) + 10px);transform:translateX(-50%);width:min(1160px,calc(100vw - 24px));height:auto;max-height:none;min-height:0;overflow:hidden;}
 #spawn-panel .spawn-content{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding-bottom:max(12px,env(safe-area-inset-bottom,0px));}
@@ -347,4 +345,74 @@ input[type=range]{touch-action:pan-x;cursor:pointer}
   .health-widget{top:102px;width:128px}
   #tool-dock.tool-dock:not(.hidden){top:150px;bottom:calc(env(safe-area-inset-bottom,0px) + 106px);width:88px;gap:4px;padding:5px}
   #tool-dock button{min-height:28px;font-size:7px;padding:4px 3px}
+}
+
+
+/* ZeroBrick v0.3.10: compact controls, no invisible full-screen touch strip. */
+#game-hud .hud-bottom-left,#game-hud .hud-bottom-right{pointer-events:auto;z-index:14}
+#game-hud .hud-top-right{z-index:14}
+.touch-look{left:33%;right:25%;top:23%;bottom:25%;z-index:1;pointer-events:auto;touch-action:none}
+.spawn-fab{padding:7px 9px;border-radius:9px;gap:7px;font-size:10px}
+.spawn-fab .btn-symbol,.spawn-fab span{font-size:12px}
+.spawn-fab b{font-size:9px}
+.action-round{width:32px;height:32px;min-width:32px;min-height:32px;border-radius:9px;font-size:14px}
+.hud-btn{min-width:30px;min-height:30px;padding:5px 7px;font-size:12px;border-radius:8px}
+.mobile-actions{grid-template-columns:56px 56px;grid-template-rows:40px 44px;gap:5px}
+.touch-btn{min-height:40px;border-radius:10px;font-size:8px}
+#mobile-jump{font-size:18px}
+.mobile-combat .combat-btn{min-width:54px;min-height:40px;padding:6px 8px;font-size:8px}
+#spawn-panel .spawn-tab{min-height:32px;padding:7px 9px;font-size:9px}
+#spawn-panel .close-overlay{width:30px;height:30px}
+#tool-dock button{min-height:32px;padding:5px 5px;font-size:8px}
+.keybindings-panel .panel-heading{align-items:flex-start}
+.keybindings-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.keybind-row{display:flex;align-items:center;justify-content:space-between;gap:7px;padding:6px 8px;border:1px solid rgba(191,220,167,.09);border-radius:8px;background:rgba(9,17,11,.24);font-size:10px;color:#c5d0c0}
+.keybind-btn{min-width:48px;padding:6px 8px;border:1px solid rgba(183,223,119,.25);border-radius:7px;background:#1a2b1d;color:#e7efdf;font-size:9px;font-weight:800}
+.keybind-btn:focus{outline:2px solid #b7df77}
+.nexbot-form output{display:block;color:#c9e5a6;font-size:10px;margin-top:4px}
+.nexbot-form input[type=range]{width:100%;accent-color:#9bc85a}
+@media(max-width:650px){
+  .touch-look{left:34%;right:27%;top:25%;bottom:28%}
+  .hud-bottom-left{left:10px;top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 14px)}
+  .hud-bottom-right{right:9px;top:62px;gap:5px}
+  .spawn-fab{padding:6px 8px}
+  .action-round{width:30px;height:30px;min-width:30px;min-height:30px}
+  .keybindings-list{grid-template-columns:1fr}
+}
+@media(orientation:landscape) and (max-height:500px){
+  .touch-look{top:18%;bottom:24%}
+  .hud-bottom-left{bottom:8px}
+  .hud-bottom-right{top:52px}
+  .mobile-actions{grid-template-columns:50px 50px;grid-template-rows:36px 38px}
+  .touch-btn{min-height:36px}
+}
+
+/* Compact weapon action row */
+.weapon-actions{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.weapon-actions button{min-height:32px;padding:7px 10px;font-size:9px}
+@media(max-width:650px){.weapon-actions{display:grid;grid-template-columns:1fr 1fr}.weapon-actions button{padding:6px 5px;font-size:8px}}
+
+
+/* ZeroBrick v0.3.12: compact visual buttons across menus and overlays. */
+.primary-btn,.menu-btn,.outline-btn,.text-btn,.back-btn,.danger-btn,.save-btn,.profile-save-btn{padding:9px 12px;min-height:34px;border-radius:9px;font-size:10px;gap:8px}
+.main-actions{gap:7px}
+.main-actions .btn-symbol{width:27px;height:27px;font-size:13px}
+.page-header button,.single-menu-action button{min-height:34px;padding:8px 11px;font-size:9px}
+.modal-card button,.overlay-panel button{font-size:9px}
+@media(max-width:650px){
+  .primary-btn,.menu-btn,.outline-btn,.text-btn,.back-btn,.danger-btn,.save-btn{padding:7px 9px;min-height:30px;font-size:9px;border-radius:8px}
+  .main-actions{gap:6px}
+  .main-actions .btn-symbol{width:24px;height:24px;font-size:12px}
+  .page-header button,.single-menu-action button{min-height:30px;padding:6px 8px;font-size:8px}
+}
+
+/* Compact mobile hit controls while keeping clear spacing between touch zones. */
+@media(max-width:650px){
+  .hud-btn{width:28px;height:28px;min-width:28px;min-height:28px;padding:3px;font-size:12px}
+  .action-round{width:28px;height:28px;min-width:28px;min-height:28px;padding:3px;font-size:12px;border-radius:8px}
+  .touch-btn{height:36px;min-height:36px;padding:4px 5px;font-size:7px;border-radius:8px}
+  .mobile-actions{grid-template-columns:48px 48px;grid-template-rows:34px 36px;gap:4px}
+  #mobile-jump{font-size:17px}
+  .mobile-combat .combat-btn{min-width:46px;min-height:34px;padding:4px 6px;font-size:7px}
+  #tool-dock button{min-height:28px;padding:4px 4px;font-size:7px}
 }

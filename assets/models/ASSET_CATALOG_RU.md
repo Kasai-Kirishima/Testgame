@@ -18,7 +18,6 @@
 | `podon.glb` | Поддон | Стройка |
 | `pokriska.glb` | Покрышка | Улица |
 | `StylGorizont.glb` | Стальной элемент | Стройка |
-| `Urna.glb` | Урна | Улица |
 | `Vedro.glb` | Ведро | Улица |
 | `zagrasdienei.glb` | Заграждение | Улица |
 | `Tabytretfulkrep.fbx` | Табурет для сидения | Мебель |
