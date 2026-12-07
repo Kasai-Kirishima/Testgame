@@ -1,0 +1,9 @@
+{
+  "name": "zerobrick",
+  "version": "0.3.19",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:input": "node --test tests/*.test.mjs"
+  }
+}

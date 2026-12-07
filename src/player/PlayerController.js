@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { resolveMovementState, advanceStamina } from './MovementRules.js';
 
 export class PlayerController {
   constructor(camera,world,input){
@@ -8,7 +9,7 @@ export class PlayerController {
     this.walkSpeed=5.2;this.runSpeed=8.1;this.crouchSpeed=2.5;this.jumpPower=9.1;this.gravity=9.81;
     this.active=false;this.cameraDistance=5.2;this.cameraMode='first';this.lookSensitivity=1.15;
     this.sitting=false;this.currentSeat=null;this.aiming=false;this.defaultFov=camera.fov||75;this.recoilKick=0;
-    this.maxHealth=100;this.health=this.maxHealth;this.downed=false;this.fallPeakY=0;this.fallStartY=0;this.onHealthChange=null;this.onVoidRecovery=null;this.voidRecoveryCooldown=0;
+    this.maxHealth=100;this.health=this.maxHealth;this.maxStamina=100;this.stamina=this.maxStamina;this.staminaDrain=30;this.staminaRegen=22;this.isSprinting=false;this.onStaminaChange=null;this._lastStaminaBucket=100;this.downed=false;this.fallPeakY=0;this.fallStartY=0;this.onHealthChange=null;this.onVoidRecovery=null;this.voidRecoveryCooldown=0;
     this.cameraTarget=new THREE.Vector3();this.cameraDirection=new THREE.Vector3();this.updateCamera();
   }
   reset(spawn={x:0,y:0,z:12}){
@@ -16,7 +17,7 @@ export class PlayerController {
     const supportY=this.world.getGroundHeightAt(sx,sz,this.radius,Infinity);
     this.position.set(sx,Math.max(0,supportY)+.015,sz);
     this.velocityY=0;this.yaw=0;this.pitch=0;this.grounded=true;this.height=1.72;this.voidRecoveryCooldown=0;
-    this.health=this.maxHealth;this.downed=false;this.fallPeakY=this.position.y;this.fallStartY=this.position.y;this.onHealthChange?.(this.health,this.maxHealth);
+    this.health=this.maxHealth;this.stamina=this.maxStamina;this.isSprinting=false;this._lastStaminaBucket=100;this.onStaminaChange?.(this.stamina,this.maxStamina);this.downed=false;this.fallPeakY=this.position.y;this.fallStartY=this.position.y;this.onHealthChange?.(this.health,this.maxHealth);
     this.sitting=false;this.currentSeat=null;this.aiming=false;this.recoilKick=0;
     this.camera.fov=this.defaultFov;this.camera.updateProjectionMatrix();this.updateCamera();
   }
@@ -70,7 +71,13 @@ export class PlayerController {
     this.pitch=THREE.MathUtils.clamp(this.pitch,-1.22,1.22);
 
     if(!this.sitting){
-      const speed=move.crouch?this.crouchSpeed:(move.sprint?this.runSpeed:this.walkSpeed);
+      const movement=resolveMovementState(move,this.stamina,{walk:this.walkSpeed,run:this.runSpeed,crouch:this.crouchSpeed});
+      this.isSprinting=movement.sprinting;
+      const previousBucket=Math.ceil(this.stamina/5);
+      this.stamina=advanceStamina(this.stamina,this.maxStamina,this.isSprinting,dt,this.staminaDrain,this.staminaRegen);
+      const staminaBucket=Math.ceil(this.stamina/5);
+      if(staminaBucket!==previousBucket){this._lastStaminaBucket=staminaBucket;this.onStaminaChange?.(this.stamina,this.maxStamina);}
+      const speed=movement.speed;
       const forward=this.getForward(),right=new THREE.Vector3(Math.cos(this.yaw),0,-Math.sin(this.yaw));
       const delta=new THREE.Vector3().addScaledVector(right,move.x).addScaledVector(forward,-move.z).multiplyScalar(speed*dt);
       this.tryHorizontal(delta);

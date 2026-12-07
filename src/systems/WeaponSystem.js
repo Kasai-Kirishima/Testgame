@@ -29,8 +29,12 @@ export class WeaponSystem {
 
   setTrigger(value){
     const next=!!value&&this.equipped&&!this.isReloading();
-    if(next&&!this.triggerHeld){this.triggerHeld=true;this.shoot();return;}
-    this.triggerHeld=next;
+    if(!next){this.triggerHeld=false;return;}
+    // Semi-automatic arcade input: one pointer press equals exactly one shot.
+    // Holding a touch or mouse button never repeats shots.
+    if(this.triggerHeld)return;
+    this.triggerHeld=true;
+    this.shoot();
   }
 
   isReloading(){return this.reloadLeft>0;}
@@ -47,7 +51,7 @@ export class WeaponSystem {
       this.reloadLeft=Math.max(0,this.reloadLeft-dt);
       if(this.reloadLeft===0){this.ammo=this.capacity;this.audio?.play('success');this.ui?.toast('Винтарь заряжен');}
       this.updateHud();
-    }else if(this.triggerHeld&&this.cooldown<=0){this.shoot();}
+    }
     for(let i=this.effects.length-1;i>=0;i--){
       const effect=this.effects[i];effect.life-=dt;
       const t=Math.max(0,effect.life/effect.duration);

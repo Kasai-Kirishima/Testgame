@@ -4,6 +4,13 @@ export const DEFAULT_BINDINGS = Object.freeze({
   sit:'KeyF', spawn:'KeyI', pause:'Escape', blueprint:'Digit1', weapon:'Digit2', reload:'KeyR', hands:'Digit3', drop:'KeyQ'
 });
 
+
+export function shouldHandleWorldPointer(event){
+  if(!event||event.pointerType!=='mouse')return false;
+  const blocked='button,input,select,textarea,a,.overlay-panel,.modal-backdrop,.tool-dock,.dup-controls,.weapon-inventory,.weapon-hud,.health-widget,.stamina-widget,.mobile-controls,.mobile-combat,#open-spawn-btn';
+  return !event.target?.closest?.(blocked);
+}
+
 export class InputController {
   constructor(canvas, ui) {
     this.canvas=canvas; this.ui=ui; this.keys=new Set(); this.bindings={...DEFAULT_BINDINGS};
@@ -33,8 +40,8 @@ export class InputController {
   }
   matchesMouseBinding(action,button){return this.bindings[action]===`Mouse${button}`;}
   bind(){
-    window.addEventListener('keydown',e=>{
-      const code=e.code||'';
+    document.addEventListener('keydown',e=>{
+      const code=e.code||(e.key?.length===1?`Key${e.key.toUpperCase()}`:e.key===' '? 'Space':'');
       const typing=e.target?.closest?.('input,textarea,select,[contenteditable="true"]');
       if(typing)return;
       if(this.rebindAction){if(code==='Escape'){this.rebindAction=null;this.ui?.toast?.('Изменение отменено');}else{e.preventDefault();this.finishRebind(code);}return;}
@@ -61,7 +68,7 @@ export class InputController {
       if(e.target?.closest?.('[data-binding],#reset-bindings-btn'))return;
       e.preventDefault();e.stopImmediatePropagation();this.captureMouseBinding(e.button);
     },true);
-    window.addEventListener('keyup',e=>this.keys.delete(e.code||''));
+    document.addEventListener('keyup',e=>{const code=e.code||(e.key?.length===1?`Key${e.key.toUpperCase()}`:e.key===' '? 'Space':'');this.keys.delete(code);});
     window.addEventListener('blur',()=>{this.keys.clear();this.pointerLocked=false;this.crouch=false;this.sprint=false;this.moveX=this.moveZ=0;this.onFireStop?.();this.onAim?.(false);});
     document.addEventListener('pointerlockchange',()=>{this.pointerLocked=document.pointerLockElement===this.canvas;});
     const surface=document.getElementById('game-screen')||this.canvas;
@@ -86,7 +93,7 @@ export class InputController {
   bindHoldButton(id,callback){
     const button=this.byId(id);if(!button)return;
     button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture?.(e.pointerId);callback(true);button.classList.add('active');});
-    ['pointerup','pointercancel','pointerleave','lostpointercapture'].forEach(type=>button.addEventListener(type,()=>{callback(false);button.classList.remove('active');}));
+    ['pointerup','pointercancel','lostpointercapture'].forEach(type=>button.addEventListener(type,()=>{callback(false);button.classList.remove('active');}));
   }
   bindJoystick(){
     const stick=this.byId('joystick'),knob=this.byId('joy-knob');if(!stick||!knob)return;

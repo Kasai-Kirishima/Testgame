@@ -1,6 +1,6 @@
 export const APP = {
   name: 'ZeroBrick',
-  version: '0.3.18',
+  version: '0.3.19',
   maps: {
     FlatGrass: { label: 'FlatGrass', texture: 'trava.jpg', preview: 'FlatGrass.jpg', fallback: 0x567d43, sky: 0x9bb9a1 },
     FlatSand:  { label: 'FlatSand',  texture: 'send.jpg',  preview: 'FlatSand.jpg',  fallback: 0xb69a68, sky: 0xb7b3a0 },
@@ -12,7 +12,7 @@ export const APP = {
   defaultSettings: {
     quality: 'medium', shadows: true, antialias: false,
     limitObjects: true, objectLimit: 300,
-    sound: true, volume: 65, showFPS: false, showStats: false,
+    sound: true, volume: 65, showFPS: true, showStats: false, showCrosshair: true,
     physicsOnSpawn: false, maxNexbots: 25, cameraDistance: 5.2, cameraSensitivity: 1.15, fov: 78,
     keyBindings: { moveForward:'KeyW', moveBackward:'KeyS', moveLeft:'KeyA', moveRight:'KeyD', jump:'Space', sprint:'ShiftLeft', crouch:'ControlLeft', interact:'Mouse0', sit:'KeyF', spawn:'KeyI', pause:'Escape', blueprint:'Digit1', weapon:'Digit2', reload:'KeyR', hands:'Digit3', drop:'KeyQ' }
   }

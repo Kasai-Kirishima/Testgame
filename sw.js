@@ -1,8 +1,8 @@
-const CACHE='zerobrick-static-v21';
+const CACHE='zerobrick-static-v22';
 const CORE=[
   './','./index.html','./styles.css','./manifest.webmanifest',
   './src/main.js','./src/config.js','./src/core/App.js','./src/world/WorldManager.js',
-  './src/player/InputController.js','./src/player/PlayerController.js','./src/player/PlayerAvatar.js',
+  './src/player/InputController.js','./src/player/PlayerController.js','./src/player/MovementRules.js','./src/player/PlayerAvatar.js',
   './src/systems/PhysicsSystem.js','./src/systems/ToolSystem.js','./src/systems/NexbotSystem.js',
   './src/systems/SaveSystem.js','./src/systems/SoundSystem.js','./src/systems/WeaponSystem.js','./src/ui/UIManager.js',
   './icons/icon-192.png','./icons/icon-512.png','./icons/icon.svg','./icons/avatar.svg',

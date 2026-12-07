@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { APP } from '../config.js';
 import { WorldManager } from '../world/WorldManager.js';
-import { InputController, DEFAULT_BINDINGS } from '../player/InputController.js';
+import { InputController, DEFAULT_BINDINGS, shouldHandleWorldPointer } from '../player/InputController.js';
 import { PlayerController } from '../player/PlayerController.js';
 import { PlayerAvatar } from '../player/PlayerAvatar.js';
 import { PhysicsSystem } from '../systems/PhysicsSystem.js';
@@ -34,6 +34,8 @@ export class App {
     this.player=new PlayerController(this.camera,this.world,this.input);
     this.player.setFov(this.settings.fov||78);
     this.player.onHealthChange=(health,maxHealth)=>this.ui.setHealth(health,maxHealth);
+    this.player.onStaminaChange=(stamina,maxStamina)=>this.ui.setStamina(stamina,maxStamina);
+    this.ui.setStamina(this.player.stamina,this.player.maxStamina);
     this.player.onVoidRecovery=()=>this.ui.toast('Возвращён на безопасную поверхность');
     this.avatar=new PlayerAvatar(this.world,this.player,this.ui);
     this.physics=new PhysicsSystem(this.world,this.settings);this.audio=new SoundSystem(this.settings);
@@ -91,15 +93,17 @@ export class App {
     window.addEventListener('wheel',e=>{if(!this.ui.isGameActive())return;e.preventDefault();this.tools.handleWheel(e.deltaY);},{passive:false});
     const gameSurface=document.getElementById('game-screen');
     gameSurface.addEventListener('pointerdown',e=>{
-      if(!this.ui.isGameActive()||e.target.closest('button,input,select,.overlay-panel,.modal-backdrop,.tool-dock,.dup-controls,#mobile-controls,.mobile-combat'))return;
+      if(!this.ui.isGameActive()||!shouldHandleWorldPointer(e))return;
+      // Touches outside the dedicated mobile FIRE button are never weapon input.
+      // This prevents scrolling, looking around, or tapping the world HUD from firing.
       if(this.input.captureMouseBinding(e.button)){e.preventDefault();return;}
-      if(e.button===0&&this.weapon.equipped){this.weapon.setTrigger(true);return;}
-      if(e.button===2&&this.weapon.equipped){this.weapon.setAiming(true);return;}
+      if(e.button===0&&this.weapon.equipped){e.preventDefault();if(!this.input.pointerLocked)return;this.weapon.shoot();return;}
+      if(e.button===2&&this.weapon.equipped){e.preventDefault();this.weapon.setAiming(true);return;}
       if(this.input.matchesMouseBinding('interact',e.button)){e.preventDefault();this.useAction();return;}
       if(e.button===2&&this.tools.held){e.preventDefault();this.tools.throwHeld();return;}
       if(e.button===0&&this.tools.ghost)this.tools.confirmDuplicate();
     });
-    window.addEventListener('pointerup',e=>{if(e.button===0)this.weapon.setTrigger(false);if(e.button===2)this.weapon.setAiming(false);});
+    window.addEventListener('pointerup',e=>{if(e.button===2)this.weapon.setAiming(false);});
     window.addEventListener('contextmenu',e=>{if(this.ui.isGameActive())e.preventDefault();});
   }
 

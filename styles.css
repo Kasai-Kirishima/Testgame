@@ -475,3 +475,151 @@ input[type=range]{touch-action:pan-x;cursor:pointer}
 .spawn-content{min-height:0;overflow:auto;overscroll-behavior:contain;}
 @media(max-width:760px){.overlay-panel{width:calc(100vw - 12px)!important;height:min(90dvh,760px)!important;max-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 12px)!important;}}
 @media(orientation:landscape) and (max-height:500px){.overlay-panel{height:calc(100dvh - 12px)!important;max-height:calc(100dvh - 12px)!important;}}
+
+/* ZeroBrick 0.3.19 — gameplay HUD, compact round controls and readable gauges. */
+#fps-readout{top:7px!important;left:8px!important;right:auto!important;bottom:auto!important;z-index:30;padding:4px 7px;font-size:9px;background:rgba(4,8,5,.72);border:0;border-radius:5px;}
+#stats-readout{top:28px!important;left:8px!important;right:auto!important;bottom:auto!important;z-index:29;}
+.hud-top-center{top:8px;gap:9px;}
+.hud-top-center .hud-btn,.round-control{width:42px;height:42px;min-width:42px;min-height:42px;padding:0;border-radius:50%;display:grid;place-items:center;border:1px solid rgba(210,235,190,.38);background:rgba(8,17,10,.84);color:#f4f8ef;font-size:19px;line-height:1;box-shadow:0 4px 14px rgba(0,0,0,.28);backdrop-filter:blur(8px);}
+.hud-top-center .hud-btn span{display:none!important;}
+.hud-top-center .pause-btn{min-width:42px;}
+.hud-top-center .hud-btn:hover,.round-control:hover{border-color:#c8e9a5;background:rgba(49,69,39,.96);}
+.spawn-fab.round-control{position:absolute;left:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);width:42px;height:42px;min-width:42px;min-height:42px;font-size:22px;color:#dff4c8;}
+.spawn-fab.round-control b,.spawn-fab.round-control kbd{display:none!important;}
+.weapon-inventory{right:calc(env(safe-area-inset-right,0px) + 12px);top:62px;bottom:auto;transform:none;gap:5px;}
+.weapon-inventory-toggle.round-control{width:42px;height:42px;min-width:42px;min-height:42px;border-radius:50%;}
+.weapon-inventory-toggle small{display:none!important;}
+.weapon-inventory-toggle .inventory-icon{font-size:19px;}
+.weapon-inventory-list{right:calc(100% + 8px);left:auto;top:0;bottom:auto;transform:none;grid-template-columns:repeat(1,68px);gap:6px;max-height:min(62vh,430px);}
+.weapon-slot{width:64px;min-height:72px;grid-template-rows:44px auto;border:0;background:transparent;gap:3px;padding:2px;}
+.weapon-slot .slot-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:50%;border:1px solid rgba(183,223,119,.35);background:rgba(15,27,18,.96);font-size:20px;color:#eff7e8;}
+.weapon-slot small{font-size:7px;color:#e6efe0;}
+.weapon-slot.selected .slot-icon{background:#536f39;border-color:#d6efb7;box-shadow:0 0 0 2px rgba(183,223,119,.18);}
+.health-widget{top:10px;left:10px;width:148px;padding:6px 8px;z-index:5;}
+.health-track span{background:linear-gradient(90deg,#b83b35,#ed6655)!important;}
+.stamina-widget{position:absolute;left:10px;top:95px;width:148px;height:5px;z-index:5;overflow:hidden;border-radius:99px;background:rgba(10,10,10,.56);border:1px solid rgba(255,255,255,.12);pointer-events:none;}
+.stamina-widget>span{display:block;width:100%;height:100%;border-radius:99px;background:linear-gradient(90deg,#a82020,#f04a3e);box-shadow:0 0 8px rgba(231,55,46,.25);transition:width .12s linear;}
+.stamina-widget.stamina-low>span{background:#8b1616;}
+.crosshair i,.crosshair b{background:#fff!important;box-shadow:0 0 5px rgba(0,0,0,.85),0 0 3px #fff!important;}
+#crosshair{z-index:7;}
+.aim-overlay{background:#000!important;mask-image:radial-gradient(circle at 50% 50%,transparent 0 min(20vh,19vw),#000 calc(min(20vh,19vw) + 2px));-webkit-mask-image:radial-gradient(circle at 50% 50%,transparent 0 min(20vh,19vw),#000 calc(min(20vh,19vw) + 2px));}
+.scope-ring{background:transparent!important;box-shadow:0 0 0 2px rgba(255,255,255,.22),inset 0 0 0 1px rgba(255,255,255,.1)!important;border-color:rgba(255,255,255,.88)!important;}
+.scope-ring:before,.scope-ring:after{background:rgba(255,255,255,.8)!important;}
+.scope-ring i,.scope-ring b{background:#fff!important;box-shadow:0 0 5px #fff!important;}
+.mobile-actions{right:calc(env(safe-area-inset-right,0px) + 12px);bottom:calc(env(safe-area-inset-bottom,0px) + 12px);grid-template-columns:repeat(3,48px);grid-template-rows:48px;gap:7px;z-index:9;}
+.mobile-actions .touch-btn.round-control{width:48px;height:48px;min-width:48px;min-height:48px;border-radius:50%;font-size:19px;background:rgba(8,17,10,.86);color:#f3f7ed;}
+#mobile-run{grid-column:1;grid-row:1;}#mobile-crouch{grid-column:2;grid-row:1;}#mobile-jump{grid-column:3;grid-row:1;height:48px;min-height:48px;}
+.mobile-combat{right:calc(env(safe-area-inset-right,0px) + 12px);bottom:calc(env(safe-area-inset-bottom,0px) + 68px);top:auto;grid-template-columns:repeat(3,48px);grid-template-rows:48px;gap:7px;z-index:12;}
+.mobile-combat .combat-btn.round-control{width:48px;height:48px;min-width:48px;min-height:48px;padding:0;border-radius:50%;font-size:19px;background:rgba(8,17,10,.9);}
+.mobile-combat .fire-btn{grid-column:1;grid-row:1;background:linear-gradient(145deg,#7b9f4b,#405b2c)!important;color:#fff;}
+.mobile-combat .aim-btn{grid-column:2;grid-row:1;}
+.mobile-combat .reload-btn{grid-column:3;grid-row:1;}
+.mobile-combat .combat-btn.active{background:#a2c47d!important;color:#10190e!important;}
+.hud-bottom-left{left:calc(env(safe-area-inset-left,0px) + 12px);bottom:calc(env(safe-area-inset-bottom,0px) + 14px);}
+/* Spawn drawer sits on the left and leaves the right-side game controls visible. */
+#spawn-panel.overlay-panel{left:10px!important;right:auto!important;top:50%!important;bottom:auto!important;transform:translateY(-50%)!important;width:min(900px,calc(100vw - 92px))!important;height:min(88vh,860px)!important;}
+.prop-detail-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;width:100%;}
+.prop-detail-actions button{min-width:0;justify-content:center;}
+.prop-compare-box{width:100%;padding:9px;border:1px solid rgba(183,223,119,.2);border-radius:10px;background:rgba(7,14,9,.4);}
+.prop-compare-box> b{display:block;margin-bottom:7px;font-size:10px;text-align:center;color:#d9e8d0;}
+.prop-compare-grid{display:grid;grid-template-columns:65px 1fr 1fr;gap:5px 7px;align-items:center;font-size:9px;}
+.prop-compare-grid span:first-child{color:#9daf97;}
+.prop-compare-grid strong{font-size:9px;text-align:center;overflow-wrap:anywhere;}
+.prop-compare-grid span:not(:first-child){text-align:center;color:#e5efdf;}
+.prop-compare-clear{width:100%;justify-content:center;margin-top:6px;font-size:8px;}
+.prop-compare-note{font-size:9px;color:#b7df77;text-align:center;}
+@media(max-width:760px){
+  .hud-top-center{top:7px;gap:7px;}
+  .hud-top-center .hud-btn,.round-control{width:36px;height:36px;min-width:36px;min-height:36px;font-size:17px;}
+  .hud-top-center .pause-btn{min-width:36px;}
+  .health-widget{left:8px;top:42px;width:112px;padding:4px 6px;}
+  .health-caption{font-size:7px;}
+  .health-track{height:4px;}
+  .stamina-widget{left:8px;top:81px;width:112px;height:4px;}
+  #fps-readout{top:3px!important;left:3px!important;font-size:8px;padding:3px 5px;}
+  #stats-readout{top:20px!important;left:3px!important;font-size:7px;}
+  .weapon-inventory{right:8px;top:52px;}
+  .weapon-inventory-toggle.round-control{width:36px;height:36px;min-width:36px;min-height:36px;}
+  .weapon-inventory-list{right:calc(100% + 6px);top:0;grid-template-columns:repeat(1,58px);max-height:54vh;padding:5px;}
+  .weapon-slot{width:54px;min-height:60px;grid-template-rows:38px auto;}
+  .weapon-slot .slot-icon{width:36px;height:36px;font-size:17px;}
+  .weapon-slot small{font-size:6px;}
+  .mobile-actions{right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);grid-template-columns:repeat(3,42px);grid-template-rows:42px;gap:5px;}
+  .mobile-actions .touch-btn.round-control{width:42px;height:42px;min-width:42px;min-height:42px;font-size:17px;}
+  #mobile-jump{height:42px;min-height:42px;}
+  .mobile-combat{right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 58px);grid-template-columns:repeat(3,42px);grid-template-rows:42px;gap:5px;}
+  .mobile-combat .combat-btn.round-control{width:42px;height:42px;min-width:42px;min-height:42px;font-size:17px;}
+  .spawn-fab.round-control{left:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);width:38px;height:38px;min-width:38px;min-height:38px;}
+  #spawn-panel.overlay-panel{left:7px!important;width:min(78vw,680px)!important;height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 14px)!important;max-height:calc(100dvh - 14px)!important;}
+  #spawn-panel .prop-browser-layout{grid-template-columns:minmax(0,1fr) minmax(140px,34%);gap:6px;}
+  #spawn-panel .prop-grid{grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:5px;}
+  #spawn-panel .prop-card{min-height:90px;padding:5px;}
+  #spawn-panel .prop-thumb-frame{height:54px;}
+  #spawn-panel .prop-card b{font-size:8px;}
+  #spawn-panel .prop-detail{padding:7px;gap:7px;}
+  #spawn-panel .prop-live-preview{height:clamp(110px,28vh,190px);}
+  #spawn-panel .prop-detail-actions{grid-template-columns:1fr;}
+  #spawn-panel .prop-detail-actions button{min-height:30px;padding:5px;font-size:8px;}
+  #spawn-panel .prop-compare-grid{grid-template-columns:42px 1fr 1fr;font-size:7px;gap:4px;}
+}
+@media(orientation:landscape) and (max-height:500px){
+  .mobile-actions{bottom:8px;grid-template-columns:repeat(3,38px);grid-template-rows:38px;}
+  .mobile-actions .touch-btn.round-control{width:38px;height:38px;min-width:38px;min-height:38px;}
+  .mobile-combat{bottom:54px;grid-template-columns:repeat(3,38px);grid-template-rows:38px;}
+  .mobile-combat .combat-btn.round-control{width:38px;height:38px;min-width:38px;min-height:38px;}
+  #spawn-panel.overlay-panel{height:calc(100dvh - 12px)!important;}
+}
+
+@media(max-width:760px){.hud-bottom-left{left:8px;top:94px;bottom:auto;}.spawn-fab.round-control{position:static;}}
+/* Final HUD positioning: diagnostic readouts never overlap the gauges. */
+.health-widget{top:52px!important;}
+.stamina-widget{top:95px!important;}
+@media(max-width:760px){
+  .health-widget{top:42px!important;}
+  .stamina-widget{top:81px!important;}
+  .hud-bottom-left{top:96px!important;bottom:auto!important;}
+  #mobile-sit{position:absolute;right:0;bottom:50px;}
+}
+
+/* 0.3.19 final interaction layout */
+.weapon-inventory{top:46px!important;right:calc(env(safe-area-inset-right,0px) + 10px)!important;z-index:18!important;}
+.weapon-inventory-list{top:0!important;max-height:min(70vh,520px)!important;overflow-y:auto!important;overscroll-behavior:contain!important;}
+.weapon-inventory-toggle.round-control{width:38px!important;height:38px!important;min-width:38px!important;min-height:38px!important;}
+.weapon-slot{min-height:66px!important;}
+.mobile-combat{z-index:16!important;bottom:calc(env(safe-area-inset-bottom,0px) + 72px)!important;}
+.mobile-actions{z-index:15!important;}
+.mobile-controls .joystick{z-index:15!important;}
+.mobile-controls .touch-look{z-index:1!important;}
+#spawn-panel.overlay-panel{z-index:24!important;}
+/* All direct action controls use the same compact circular icon treatment. */
+#tool-dock button{width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important;padding:0!important;border-radius:50%!important;display:grid!important;place-items:center!important;font-size:0!important;line-height:1!important;}
+#tool-dock button::before{font-size:17px;line-height:1;}
+#tool-grab::before{content:'✋';}
+#tool-freeze::before{content:'❄';}
+#tool-duplicate::before{content:'▣';}
+#tool-delete::before{content:'×';}
+#tool-release::before{content:'↙';}
+#tool-throw::before{content:'➤';}
+#held-throw-btn{width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important;padding:0!important;border-radius:50%!important;display:grid!important;place-items:center!important;font-size:0!important;}
+#held-throw-btn::before{content:'➤';font-size:18px;}
+#held-throw-btn kbd{display:none!important;}
+.prop-detail{justify-content:flex-start!important;overflow:auto!important;overscroll-behavior:contain;}
+.prop-detail-actions{position:relative;z-index:2;flex:none!important;}
+.prop-compare-btn{min-height:38px!important;font-weight:800!important;border-color:rgba(183,223,119,.7)!important;color:#ecf5e5!important;background:rgba(75,101,54,.28)!important;}
+.prop-live-preview{flex:none!important;height:clamp(110px,27vh,210px)!important;min-height:110px!important;}
+@media(max-width:760px){
+  .weapon-inventory{top:40px!important;right:7px!important;}
+  .weapon-inventory-list{max-height:56vh!important;grid-template-columns:repeat(1,56px)!important;}
+  .weapon-slot{width:54px!important;min-height:58px!important;grid-template-rows:34px auto!important;}
+  .weapon-slot .slot-icon{width:34px!important;height:34px!important;}
+  .mobile-combat{bottom:calc(env(safe-area-inset-bottom,0px) + 64px)!important;}
+  #tool-dock button{width:36px!important;height:36px!important;min-width:36px!important;min-height:36px!important;}
+  #tool-dock button::before{font-size:15px;}
+  #held-throw-btn{width:36px!important;height:36px!important;min-width:36px!important;min-height:36px!important;}
+  #spawn-panel .prop-detail{overflow:auto!important;}
+}
+@media(orientation:landscape) and (max-height:500px){
+  .weapon-inventory{top:38px!important;}
+  .weapon-inventory-list{max-height:calc(100dvh - 54px)!important;}
+  .mobile-combat{bottom:54px!important;}
+}

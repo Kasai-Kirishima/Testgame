@@ -19,28 +19,41 @@ export class PlayerAvatar {
   material(color,roughness=.82){return new THREE.MeshStandardMaterial({color,roughness,metalness:.04});}
   mesh(geometry,material,parent,position){const o=new THREE.Mesh(geometry,material);o.position.set(...position);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
   buildFirstPersonArms(){
-    // Compact first-person forearms. They are hidden while the player has empty hands.
-    const sleeve=this.material(0x465b3d),skin=this.material(0xb98d72),cuff=this.material(0x2d3b2a);
+    // Arms are built as continuous sleeves from the lower screen edge to the item grip.
+    // The elbow ends remain below the camera frame so no detached sleeve caps are visible.
+    const sleeve=this.material(0x53634a),skin=this.material(0xb58a70),cuff=this.material(0x34412f);
     this.fpRig.position.set(0,0,0);
     const makeArm=(name)=>{
       const group=new THREE.Group();group.name=name;this.fpRig.add(group);
-      const forearm=this.mesh(new THREE.CapsuleGeometry(.012,.105,3,7),sleeve,group,[0,-.038,0]);
-      forearm.rotation.z=.05;
-      this.mesh(new THREE.CylinderGeometry(.013,.013,.018,8),cuff,group,[0,-.098,0]);
-      const hand=this.mesh(new THREE.SphereGeometry(.014,8,7),skin,group,[0,-.118,-.012]);
-      hand.scale.set(.9,.72,1.05);
-      group.scale.setScalar(.52);
+      const forearm=new THREE.Mesh(new THREE.CylinderGeometry(.082,.108,1,14,1,false),sleeve);
+      forearm.castShadow=true;forearm.receiveShadow=true;group.add(forearm);
+      const wristCuff=new THREE.Mesh(new THREE.CylinderGeometry(.083,.083,.06,14),cuff);group.add(wristCuff);
+      const hand=new THREE.Mesh(new THREE.SphereGeometry(.078,14,10),skin);hand.scale.set(1,.82,1.22);hand.castShadow=true;group.add(hand);
+      const thumb=new THREE.Mesh(new THREE.CapsuleGeometry(.019,.058,3,7),skin);thumb.position.set(.038,-.005,-.018);thumb.rotation.z=-.72;group.add(thumb);
+      group.userData.parts={forearm,wristCuff,hand,thumb};
       return group;
     };
     this.fpLeftArm=makeArm('LeftForearm');
     this.fpRightArm=makeArm('RightForearm');
     this.fpWeaponMount=new THREE.Group();
     this.fpWeaponMount.name='VintarMount';
-    this.fpWeaponMount.position.set(.12,-.39,-.78);
+    this.fpWeaponMount.position.set(.065,-.335,-.66);
     this.fpRig.add(this.fpWeaponMount);
     this.fpBlueprint=new THREE.Group();this.fpBlueprint.name='BlueprintMount';
-    this.fpBlueprint.position.set(0,-.48,-.86);
+    this.fpBlueprint.position.set(0,-.355,-.69);
     this.fpRig.add(this.fpBlueprint);
+  }
+  placeArm(group,elbow,wrist){
+    const parts=group?.userData?.parts;if(!parts)return;
+    const a=new THREE.Vector3(...elbow),b=new THREE.Vector3(...wrist),delta=b.clone().sub(a),length=delta.length();
+    parts.forearm.position.copy(a).add(b).multiplyScalar(.5);
+    parts.forearm.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());
+    parts.forearm.scale.set(1,length,1);
+    parts.wristCuff.position.copy(b).addScaledVector(delta,-.028);
+    parts.wristCuff.quaternion.copy(parts.forearm.quaternion);
+    parts.hand.position.copy(b);
+    parts.thumb.position.copy(b).add(new THREE.Vector3(group===this.fpLeftArm ? .035 : -.035,-.005,-.018));
+    parts.thumb.quaternion.copy(parts.forearm.quaternion);
   }
   makeBlueprint(){
     const g=new THREE.Group();g.name='HandheldBlueprint';return g;
@@ -68,7 +81,7 @@ export class PlayerAvatar {
     if(this.heldItemsLoading)return;this.heldItemsLoading=true;
     try{
       const gltf=await this.loader.loadAsync(`${APP.assetRoot}models/vintar.glb`);
-      const first=this.fitItem(gltf.scene,.29);
+      const first=this.fitItem(gltf.scene,.78);
       // In the supplied GLB the barrel/muzzle is on local -Z; keep the model unflipped so it points away from the camera.
       first.rotation.set(0,0,0);first.position.set(0,0,0);
       this.fpWeaponMount.add(first);
@@ -76,7 +89,7 @@ export class PlayerAvatar {
     }catch(error){console.warn('User Vintar asset unavailable:',error);}
     try{
       const blueprintModel=await this.world.getModel('chertesh'); // uses the exact same texture/material path as the spawned prop
-      const first=this.fitItem(blueprintModel,.48);
+      const first=this.fitItem(blueprintModel,.70);
       first.position.set(0,0,0);first.rotation.set(.05,0,0);
       this.fpBlueprint.add(first);
     }catch(error){console.warn('Blueprint model unavailable; using simple in-game blueprint.',error);this.addFallbackBlueprint(this.fpBlueprint);}
@@ -85,27 +98,27 @@ export class PlayerAvatar {
   syncHeldVisibility(){
     const weapon=this.weaponVisible;
     const blueprint=this.blueprintVisible&&!weapon;
-    const itemVisible=this.visible&&(weapon||blueprint);
     this.fpWeaponMount.visible=this.visible&&weapon;
     this.fpBlueprint.visible=this.visible&&blueprint;
-    // Empty hands are deliberately invisible; show only the hands that actually hold an item.
     if(this.fpLeftArm&&this.fpRightArm){
-      this.fpLeftArm.visible=itemVisible;this.fpRightArm.visible=itemVisible;
+      // Empty hands are visible from the start. Sleeves begin below the view so
+      // there are no cut-off arm ends; wrists sit close to the camera and body.
+      this.fpLeftArm.visible=this.visible;this.fpRightArm.visible=this.visible;
       if(weapon){
-        // One hand supports the fore-end, the other holds the rear grip.
-        this.fpLeftArm.position.set(-.16,-.51,-.91);
-        this.fpRightArm.position.set(.16,-.51,-.75);
-        this.fpLeftArm.rotation.set(1.18,0,.12);
-        this.fpRightArm.rotation.set(1.18,0,-.12);
+        this.placeArm(this.fpLeftArm,[-.54,-1.16,-.28],[-.145,-.355,-.665]);
+        this.placeArm(this.fpRightArm,[.54,-1.16,-.28],[.17,-.365,-.625]);
       }else if(blueprint){
-        // Hands touch opposite outer edges of the board, as if stretching it open.
-        this.fpLeftArm.position.set(-.24,-.55,-.92);
-        this.fpRightArm.position.set(.24,-.55,-.92);
-        this.fpLeftArm.rotation.set(1.12,0,.30);
-        this.fpRightArm.rotation.set(1.12,0,-.30);
+        // Palms touch the two side edges of the blueprint instead of pulling it apart.
+        this.placeArm(this.fpLeftArm,[-.56,-1.16,-.28],[-.305,-.37,-.72]);
+        this.placeArm(this.fpRightArm,[.56,-1.16,-.28],[.305,-.37,-.72]);
+      }else{
+        // Relaxed fists in the lower foreground while no item is equipped.
+        this.placeArm(this.fpLeftArm,[-.56,-1.16,-.28],[-.245,-.49,-.72]);
+        this.placeArm(this.fpRightArm,[.56,-1.16,-.28],[.245,-.49,-.72]);
       }
     }
   }
+
   setVisible(value){this.visible=!!value;this.root.visible=false;this.syncViewMode();}
   setEmptyHands(){this.activeItem='hands';this.weaponVisible=false;this.blueprintVisible=false;this.syncHeldVisibility();}
   setBlueprintVisible(value){this.activeItem=value?'blueprint':'hands';this.blueprintVisible=!!value;this.weaponVisible=false;this.syncHeldVisibility();}
