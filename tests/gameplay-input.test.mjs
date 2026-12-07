@@ -151,3 +151,22 @@ test('mobile run/crouch hold buttons and jump button respond independently',()=>
   jump.dispatch('pointerdown',{pointerId:23,pointerType:'touch'});
   assert.equal(input.consumeJump(),true);
 });
+
+
+test('toggle crouch stays active after key or touch release and toggles off on second press',()=>{
+  const {input,doc,elements}=setupInput();
+  input.setCrouchToggle(true);
+  doc.dispatch('keydown',{code:'ControlLeft'});
+  assert.equal(input.getMovement().crouch,true);
+  doc.dispatch('keyup',{code:'ControlLeft'});
+  assert.equal(input.getMovement().crouch,true);
+  doc.dispatch('keydown',{code:'ControlLeft'});
+  assert.equal(input.getMovement().crouch,false);
+  const button=elements.get('mobile-crouch');
+  button.dispatch('pointerdown',{pointerId:88,pointerType:'touch'});
+  assert.equal(input.getMovement().crouch,true);
+  button.dispatch('pointerup',{pointerId:88,pointerType:'touch'});
+  assert.equal(input.getMovement().crouch,true);
+  button.dispatch('pointerdown',{pointerId:89,pointerType:'touch'});
+  assert.equal(input.getMovement().crouch,false);
+});

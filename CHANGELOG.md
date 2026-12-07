@@ -73,3 +73,19 @@
 - Превью карт уменьшены и сделаны квадратными; пауза показывает количество пропов на карте.
 - Высота превью карт уменьшена до 68 px на ПК и 72 px на телефоне при сохранении квадратной формы.
 - Кеш Service Worker обновлён до v28.
+
+
+## v0.3.26 — размещение из каталога и правая панель
+- Каталог пропов перенесён на правую сторону экрана; слоты инвентаря с пустыми руками, чертежом и Винтарём также возвращены вправо.
+- Убрано большое 3D-окно предпросмотра пропов из меню спавна.
+- Нажатие на карточку/иконку пропа сразу вызывает размещение выбранной модели в мире; меню остаётся открытым для последовательного размещения нескольких объектов.
+- Убрана промежуточная стадия выбора и отдельная кнопка «Создать».
+- Service Worker cache обновлён до `zerobrick-static-v29`, чтобы браузер получил новые скрипты и стили.
+
+
+## v0.3.27 — mobile clarity and controls
+
+- Raised mobile render resolution from a fixed 0.62 DPR to native CSS-pixel resolution at medium quality; adaptive scaling now reduces resolution gently rather than making the whole scene blurry.
+- Reduced mobile sky, cloud and weather workload while keeping the frame loop uncapped.
+- Added optional toggle crouch mode for keyboard and touchscreen, available in main and quick settings.
+- Kept HUD and mobile combat controls above the black scope mask; aim reticle turns black and remains visible at screen centre.

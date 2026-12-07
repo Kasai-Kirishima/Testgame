@@ -19,7 +19,7 @@ export class WorldManager {
   }
 
   buildSky() {
-    const coarse=matchMedia('(pointer: coarse)').matches;const geo=new THREE.SphereGeometry(650,coarse?20:28,coarse?12:18);
+    const coarse=matchMedia('(pointer: coarse)').matches;const geo=new THREE.SphereGeometry(650,coarse?16:28,coarse?10:18);
     this.skyMaterial=new THREE.ShaderMaterial({
       side:THREE.BackSide,depthWrite:false,
       uniforms:{topColor:{value:new THREE.Color(0x789b91)},horizonColor:{value:new THREE.Color(0xc3d0bd)},bottomColor:{value:new THREE.Color(0x64745b)},dayMix:{value:1}},
@@ -31,7 +31,7 @@ export class WorldManager {
 
   buildClouds(){
     // One InstancedMesh replaces ~50 individual cloud meshes/draw calls.
-    const coarse=matchMedia('(pointer: coarse)').matches;const count=coarse?18:36;
+    const coarse=matchMedia('(pointer: coarse)').matches;const count=coarse?14:36;
     const geometry=new THREE.SphereGeometry(1,coarse?5:7,coarse?4:5);
     const material=new THREE.MeshLambertMaterial({color:0xf0f4ee,transparent:true,opacity:.42,depthWrite:false});
     const clouds=new THREE.InstancedMesh(geometry,material,count);
@@ -56,7 +56,7 @@ export class WorldManager {
     if(this.weatherGroup){this.scene.remove(this.weatherGroup);this.weatherGeometry?.dispose();this.weatherGroup.traverse(o=>o.material?.dispose?.());this.weatherGroup=null;this.weatherGeometry=null;}
     this.weatherModeApplied=next;
     if(next==='clear')return;
-    const coarse=matchMedia('(pointer: coarse)').matches;const count=coarse?(next==='rain'?42:32):(next==='rain'?180:140);this.weatherCount=count;
+    const coarse=matchMedia('(pointer: coarse)').matches;const count=coarse?(next==='rain'?30:22):(next==='rain'?180:140);this.weatherCount=count;
     const positions=new Float32Array(count*(next==='rain'?6:3));
     for(let i=0;i<count;i++){
       const x=(Math.random()-.5)*42,y=Math.random()*30-5,z=(Math.random()-.5)*42;
@@ -91,7 +91,7 @@ export class WorldManager {
       if(config.texture){
         mapTexture=await new Promise((resolve,reject)=>this.textureLoader.load(`${APP.assetRoot}textures/${config.texture}`,resolve,undefined,reject));
         mapTexture.wrapS=mapTexture.wrapT=THREE.RepeatWrapping; mapTexture.repeat.set(this.mapKey==='Moon'?7:38,this.mapKey==='Moon'?7:38);
-        mapTexture.colorSpace=THREE.SRGBColorSpace; mapTexture.anisotropy=Math.min(matchMedia('(pointer: coarse)').matches?4:8,this.renderer.capabilities.getMaxAnisotropy());
+        mapTexture.colorSpace=THREE.SRGBColorSpace; mapTexture.anisotropy=Math.min(matchMedia('(pointer: coarse)').matches?2:8,this.renderer.capabilities.getMaxAnisotropy());
       }
     } catch(e){console.warn('Ground texture fallback:',config.texture,e);}
     if(requestId!==this.startRequest){mapTexture?.dispose?.();return false;}
@@ -138,7 +138,7 @@ export class WorldManager {
     if(this.textureCache.has(cacheKey))return this.textureCache.get(cacheKey);
     const texture=await new Promise((resolve,reject)=>this.textureLoader.load(`${APP.assetRoot}textures/${file}`,resolve,undefined,reject));
     texture.wrapS=texture.wrapT=THREE.RepeatWrapping; texture.repeat.set(repeat,repeat);
-    texture.colorSpace=THREE.SRGBColorSpace; texture.anisotropy=Math.min(matchMedia('(pointer: coarse)').matches?1:4,this.renderer.capabilities.getMaxAnisotropy());
+    texture.colorSpace=THREE.SRGBColorSpace; texture.anisotropy=Math.min(matchMedia('(pointer: coarse)').matches?2:4,this.renderer.capabilities.getMaxAnisotropy());
     this.textureCache.set(cacheKey,texture); return texture;
   }
 
@@ -451,8 +451,10 @@ export class WorldManager {
   applyQuality(settings) {
     const coarse=matchMedia('(pointer: coarse)').matches;
     const tier=settings.quality||'medium';
-    const cap=coarse?(tier==='high'?.76:tier==='low'?.50:.62):(tier==='high'?1.35:tier==='low'?.82:1.0);
-    const adaptive=THREE.MathUtils.clamp(Number(settings.resolutionScale)||1,.70,1);
+    // Mobile used to be hard-capped at 0.62 DPR, which made the entire scene visibly soft.
+    // Keep normal quality at native CSS-pixel resolution; adaptive scaling is a small safety margin.
+    const cap=coarse?(tier==='high'?1.12:tier==='low'?.90:1.0):(tier==='high'?1.35:tier==='low'?.82:1.0);
+    const adaptive=THREE.MathUtils.clamp(Number(settings.resolutionScale)||1,coarse?.86:.70,1);
     const dpr=Math.min(cap*adaptive,window.devicePixelRatio||1);
     this.renderer.setPixelRatio(dpr);
     this.qualityHideClouds=coarse&&tier==='low';if(this.cloudGroup)this.cloudGroup.visible=this.mapKey!=='Moon'&&this.environment.clouds!==false&&!this.qualityHideClouds;

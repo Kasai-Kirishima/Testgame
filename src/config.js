@@ -1,6 +1,6 @@
 export const APP = {
   name: 'ZeroBrick',
-  version: '0.3.25',
+  version: '0.3.27',
   maps: {
     FlatGrass: { label: 'FlatGrass', texture: 'trava.jpg', preview: 'FlatGrass.jpg', fallback: 0x567d43, sky: 0x9bb9a1 },
     FlatSand:  { label: 'FlatSand',  texture: 'send.jpg',  preview: 'FlatSand.jpg',  fallback: 0xb69a68, sky: 0xb7b3a0 },
@@ -10,7 +10,7 @@ export const APP = {
   assetRoot: './assets/',
   worldSize: 250,
   defaultSettings: {
-    quality: 'medium', shadows: false, antialias: false, adaptiveResolution: true,
+    quality: 'medium', shadows: false, antialias: false, adaptiveResolution: true, crouchToggle: false,
     limitObjects: true, objectLimit: 300,
     sound: true, volume: 65, showFPS: true, showStats: false, showCrosshair: true,
     physicsOnSpawn: false, maxNexbots: 25, cameraDistance: 5.2, cameraSensitivity: 1.15, fov: 78,

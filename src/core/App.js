@@ -19,7 +19,7 @@ export class App {
     this.isCoarseInput=matchMedia('(pointer: coarse)').matches;
     this.antialiasApplied=!!this.settings.antialias;
     this.renderer=new THREE.WebGLRenderer({antialias:this.antialiasApplied,alpha:false,powerPreference:'high-performance'});
-    this.renderer.setPixelRatio(Math.min(this.isCoarseInput ? .62 : 1.0,window.devicePixelRatio||1));this.renderer.info.autoReset=true;
+    this.renderer.setPixelRatio(Math.min(1.0,window.devicePixelRatio||1));this.renderer.info.autoReset=true;
     this.renderer.setSize(window.innerWidth,window.innerHeight,false);
     this.renderer.outputColorSpace=THREE.SRGBColorSpace;
     this.renderer.toneMapping=THREE.ACESFilmicToneMapping;
@@ -42,7 +42,7 @@ export class App {
     this.physics=new PhysicsSystem(this.world,this.settings);this.audio=new SoundSystem(this.settings);
     this.tools=new ToolSystem(this.world,this.camera,this.player,this.ui);
     this.nexbots=new NexbotSystem(this.world,this.player,this.ui);this.weapon=new WeaponSystem(this.world,this.camera,this.player,this.avatar,this.nexbots,this.ui,this.audio);
-    this.currentMap='FlatGrass';this.paused=false;this.gameReady=false;this.fpsFrames=0;this.fpsTimer=0;this.fps=0;this.lastFrame=performance.now();this.elapsed=0;this.lastSeatCheck=0;this.adaptiveScale=this.isCoarseInput ? .88 : 1;this.adaptiveTimer=0;this.adaptiveFrames=0;this.lastQualityApply=0;this.lastWorldRender=0;
+    this.currentMap='FlatGrass';this.paused=false;this.gameReady=false;this.fpsFrames=0;this.fpsTimer=0;this.fps=0;this.lastFrame=performance.now();this.elapsed=0;this.lastSeatCheck=0;this.adaptiveScale=1;this.adaptiveTimer=0;this.adaptiveFrames=0;this.lastQualityApply=0;this.lastWorldRender=0;
     this.bindCallbacks();this.bindWorldInputs();this.applySettings();this.registerServiceWorker();
     this.world.start('FlatGrass').then(()=>{
       if(!this.gameReady && ['main-menu','single-menu'].includes(this.ui.activeScreen))return this.addMenuProps();
@@ -286,10 +286,10 @@ export class App {
   }
 
   updateSettings(settings){
-    this.settings=settings;if(this.isCoarseInput&&settings.adaptiveResolution===false)this.adaptiveScale=1;this.input.setBindings(settings.keyBindings||{});this.player.setCameraDistance(settings.cameraDistance);this.player.setLookSensitivity(settings.cameraSensitivity||1.15);this.player.setFov(settings.fov||78);this.physics.setSettings(settings);this.audio.update(settings);this.applyRenderQuality();if(!!settings.antialias!==this.antialiasApplied)this.ui.toast('Сглаживание применится после перезапуска игры.');
+    this.settings=settings;if(this.isCoarseInput&&settings.adaptiveResolution===false)this.adaptiveScale=1;this.input.setBindings(settings.keyBindings||{});this.input.setCrouchToggle?.(settings.crouchToggle===true);this.player.setCameraDistance(settings.cameraDistance);this.player.setLookSensitivity(settings.cameraSensitivity||1.15);this.player.setFov(settings.fov||78);this.physics.setSettings(settings);this.audio.update(settings);this.applyRenderQuality();if(!!settings.antialias!==this.antialiasApplied)this.ui.toast('Сглаживание применится после перезапуска игры.');
     if(settings.showFPS)this.ui.setFps(this.fps);this.ui.setStats({objects:this.world.props.length,map:this.currentMap,nexbots:this.nexbots.items.length});
   }
-  applySettings(){this.applyRenderQuality();this.physics.setSettings(this.settings);}
+  applySettings(){this.input.setCrouchToggle?.(this.settings.crouchToggle===true);this.applyRenderQuality();this.physics.setSettings(this.settings);}
   applyRenderQuality(){this.world.applyQuality({...this.settings,resolutionScale:this.adaptiveScale});}
   resize(){const w=window.innerWidth,h=window.innerHeight;this.camera.aspect=w/h;this.camera.updateProjectionMatrix();this.renderer.setSize(w,h,false);this.applyRenderQuality();}
 
@@ -311,9 +311,9 @@ export class App {
     if(this.isCoarseInput&&this.settings.adaptiveResolution!==false&&!hidden&&this.adaptiveTimer>=2.5){
       const observed=this.adaptiveFrames/this.adaptiveTimer;
       let next=this.adaptiveScale;
-      if(observed<31)next=Math.max(.70,this.adaptiveScale-.10);
-      else if(observed<39)next=Math.max(.72,this.adaptiveScale-.045);
-      else if(observed>50)next=Math.min(1,this.adaptiveScale+.035);
+      if(observed<27)next=Math.max(.86,this.adaptiveScale-.05);
+      else if(observed<36)next=Math.max(.86,this.adaptiveScale-.025);
+      else if(observed>52)next=Math.min(1,this.adaptiveScale+.025);
       if(Math.abs(next-this.adaptiveScale)>.005){this.adaptiveScale=next;this.applyRenderQuality();}
       this.adaptiveTimer=0;this.adaptiveFrames=0;
     }

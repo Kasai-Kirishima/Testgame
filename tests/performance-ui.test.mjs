@@ -4,20 +4,20 @@ import { readFile } from 'node:fs/promises';
 
 const read=(p)=>readFile(new URL(p,import.meta.url),'utf8');
 
-test('mobile renderer starts at reduced DPR and can adapt down',async()=>{
+test('mobile renderer keeps native-pixel clarity with gentle adaptive scaling',async()=>{
   const app=await read('../src/core/App.js');
   const world=await read('../src/world/WorldManager.js');
-  assert.match(app,/isCoarseInput \? \.62 : 1\.0/);
-  assert.match(app,/this\.adaptiveScale=this\.isCoarseInput \? \.88 : 1/);
-  assert.match(world,/tier==='low'\?\.50:\.62/);
+  assert.match(app,/setPixelRatio\(Math\.min\(1\.0,window\.devicePixelRatio\|\|1\)\)/);
+  assert.match(app,/this\.adaptiveScale=1/);
+  assert.match(world,/tier==='low'\?\.90:1\.0/);
   assert.match(world,/shadows=!coarse/);
 });
 
 test('clouds use an instanced batch and mobile weather is reduced',async()=>{
   const world=await read('../src/world/WorldManager.js');
   assert.match(world,/new THREE\.InstancedMesh/);
-  assert.match(world,/coarse\?18:36/);
-  assert.match(world,/next==='rain'\?42:32/);
+  assert.match(world,/coarse\?14:36/);
+  assert.match(world,/next==='rain'\?30:22/);
 });
 
 test('physics uses fixed step and spatial broadphase',async()=>{
@@ -102,7 +102,7 @@ test('idle physics sleeps and active physics reuses pooled bounding boxes',async
 
 test('service worker cache version is bumped for the new optimized runtime',async()=>{
   const sw=await read('../sw.js');
-  assert.match(sw,/zerobrick-static-v28/);
+  assert.match(sw,/zerobrick-static-v30/);
   assert.match(sw,/MoonSurface\.jpg/);
 });
 
@@ -206,7 +206,7 @@ test('all world renders are uncapped and wall rotation is unrestricted',async()=
   assert.match(physics,/obj\.rotation\.x\+=d\.angularVelocity\.x\*step/);
 });
 
-test('health bar is red, stamina HUD is removed, and aim hides HUD buttons',async()=>{
+test('health bar is red, stamina HUD is removed, and aim overlay has HUD stacking overrides',async()=>{
   const css=await read('../styles.css');
   const html=await read('../index.html');
   assert.match(css,/health-track span\{background:linear-gradient\(90deg,#9e1717,#e33b35/);
@@ -214,6 +214,7 @@ test('health bar is red, stamina HUD is removed, and aim hides HUD buttons',asyn
   assert.match(css,/#game-screen\.aim-active \.hud-top-center/);
   assert.match(css,/#game-screen\.aim-active \.mobile-actions/);
   assert.match(css,/#game-screen\.aim-active #mobile-combat \.aim-btn/);
+  assert.match(css,/#game-screen\.aim-active \.mobile-controls\{z-index:115/);
 });
 
 test('construction textures are less tiled and podon uses the corrected timber texture',async()=>{
@@ -268,15 +269,26 @@ test('pause overlay shows current prop count',async()=>{
   assert.match(app,/showPause\(this\.world\.props\.length\)/);
 });
 
-test('prop icons form a unique left rail and map thumbnails are square and compact',async()=>{
+test('prop icons keep unique symbols and map thumbnails are square and compact',async()=>{
   const config=await read('../src/config.js');
   const css=await read('../styles.css');
   const symbols=[...config.matchAll(/\{ key:'[^']+'[^\n]*?icon:'([^']+)'/g)].map(m=>m[1]);
   assert.equal(new Set(symbols).size,symbols.length);
-  assert.match(css,/grid-template-columns:minmax\(72px,96px\) minmax\(0,1fr\)/);
+  assert.match(css,/#spawn-panel\.overlay-panel\{[^}]*right:12px!important/s);
   assert.match(css,/aspect-ratio:1\/1/);
   assert.match(css,/#single-menu \.map-preview\{width:68px!important;height:68px!important/);
   assert.match(css,/#game-hud \.hud-bottom-left\{left:12px!important;top:calc\(50% - 64px\)!important/);
+});
+
+test('prop icon click immediately spawns without a 3D detail preview or create button',async()=>{
+  const ui=await read('../src/ui/UIManager.js');
+  const version=await read('../src/config.js');
+  assert.match(version,/version: '0\.3\.27'/);
+  assert.match(ui,/b\.dataset\.spawnProp=p\.key/);
+  assert.ok(ui.includes('b.title=`Создать: ${p.label}`'));
+  assert.match(ui,/this\.callbacks\.onSpawnProp\?\.\(key\)/);
+  assert.doesNotMatch(ui,/big\.id='prop-live-preview'/);
+  assert.doesNotMatch(ui,/create\.dataset\.spawnSelected/);
 });
 
 test('render loop remains requestAnimationFrame-driven without an FPS cap',async()=>{
@@ -309,4 +321,26 @@ test('seated first-person eye height is visibly lower than standing eye height',
   const player=await read('../src/player/PlayerController.js');
   assert.match(player,/addScaledVector\(this\.sitUp,1\.08\)/);
   assert.match(player,/if\(!this\.sitting\)\{/);
+});
+
+
+test('crouch can be configured as a persistent toggle for keyboard and touch',async()=>{
+  const inputSource=await read('../src/player/InputController.js');
+  const ui=await read('../src/ui/UIManager.js');
+  const html=await read('../index.html');
+  assert.match(inputSource,/setCrouchToggle\(value\)/);
+  assert.match(inputSource,/this\.crouchToggled=!this\.crouchToggled/);
+  assert.match(inputSource,/crouch:this\.crouch\|\|this\.crouchToggled/);
+  assert.match(ui,/crouchToggle:Boolean\(this\.byId\('crouch-toggle'\)\?\.checked \?\? false\)/);
+  assert.match(html,/id="crouch-toggle"/);
+  assert.match(html,/id="quick-crouch-toggle"/);
+});
+
+test('black scope keeps mobile controls visible and uses a black centre reticle',async()=>{
+  const css=await read('../styles.css');
+  const ui=await read('../src/ui/UIManager.js');
+  assert.match(css,/#game-screen\.aim-active \.mobile-controls\{z-index:115/);
+  assert.match(css,/#game-screen\.aim-active #mobile-combat \.fire-btn/);
+  assert.match(css,/#game-screen\.aim-active #crosshair i,[\s\S]*background:#050505/);
+  assert.match(ui,/!this\.settings\.showCrosshair&&!value/);
 });

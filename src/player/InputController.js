@@ -16,7 +16,7 @@ export class InputController {
     this.canvas=canvas; this.ui=ui; this.keys=new Set(); this.bindings={...DEFAULT_BINDINGS};
     this.moveX=0; this.moveZ=0; this.lookDX=0; this.lookDY=0;
     this.jumpQueued=false; this.crouch=false; this.sprint=false;
-    this.enabled=false; this.pointerLocked=false; this.joyPointer=null;
+    this.enabled=false; this.pointerLocked=false; this.joyPointer=null;this.crouchToggle=false;this.crouchToggled=false;
     this.lookPointer=null; this.lookLast=null; this.rebindAction=null;
     this.onMenu=null; this.onPause=null; this.onUse=null; this.onConfirm=null;
     this.onFireStart=null; this.onFireStop=null; this.onAim=null; this.onAimToggle=null; this.onReload=null; this.onEquipWeapon=null; this.onEquipHands=null; this.onBlueprint=null;
@@ -25,6 +25,7 @@ export class InputController {
   }
   setBindings(bindings={}) { this.bindings={...DEFAULT_BINDINGS,...(bindings||{})};if(this.bindings.interact==='Mouse0')this.bindings.interact='KeyE'; }
   getBindings(){ return {...this.bindings}; }
+  setCrouchToggle(value){this.crouchToggle=!!value;this.crouchToggled=false;this.byId('mobile-crouch')?.classList.toggle('active',false);}
   startRebind(action){ if(!(action in DEFAULT_BINDINGS))return;this.rebindAction=action;this.ui?.toast?.('Нажми клавишу или кнопку мыши'); }
   finishRebind(code){
     if(!this.rebindAction||!code)return false;
@@ -48,7 +49,8 @@ export class InputController {
       if(!this.enabled)return;
       const actions=['jump','sprint','crouch','moveForward','moveBackward','moveLeft','moveRight','sit','spawn','pause','interact','reload','weapon','blueprint','hands','drop'];
       if(actions.some(a=>this.bindings[a]===code)||['KeyX','KeyY','KeyZ','Enter','Backspace'].includes(code))e.preventDefault();
-      this.keys.add(code);
+      if(code===this.bindings.crouch&&this.crouchToggle){if(!e.repeat){this.crouchToggled=!this.crouchToggled;this.byId('mobile-crouch')?.classList.toggle('active',this.crouchToggled);}}
+      else this.keys.add(code);
       if(code===this.bindings.jump&&!e.repeat)this.jumpQueued=true;
       if(code===this.bindings.spawn&&!e.repeat)this.onMenu?.();
       if(code===this.bindings.pause&&!e.repeat)this.onPause?.();
@@ -79,7 +81,7 @@ export class InputController {
     });
     window.addEventListener('mousemove',e=>{if(!this.enabled||!this.ui?.isGameActive())return;if(this.pointerLocked){this.lookDX+=e.movementX;this.lookDY+=e.movementY;}});
     this.bindJoystick(); this.bindTouchLook();
-    this.bindHoldButton('mobile-crouch',v=>{this.crouch=v;});
+    this.bindCrouchButton();
     this.bindHoldButton('mobile-run',v=>{this.sprint=v;});
     this.byId('mobile-jump')?.addEventListener('pointerdown',e=>{e.preventDefault();this.jumpQueued=true;});
     const fire=this.byId('mobile-fire');
@@ -90,6 +92,17 @@ export class InputController {
     this.byId('mobile-interact')?.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();this.onUse?.();});
   }
   byId(id){return document.getElementById(id);}
+  bindCrouchButton(){
+    const button=this.byId('mobile-crouch');if(!button)return;
+    button.addEventListener('pointerdown',e=>{
+      e.preventDefault();if(!this.enabled)return;
+      if(this.crouchToggle){this.crouchToggled=!this.crouchToggled;button.classList.toggle('active',this.crouchToggled);return;}
+      button.setPointerCapture?.(e.pointerId);this.crouch=true;button.classList.add('active');
+    });
+    ['pointerup','pointercancel','lostpointercapture'].forEach(type=>button.addEventListener(type,()=>{
+      if(this.crouchToggle)return;this.crouch=false;button.classList.remove('active');
+    }));
+  }
   bindHoldButton(id,callback){
     const button=this.byId(id);if(!button)return;
     button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture?.(e.pointerId);callback(true);button.classList.add('active');});
@@ -115,9 +128,9 @@ export class InputController {
     const x=(this.keys.has(this.bindings.moveRight)?1:0)-(this.keys.has(this.bindings.moveLeft)?1:0)+this.moveX;
     const z=(this.keys.has(this.bindings.moveBackward)?1:0)-(this.keys.has(this.bindings.moveForward)?1:0)+this.moveZ;
     const len=Math.hypot(x,z);
-    return {x:len>1?x/len:x,z:len>1?z/len:z,sprint:this.sprint||this.keys.has(this.bindings.sprint),crouch:this.crouch||this.keys.has(this.bindings.crouch)};
+    return {x:len>1?x/len:x,z:len>1?z/len:z,sprint:this.sprint||this.keys.has(this.bindings.sprint),crouch:this.crouch||this.crouchToggled||(!this.crouchToggle&&this.keys.has(this.bindings.crouch))};
   }
   setEnabled(value){this.enabled=!!value;if(!this.enabled){if(document.pointerLockElement)document.exitPointerLock?.();this.clear();return;}try{this.canvas?.focus({preventScroll:true});}catch{try{this.canvas?.focus();}catch{}}}
   isTouchDevice(){return matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0;}
-  clear(){this.keys.clear();this.moveX=this.moveZ=0;this.crouch=this.sprint=false;this.jumpQueued=false;this.onFireStop?.();this.onAim?.(false);}
+  clear(){this.keys.clear();this.moveX=this.moveZ=0;this.crouch=this.sprint=false;this.crouchToggled=false;this.byId('mobile-crouch')?.classList.toggle('active',false);this.jumpQueued=false;this.onFireStop?.();this.onAim?.(false);}
 }

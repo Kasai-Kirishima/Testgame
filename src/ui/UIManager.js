@@ -63,7 +63,7 @@ export class UIManager {
     if(amount)amount.textContent=`${ammo} / ${maxAmmo}`;
     if(label)label.textContent=state;
   }
-  setAimVisible(value){this.byId('aim-overlay')?.classList.toggle('hidden',!value);this.byId('game-screen')?.classList.toggle('aim-active',!!value);this.byId('crosshair')?.classList.toggle('aim-mode',!!value);this.byId('mobile-aim')?.classList.toggle('active',!!value);this.byId('crosshair')?.classList.toggle('hidden',!this.settings.showCrosshair);}
+  setAimVisible(value){this.byId('aim-overlay')?.classList.toggle('hidden',!value);this.byId('game-screen')?.classList.toggle('aim-active',!!value);this.byId('crosshair')?.classList.toggle('aim-mode',!!value);this.byId('mobile-aim')?.classList.toggle('active',!!value);this.byId('crosshair')?.classList.toggle('hidden',!this.settings.showCrosshair&&!value);}
   isAimActive(){return !this.byId('aim-overlay')?.classList.contains('hidden');}
   showHitMarker(){const cross=this.byId('crosshair');if(!cross)return;cross.classList.add('hit');clearTimeout(this.hitMarkerTimer);this.hitMarkerTimer=setTimeout(()=>cross.classList.remove('hit'),130);}
 
@@ -120,8 +120,8 @@ export class UIManager {
     this.byId('keybindings-list')?.addEventListener('click',e=>{const b=e.target.closest('[data-binding]');if(b)this.callbacks.onRebind?.(b.dataset.binding);});
     this.byId('reset-bindings-btn')?.addEventListener('click',()=>this.callbacks.onResetBindings?.());
     this.byId('mobile-jump').addEventListener('contextmenu',e=>e.preventDefault());
-    ['graphics-quality','shadows-toggle','antialias-toggle','adaptive-resolution-toggle','object-limit-toggle','object-limit','sound-toggle','sound-volume','fps-toggle','stats-toggle','crosshair-toggle','camera-sensitivity','fov-range'].forEach(id=>{const el=this.byId(id);['change','input'].forEach(type=>el.addEventListener(type,()=>this.updateSettingsFromForm()));});
-    ['quick-quality','quick-shadows','quick-antialias','quick-adaptive-resolution','quick-sound','quick-volume','quick-limit-enabled','quick-object-limit','quick-fps','quick-stats','quick-fov'].forEach(id=>{const el=this.byId(id);['change','input'].forEach(type=>el.addEventListener(type,()=>this.updateQuickSettings()));});
+    ['graphics-quality','shadows-toggle','antialias-toggle','adaptive-resolution-toggle','object-limit-toggle','object-limit','sound-toggle','sound-volume','fps-toggle','stats-toggle','crosshair-toggle','camera-sensitivity','fov-range','crouch-toggle'].forEach(id=>{const el=this.byId(id);['change','input'].forEach(type=>el.addEventListener(type,()=>this.updateSettingsFromForm()));});
+    ['quick-quality','quick-shadows','quick-antialias','quick-adaptive-resolution','quick-sound','quick-volume','quick-limit-enabled','quick-object-limit','quick-fps','quick-stats','quick-fov','quick-crouch-toggle'].forEach(id=>{const el=this.byId(id);['change','input'].forEach(type=>el.addEventListener(type,()=>this.updateQuickSettings()));});
     this.byId('spawn-content').addEventListener('click',e=>this.handleSpawnClick(e));
     this.byId('spawn-content').addEventListener('change',e=>this.handleSpawnChange(e));
     this.byId('spawn-content').addEventListener('input',e=>this.handleWorldInput(e));
@@ -208,13 +208,13 @@ export class UIManager {
     limitObjects:this.byId('object-limit-toggle').checked,objectLimit:Number(this.byId('object-limit').value),
     sound:this.byId('sound-toggle').checked,volume:Number(this.byId('sound-volume').value),
     showFPS:this.byId('fps-toggle').checked,showStats:this.byId('stats-toggle').checked,showCrosshair:this.byId('crosshair-toggle')?.checked??true,
-    cameraSensitivity:Number(this.byId('camera-sensitivity')?.value||1.15),fov:Number(this.byId('fov-range')?.value||78),physicsOnSpawn:this.settings.physicsOnSpawn??false
+    cameraSensitivity:Number(this.byId('camera-sensitivity')?.value||1.15),fov:Number(this.byId('fov-range')?.value||78),crouchToggle:Boolean(this.byId('crouch-toggle')?.checked ?? false),physicsOnSpawn:this.settings.physicsOnSpawn??false
   };}
   syncSettings(){
     this.byId('graphics-quality').value=this.settings.quality;this.byId('shadows-toggle').checked=this.settings.shadows;this.byId('antialias-toggle').checked=this.settings.antialias;if(this.byId('adaptive-resolution-toggle'))this.byId('adaptive-resolution-toggle').checked=this.settings.adaptiveResolution!==false;
     this.byId('object-limit-toggle').checked=this.settings.limitObjects;this.byId('object-limit').value=String(this.settings.objectLimit);
     this.byId('sound-toggle').checked=this.settings.sound;this.byId('sound-volume').value=this.settings.volume;
-    this.byId('fps-toggle').checked=this.settings.showFPS;this.byId('stats-toggle').checked=this.settings.showStats;if(this.byId('crosshair-toggle'))this.byId('crosshair-toggle').checked=this.settings.showCrosshair??true;
+    this.byId('fps-toggle').checked=this.settings.showFPS;this.byId('stats-toggle').checked=this.settings.showStats;if(this.byId('crosshair-toggle'))this.byId('crosshair-toggle').checked=this.settings.showCrosshair??true;if(this.byId('crouch-toggle'))this.byId('crouch-toggle').checked=this.settings.crouchToggle===true;if(this.byId('quick-crouch-toggle'))this.byId('quick-crouch-toggle').checked=this.settings.crouchToggle===true;
     if(this.byId('camera-sensitivity'))this.byId('camera-sensitivity').value=String(this.settings.cameraSensitivity??1.15);
     if(this.byId('fov-range'))this.byId('fov-range').value=String(this.settings.fov??78);
     if(this.byId('fov-value'))this.byId('fov-value').textContent=`${this.settings.fov??78}°`;
@@ -232,7 +232,7 @@ export class UIManager {
     this.byId('fps-readout').classList.toggle('hidden',!this.settings.showFPS);this.byId('stats-readout').classList.toggle('hidden',!this.settings.showStats);this.setCrosshairVisible(this.settings.showCrosshair??true);
   }
   updateSettingsFromForm(){this.settings={...this.settings,...this.readSettings()};this.saves.saveSettings(this.settings);this.syncSettings();this.callbacks.onSettingsChange?.(this.settings);}
-  updateQuickSettings(){this.settings={...this.settings,quality:this.byId('quick-quality').value,shadows:this.byId('quick-shadows').checked,antialias:this.byId('quick-antialias').checked,adaptiveResolution:this.byId('quick-adaptive-resolution')?.checked??true,sound:this.byId('quick-sound').checked,volume:Number(this.byId('quick-volume').value),limitObjects:this.byId('quick-limit-enabled').checked,objectLimit:Number(this.byId('quick-object-limit').value),showFPS:this.byId('quick-fps').checked,showStats:this.byId('quick-stats').checked,showCrosshair:this.settings.showCrosshair??true,fov:Number(this.byId('quick-fov')?.value||78)};this.saves.saveSettings(this.settings);this.syncSettings();this.callbacks.onSettingsChange?.(this.settings);}
+  updateQuickSettings(){this.settings={...this.settings,quality:this.byId('quick-quality').value,shadows:this.byId('quick-shadows').checked,antialias:this.byId('quick-antialias').checked,adaptiveResolution:this.byId('quick-adaptive-resolution')?.checked??true,sound:this.byId('quick-sound').checked,volume:Number(this.byId('quick-volume').value),limitObjects:this.byId('quick-limit-enabled').checked,objectLimit:Number(this.byId('quick-object-limit').value),showFPS:this.byId('quick-fps').checked,showStats:this.byId('quick-stats').checked,showCrosshair:this.settings.showCrosshair??true,crouchToggle:Boolean(this.byId('quick-crouch-toggle')?.checked ?? this.settings.crouchToggle ?? false),fov:Number(this.byId('quick-fov')?.value||78)};this.saves.saveSettings(this.settings);this.syncSettings();this.callbacks.onSettingsChange?.(this.settings);}
 
   renderSaves(){
     const list=this.saves.list();const root=this.byId('saves-list');root.innerHTML='';
@@ -255,12 +255,10 @@ export class UIManager {
       cats.forEach(cat=>{const b=document.createElement('button');b.className='category-pill'+(this.spawnCategory===cat?' active':'');b.textContent=cat;b.dataset.category=cat;row.append(b);});root.append(row);
       const layout=document.createElement('div');layout.className='prop-browser-layout';
       const grid=document.createElement('div');grid.className='prop-grid';
-      
       const available=PROP_LIBRARY.filter(p=>this.spawnCategory==='Все'||p.category===this.spawnCategory);
-      if(!available.some(p=>p.key===this.selectedProp))this.selectedProp=available[0]?.key||PROP_LIBRARY[0].key;
-      const active=PROP_LIBRARY.find(p=>p.key===this.selectedProp)||PROP_LIBRARY[0];
       available.forEach(p=>{
-        const b=document.createElement('button');b.type='button';b.className='prop-card'+(p.key===this.selectedProp?' selected':'');b.dataset.propSelect=p.key;
+        const b=document.createElement('button');b.type='button';b.className='prop-card';b.dataset.spawnProp=p.key;
+        b.title=`Создать: ${p.label}`;b.setAttribute('aria-label',`Создать ${p.label}`);
         const frame=document.createElement('span');frame.className='prop-thumb-frame';
         const img=document.createElement('img');img.loading='lazy';img.alt='';img.src=`./assets/previews/props/${p.key}.png`;
         img.onerror=()=>{img.remove();frame.classList.add('no-preview');};
@@ -269,13 +267,7 @@ export class UIManager {
         b.append(frame);
         const name=document.createElement('b');name.textContent=p.label;b.append(name);grid.append(b);
       });
-      const detail=document.createElement('aside');detail.className='prop-detail';
-      const name=document.createElement('b');name.id='prop-selected-name';name.textContent=active.label;
-      const big=document.createElement('canvas');big.id='prop-live-preview';big.width=480;big.height=320;big.className='prop-live-preview';
-      big.setAttribute('aria-label',`3D-превью: ${active.label}`);
-      const create=document.createElement('button');create.className='primary-btn prop-create';create.dataset.spawnSelected='1';create.textContent='Создать';
-      detail.append(name,big,create);this.renderLivePreview(active.key,big);
-      layout.append(grid,detail);root.append(layout);
+      layout.append(grid);root.append(layout);
       const physics=document.createElement('label');physics.className='physics-toggle';physics.innerHTML='<span>Физика при создании</span><input id="physics-on-spawn" type="checkbox">';
       physics.querySelector('input').checked=!!this.settings.physicsOnSpawn;
       physics.querySelector('input').addEventListener('change',e=>{this.settings.physicsOnSpawn=e.target.checked;this.saves.saveSettings(this.settings);this.callbacks.onSettingsChange?.(this.settings);});root.append(physics);
@@ -375,8 +367,7 @@ export class UIManager {
   updateTimeLabel(){const el=this.byId('time-label');const t=Number(this.byId('world-time')?.value||.35);if(el)el.textContent=t<.22?'Ночь':t<.32?'Рассвет':t<.72?'День':t<.82?'Закат':'Ночь';}
   handleSpawnClick(e){
     const category=e.target.closest('[data-category]');if(category){this.spawnCategory=category.dataset.category;this.renderSpawnTab('props');return;}
-    const prop=e.target.closest('[data-prop-select]');if(prop){this.selectedProp=prop.dataset.propSelect;this.renderSpawnTab('props');return;}
-    if(e.target.closest('[data-spawn-selected]')){if(this.selectedProp)this.callbacks.onSpawnProp?.(this.selectedProp);return;}
+    const prop=e.target.closest('[data-spawn-prop]');if(prop){const key=prop.dataset.spawnProp;if(key)this.callbacks.onSpawnProp?.(key);return;}
     if(e.target.closest('[data-equip-weapon]')){this.callbacks.onEquipWeapon?.();this.selectToolButton('vintar-btn');this.setSpawnOpen(false);return;}
     if(e.target.closest('[data-spawn-vintar-prop]')){this.callbacks.onSpawnProp?.('vintar');this.setSpawnOpen(false);return;}
     const tool=e.target.closest('[data-tool-mode]');if(tool){this.callbacks.onToolMode?.('blueprint');this.setToolName('Чертёж');this.setSpawnOpen(false);return;}
