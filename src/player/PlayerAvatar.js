@@ -19,19 +19,28 @@ export class PlayerAvatar {
   material(color,roughness=.82){return new THREE.MeshStandardMaterial({color,roughness,metalness:.04});}
   mesh(geometry,material,parent,position){const o=new THREE.Mesh(geometry,material);o.position.set(...position);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
   buildFirstPersonArms(){
-    const sleeve=this.material(0x40593b),skin=this.material(0xb98d6a),seam=this.material(0x263525);
+    // Compact first-person forearms. They are hidden while the player has empty hands.
+    const sleeve=this.material(0x465b3d),skin=this.material(0xb98d72),cuff=this.material(0x2d3b2a);
     this.fpRig.position.set(0,0,0);
-    const makeArm=(x,y,z,rot)=>{
-      const g=new THREE.Group();g.position.set(x,y,z);g.rotation.z=rot;this.fpRig.add(g);
-      const upper=this.mesh(new THREE.CapsuleGeometry(.052,.26,3,8),sleeve,g,[0,-.02,0]);upper.rotation.z=.18;
-      this.mesh(new THREE.CylinderGeometry(.053,.053,.06,10),seam,g,[0,-.205,0]);
-      const hand=this.mesh(new THREE.SphereGeometry(.048,10,8),skin,g,[0,-.275,-.05]);hand.scale.set(1,.82,1.12);
-      return g;
+    const makeArm=(name)=>{
+      const group=new THREE.Group();group.name=name;this.fpRig.add(group);
+      const forearm=this.mesh(new THREE.CapsuleGeometry(.012,.105,3,7),sleeve,group,[0,-.038,0]);
+      forearm.rotation.z=.05;
+      this.mesh(new THREE.CylinderGeometry(.013,.013,.018,8),cuff,group,[0,-.098,0]);
+      const hand=this.mesh(new THREE.SphereGeometry(.014,8,7),skin,group,[0,-.118,-.012]);
+      hand.scale.set(.9,.72,1.05);
+      group.scale.setScalar(.52);
+      return group;
     };
-    this.fpLeftArm=makeArm(-.235,-.32,-.46,.20);
-    this.fpRightArm=makeArm(.235,-.32,-.46,-.20);
-    this.fpWeaponMount=new THREE.Group();this.fpWeaponMount.position.set(.055,-.365,-.72);this.fpWeaponMount.rotation.set(0,0,0);this.fpRig.add(this.fpWeaponMount);
-    this.fpBlueprint=this.makeBlueprint();this.fpBlueprint.position.set(0,-.34,-.78);this.fpBlueprint.rotation.set(.02,0,0);this.fpBlueprint.scale.setScalar(1.48);this.fpRig.add(this.fpBlueprint);
+    this.fpLeftArm=makeArm('LeftForearm');
+    this.fpRightArm=makeArm('RightForearm');
+    this.fpWeaponMount=new THREE.Group();
+    this.fpWeaponMount.name='VintarMount';
+    this.fpWeaponMount.position.set(.12,-.39,-.78);
+    this.fpRig.add(this.fpWeaponMount);
+    this.fpBlueprint=new THREE.Group();this.fpBlueprint.name='BlueprintMount';
+    this.fpBlueprint.position.set(0,-.48,-.86);
+    this.fpRig.add(this.fpBlueprint);
   }
   makeBlueprint(){
     const g=new THREE.Group();g.name='HandheldBlueprint';return g;
@@ -59,32 +68,42 @@ export class PlayerAvatar {
     if(this.heldItemsLoading)return;this.heldItemsLoading=true;
     try{
       const gltf=await this.loader.loadAsync(`${APP.assetRoot}models/vintar.glb`);
-      const first=this.fitItem(gltf.scene,.68);
+      const first=this.fitItem(gltf.scene,.29);
       // In the supplied GLB the barrel/muzzle is on local -Z; keep the model unflipped so it points away from the camera.
-      first.rotation.set(0,0,0);first.position.set(0,.015,0);
+      first.rotation.set(0,0,0);first.position.set(0,0,0);
       this.fpWeaponMount.add(first);
-      this.muzzle=new THREE.Object3D();this.muzzle.position.set(0,0,-.34);first.add(this.muzzle);
+      this.muzzle=new THREE.Object3D();this.muzzle.position.set(0,0,-.17);first.add(this.muzzle);
     }catch(error){console.warn('User Vintar asset unavailable:',error);}
     try{
       const blueprintModel=await this.world.getModel('chertesh'); // uses the exact same texture/material path as the spawned prop
       const first=this.fitItem(blueprintModel,.48);
-      first.position.set(0,0,0);first.rotation.set(.1,.05,-.04);
+      first.position.set(0,0,0);first.rotation.set(.05,0,0);
       this.fpBlueprint.add(first);
     }catch(error){console.warn('Blueprint model unavailable; using simple in-game blueprint.',error);this.addFallbackBlueprint(this.fpBlueprint);}
     this.syncHeldVisibility();this.heldItemsLoading=false;
   }
   syncHeldVisibility(){
-    this.fpWeaponMount.visible=this.visible&&this.weaponVisible;
-    this.fpBlueprint.visible=this.visible&&this.blueprintVisible&&!this.weaponVisible;
-    // Arms remain visible in the default empty-hands mode and support either held item.
-    const weapon=this.weaponVisible,blueprint=this.blueprintVisible&&!weapon;
+    const weapon=this.weaponVisible;
+    const blueprint=this.blueprintVisible&&!weapon;
+    const itemVisible=this.visible&&(weapon||blueprint);
+    this.fpWeaponMount.visible=this.visible&&weapon;
+    this.fpBlueprint.visible=this.visible&&blueprint;
+    // Empty hands are deliberately invisible; show only the hands that actually hold an item.
     if(this.fpLeftArm&&this.fpRightArm){
-      // In weapon mode each forearm ends at a separate grip point on the rifle.
-      // Arm-end hand meshes, rather than separate floating hand props, are aligned to the held item's two grip points.
-      this.fpLeftArm.position.set(weapon?.09:blueprint?-.305:-.205,weapon?-.265:blueprint?-.267:-.32,weapon?-.82:blueprint?-.50:-.46);
-      this.fpRightArm.position.set(weapon?-.01:blueprint?.305:.205,weapon?-.265:blueprint?-.267:-.32,weapon?-.55:blueprint?-.50:-.46);
-      this.fpLeftArm.rotation.x=weapon?.86:blueprint?1.02:0;
-      this.fpRightArm.rotation.x=weapon?.86:blueprint?1.02:0;
+      this.fpLeftArm.visible=itemVisible;this.fpRightArm.visible=itemVisible;
+      if(weapon){
+        // One hand supports the fore-end, the other holds the rear grip.
+        this.fpLeftArm.position.set(-.16,-.51,-.91);
+        this.fpRightArm.position.set(.16,-.51,-.75);
+        this.fpLeftArm.rotation.set(1.18,0,.12);
+        this.fpRightArm.rotation.set(1.18,0,-.12);
+      }else if(blueprint){
+        // Hands touch opposite outer edges of the board, as if stretching it open.
+        this.fpLeftArm.position.set(-.24,-.55,-.92);
+        this.fpRightArm.position.set(.24,-.55,-.92);
+        this.fpLeftArm.rotation.set(1.12,0,.30);
+        this.fpRightArm.rotation.set(1.12,0,-.30);
+      }
     }
   }
   setVisible(value){this.visible=!!value;this.root.visible=false;this.syncViewMode();}

@@ -32,6 +32,7 @@ export class App {
     this.input=new InputController(this.renderer.domElement,this.ui);this.input.setBindings(this.settings.keyBindings||{});
     this.input.onBindingsChange=(action,code,bindings)=>{this.settings={...this.settings,keyBindings:bindings};this.ui.settings=this.settings;this.saves.saveSettings(this.settings);this.ui.setKeyBindings(bindings);this.ui.toast('Раскладка сохранена');};
     this.player=new PlayerController(this.camera,this.world,this.input);
+    this.player.setFov(this.settings.fov||78);
     this.player.onHealthChange=(health,maxHealth)=>this.ui.setHealth(health,maxHealth);
     this.player.onVoidRecovery=()=>this.ui.toast('Возвращён на безопасную поверхность');
     this.avatar=new PlayerAvatar(this.world,this.player,this.ui);
@@ -83,6 +84,7 @@ export class App {
     this.input.onEquipWeapon=()=>this.equipWeapon();
     this.input.onEquipHands=()=>this.equipHands();
     this.input.onBlueprint=()=>this.setToolMode('blueprint');
+    this.input.onDrop=()=>{if(this.tools.held)this.tools.throwHeld();};
   }
 
   bindWorldInputs(){
@@ -115,7 +117,7 @@ export class App {
   }
 
   async startMap(mapKey='FlatGrass'){
-    if(!['FlatGrass','FlatSand','FlatSnow'].includes(mapKey))mapKey='FlatGrass';
+    if(!['FlatGrass','FlatSand','FlatSnow','Moon'].includes(mapKey))mapKey='FlatGrass';
     this.stopPlayer();this.nexbots.removeAll();this.currentMap=mapKey;this.ui.showGame(mapKey);this.ui.toast('Загрузка карты…');
     try{
       const worldStarted=await this.world.start(mapKey);
@@ -125,7 +127,7 @@ export class App {
       this.player.active=true;this.avatar.setVisible(true);this.avatar.setEmptyHands();this.ui.setCameraMode('first');this.ui.selectToolButton('hands-btn');this.ui.setToolName('Пустые руки');
       this.input.clear();this.input.setEnabled(true);this.paused=false;this.gameReady=true;
       this.player.updateCamera();this.resize();try{this.renderer.domElement.focus({preventScroll:true});}catch{this.renderer.domElement.focus?.();}
-      this.tools.cancelDuplicate();this.tools.held=null;this.tools.setMode('blueprint');this.ui.selectToolButton('hands-btn');this.ui.setToolName('Пустые руки');this.ui.setToolDockVisible(false);
+      this.tools.cancelDuplicate();this.tools.held=null;this.ui.setHeldState(false);this.tools.setMode('blueprint');this.ui.selectToolButton('hands-btn');this.ui.setToolName('Пустые руки');this.ui.setToolDockVisible(false);
       this.ui.setStats({objects:0,map:this.currentMap,nexbots:0});this.ui.toast(`${mapKey} готова`);
     }catch(error){
       console.error('Map load failed:',error);this.stopPlayer();this.ui.showSingle();this.ui.toast('Не удалось загрузить карту');
@@ -136,7 +138,7 @@ export class App {
     const save=this.saves.get(id);if(!save)return;
     this.stopPlayer();this.nexbots.removeAll();this.currentMap=save.mapKey;this.ui.showGame(this.currentMap);this.ui.toast('Загрузка сохранения…');
     const worldStarted=await this.world.start(this.currentMap);if(!worldStarted)return;
-    await this.world.restoreObjects(save.objects||[]);await this.nexbots.restore((save.objects||[]).filter(o=>o.kind==='nexbot'));this.weapon.reset();this.tools.setMode('blueprint');this.ui.setToolDockVisible(true);this.ui.selectToolButton('blueprint-btn');
+    await this.world.restoreObjects(save.objects||[]);await this.nexbots.restore((save.objects||[]).filter(o=>o.kind==='nexbot'));this.weapon.reset();this.tools.held=null;this.ui.setHeldState(false);this.tools.setMode('blueprint');this.ui.setToolDockVisible(false);this.ui.selectToolButton('hands-btn');
     this.world.setSpawnPoint(save.spawnPoint||{x:0,z:12});
     if(save.environment)this.world.setEnvironment(save.environment);
     if(save.player){const savedX=THREE.MathUtils.clamp(Number(save.player.x)||0,-this.world.worldHalf+2,this.world.worldHalf-2),savedZ=THREE.MathUtils.clamp(Number(save.player.z)||0,-this.world.worldHalf+2,this.world.worldHalf-2),rawY=Math.max(-3,Number(save.player.y)||0);const savedSupport=this.world.getGroundHeightAt(savedX,savedZ,this.player.radius,Infinity);const savedY=Math.max(savedSupport,rawY);const isOnSupport=rawY<=savedSupport+.45;this.player.position.set(savedX,isOnSupport?savedSupport:savedY,savedZ);this.player.velocityY=0;this.player.grounded=isOnSupport;this.player.fallPeakY=this.player.position.y;this.player.fallStartY=this.player.position.y;this.player.restoreHealth();this.player.yaw=save.player.yaw??0;this.player.pitch=save.player.pitch??0;this.player.setCameraMode('first');this.player.updateCamera();}else{this.player.reset(this.world.getSpawnPoint());this.player.setCameraMode('first');this.player.setCameraDistance(this.settings.cameraDistance||5.2);}
@@ -162,7 +164,7 @@ export class App {
       await this.world.getModel(key);
       if(!this.gameReady||this.paused||worldRequest!==this.world.startRequest)return;
       const forward=this.player.getForward(new THREE.Vector3());
-      const pos=this.player.position.clone().addScaledVector(forward,4.2);pos.y=0;
+      const pos=this.player.position.clone().addScaledVector(forward,3.6);pos.y=this.player.position.y;
       const object=await this.world.addProp(key,pos,{physicsEnabled:!!this.settings.physicsOnSpawn});
       if(!this.gameReady||this.paused||worldRequest!==this.world.startRequest){this.world.removeProp(object);return;}
       const data=object.userData;
@@ -180,19 +182,20 @@ export class App {
           if(other===object||other.userData?.ghost||other.userData?.held)return false;
           const otherBox=this.world.getPropBounds(other,new THREE.Box3());
           // A few millimetres of tolerance avoids rejecting objects that merely touch.
-          otherBox.expandByScalar(-.015);
+          otherBox.expandByScalar(-.008);
           return box.intersectsBox(otherBox);
         });
       };
-      for(let attempt=0;attempt<20&&(overlapsPlayer()||overlapsProp());attempt++){
-        object.position.addScaledVector(forward,.72);object.updateMatrixWorld(true);
+      for(let attempt=0;attempt<10&&(overlapsPlayer()||overlapsProp());attempt++){
+        object.position.addScaledVector(forward,.48);object.updateMatrixWorld(true);
         object.position.x=THREE.MathUtils.clamp(object.position.x,-this.world.worldHalf+(data.halfX||.5),this.world.worldHalf-(data.halfX||.5));
         object.position.z=THREE.MathUtils.clamp(object.position.z,-this.world.worldHalf+(data.halfZ||.5),this.world.worldHalf-(data.halfZ||.5));
       }
       if(overlapsPlayer()||overlapsProp()){this.world.removeProp(object);this.ui.toast('Рядом нет свободного места для этого предмета');return;}
       const bounds=this.world.getPropBounds(object,new THREE.Box3());
-      const supportY=this.world.getSupportHeightForBox(object.position.x,object.position.z,(bounds.max.x-bounds.min.x)*.5,(bounds.max.z-bounds.min.z)*.5,object);
+      const supportY=this.world.getSupportHeightForBox(object.position.x,object.position.z,(bounds.max.x-bounds.min.x)*.5,(bounds.max.z-bounds.min.z)*.5,object,this.player.position.y+.55);
       if(!data.physicsEnabled){object.position.y+=supportY-bounds.min.y;}
+      object.position.y=Math.max(0,object.position.y);
       object.updateMatrixWorld(true);
       this.audio.play('spawn');this.ui.setStats({objects:this.world.props.length,map:this.currentMap,nexbots:this.nexbots.items.length});this.ui.toast('Объект добавлен');
     }
@@ -276,7 +279,7 @@ export class App {
   }
 
   updateSettings(settings){
-    this.settings=settings;this.input.setBindings(settings.keyBindings||{});this.player.setCameraDistance(settings.cameraDistance);this.player.setLookSensitivity(settings.cameraSensitivity||1.15);this.physics.setSettings(settings);this.audio.update(settings);this.world.applyQuality(settings);if(!!settings.antialias!==this.antialiasApplied)this.ui.toast('Сглаживание применится после перезапуска игры.');
+    this.settings=settings;this.input.setBindings(settings.keyBindings||{});this.player.setCameraDistance(settings.cameraDistance);this.player.setLookSensitivity(settings.cameraSensitivity||1.15);this.player.setFov(settings.fov||78);this.physics.setSettings(settings);this.audio.update(settings);this.world.applyQuality(settings);if(!!settings.antialias!==this.antialiasApplied)this.ui.toast('Сглаживание применится после перезапуска игры.');
     if(settings.showFPS)this.ui.setFps(this.fps);this.ui.setStats({objects:this.world.props.length,map:this.currentMap,nexbots:this.nexbots.items.length});
   }
   applySettings(){this.world.applyQuality(this.settings);this.physics.setSettings(this.settings);}

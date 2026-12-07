@@ -1,7 +1,7 @@
 export const DEFAULT_BINDINGS = Object.freeze({
   moveForward:'KeyW', moveBackward:'KeyS', moveLeft:'KeyA', moveRight:'KeyD',
   jump:'Space', sprint:'ShiftLeft', crouch:'ControlLeft', interact:'Mouse0',
-  sit:'KeyF', spawn:'KeyI', pause:'Escape', blueprint:'Digit1', weapon:'Digit2', reload:'KeyR', hands:'Digit3'
+  sit:'KeyF', spawn:'KeyI', pause:'Escape', blueprint:'Digit1', weapon:'Digit2', reload:'KeyR', hands:'Digit3', drop:'KeyQ'
 });
 
 export class InputController {
@@ -13,7 +13,7 @@ export class InputController {
     this.lookPointer=null; this.lookLast=null; this.rebindAction=null;
     this.onMenu=null; this.onPause=null; this.onUse=null; this.onConfirm=null;
     this.onFireStart=null; this.onFireStop=null; this.onAim=null; this.onReload=null; this.onEquipWeapon=null; this.onEquipHands=null; this.onBlueprint=null;
-    this.onCancel=null; this.onAxis=null; this.onSit=null; this.onBindingsChange=null;
+    this.onCancel=null; this.onAxis=null; this.onSit=null; this.onDrop=null; this.onBindingsChange=null;
     this.bind();
   }
   setBindings(bindings={}) { this.bindings={...DEFAULT_BINDINGS,...(bindings||{})}; }
@@ -39,7 +39,7 @@ export class InputController {
       if(typing)return;
       if(this.rebindAction){if(code==='Escape'){this.rebindAction=null;this.ui?.toast?.('Изменение отменено');}else{e.preventDefault();this.finishRebind(code);}return;}
       if(!this.enabled)return;
-      const actions=['jump','sprint','crouch','moveForward','moveBackward','moveLeft','moveRight','sit','spawn','pause','interact','reload','weapon','blueprint','hands'];
+      const actions=['jump','sprint','crouch','moveForward','moveBackward','moveLeft','moveRight','sit','spawn','pause','interact','reload','weapon','blueprint','hands','drop'];
       if(actions.some(a=>this.bindings[a]===code)||['KeyX','KeyY','KeyZ','Enter','Backspace'].includes(code))e.preventDefault();
       this.keys.add(code);
       if(code===this.bindings.jump&&!e.repeat)this.jumpQueued=true;
@@ -50,6 +50,7 @@ export class InputController {
       if(code===this.bindings.reload&&!e.repeat)this.onReload?.();
       if(code===this.bindings.weapon&&!e.repeat)this.onEquipWeapon?.();
       if(code===this.bindings.hands&&!e.repeat)this.onEquipHands?.();
+      if(code===this.bindings.drop&&!e.repeat)this.onDrop?.();
       if(code===this.bindings.blueprint&&!e.repeat)this.onBlueprint?.();
       if(code==='Enter'&&!e.repeat)this.onConfirm?.();
       if(code==='Backspace'&&!e.repeat)this.onCancel?.();

@@ -7,6 +7,9 @@
 | `Bocka.glb` | Бочка | Улица |
 | `Kanistra.glb` | Канистра | Улица |
 | `Doska.glb` | Доска | Стройка |
+| `stena.glb` | Стена | Стройка |
+| `platforma.glb` | Пол-платформа | Стройка |
+| `plita.glb` | Плита | Стройка |
 | `chertesh.glb` | Чертёж | Инструменты |
 | `Kamen1.glb` – `Kamen4.glb` | Камни A–D | Природа |
 | `Znak.glb` | Дорожный знак | Улица |
@@ -16,6 +19,7 @@
 | `MeshokCementa.glb` | Мешок цемента | Стройка |
 | `palkaraz.glb` | Деревянный столб | Стройка |
 | `podon.glb` | Поддон | Стройка |
+
 | `pokriska.glb` | Покрышка | Улица |
 | `StylGorizont.glb` | Стальной элемент | Стройка |
 | `Vedro.glb` | Ведро | Улица |

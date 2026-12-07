@@ -416,3 +416,62 @@ input[type=range]{touch-action:pan-x;cursor:pointer}
   .mobile-combat .combat-btn{min-width:46px;min-height:34px;padding:4px 6px;font-size:7px}
   #tool-dock button{min-height:28px;padding:4px 4px;font-size:7px}
 }
+
+
+/* ZeroBrick 0.3.14 — HUD cleanup and compact right-side inventory */
+.hud-top-left,.hud-top-left *{display:none!important;}
+.hud-top-center{position:absolute;top:10px;left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:8px;z-index:20;pointer-events:auto;}
+.hud-top-center .hud-btn{width:auto;min-width:112px;height:34px;padding:0 12px;font:700 9px Orbitron,sans-serif;letter-spacing:.05em;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:7px;}
+.hud-top-center .pause-btn{min-width:82px;}
+.hud-top-center .hud-btn span{display:inline;}
+.weapon-inventory{position:absolute;right:calc(env(safe-area-inset-right,0px) + 14px);top:50%;transform:translateY(-50%);z-index:15;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:auto;}
+.weapon-inventory-toggle{width:50px;height:50px;display:grid;place-items:center;gap:1px;padding:4px;border:1px solid rgba(183,223,119,.42);border-radius:13px;background:rgba(10,20,12,.92);color:var(--green2);box-shadow:0 6px 20px rgba(0,0,0,.28);}
+.weapon-inventory-toggle .inventory-icon{font-size:21px;line-height:1;}
+.weapon-inventory-toggle small{font:700 7px Orbitron,sans-serif;letter-spacing:.06em;}
+.weapon-inventory-toggle.open{border-color:#c9ed9d;background:rgba(58,82,37,.96);}
+.weapon-inventory-list{position:absolute;right:calc(100% + 8px);top:50%;transform:translateY(-50%);display:grid;grid-template-columns:repeat(1,72px);gap:7px;max-height:min(70vh,520px);overflow:auto;padding:8px;border:1px solid rgba(183,223,119,.28);border-radius:13px;background:rgba(7,15,9,.93);backdrop-filter:blur(12px);box-shadow:0 10px 30px rgba(0,0,0,.3);pointer-events:auto;}
+.weapon-slot{width:70px;min-height:68px;display:grid;grid-template-rows:36px auto;align-content:center;justify-items:center;gap:4px;padding:6px 4px;border:1px solid rgba(183,223,119,.16);border-radius:10px;background:rgba(24,37,26,.9);color:#e9f1e4;}
+.weapon-slot .slot-icon{font-size:23px;line-height:1;color:#c8e7a0;}
+.weapon-slot small{max-width:100%;font:700 7px/1.2 Manrope,sans-serif;text-align:center;white-space:normal;color:#c4d2bf;}
+.weapon-slot.selected{border-color:#b7df77;background:rgba(88,121,53,.55);box-shadow:inset 0 0 0 1px rgba(183,223,119,.18);}
+.held-throw-btn{position:absolute;right:calc(env(safe-area-inset-right,0px) + 14px);top:calc(50% + 38px);z-index:14;min-width:84px;padding:7px 9px;border:1px solid rgba(183,223,119,.35);border-radius:9px;background:rgba(9,18,11,.9);color:#e8f2df;font:700 8px Orbitron,sans-serif;pointer-events:auto;}
+.held-throw-btn kbd{display:block;margin-top:3px;color:#b7df77;font:700 7px Manrope,sans-serif;}
+.weapon-hud{right:calc(env(safe-area-inset-right,0px) + 14px);bottom:calc(env(safe-area-inset-bottom,0px) + 16px);padding:7px 9px;min-width:104px;}
+.hud-bottom-left{left:calc(env(safe-area-inset-left,0px) + 12px);bottom:calc(env(safe-area-inset-bottom,0px) + 12px);}
+.spawn-fab{padding:8px 10px;gap:7px;border-radius:9px;}
+.spawn-fab span{font-size:15px;}.spawn-fab b{font-size:9px;}.spawn-fab kbd{font-size:8px;margin-left:4px;}
+.action-round{width:36px;height:36px;border-radius:11px;font-size:17px;}
+.health-widget{left:calc(env(safe-area-inset-left,0px) + 12px);top:56px;width:148px;padding:6px 8px;}
+.crosshair{width:18px;height:18px;}.crosshair i{left:8px;top:2px;height:14px;width:2px}.crosshair b{top:8px;left:2px;width:14px;height:2px}
+.aim-overlay{background:transparent!important;}
+.scope-ring{background:rgba(185,205,165,.025);box-shadow:0 0 0 1px rgba(10,18,12,.32),0 0 14px rgba(0,0,0,.24),inset 0 0 12px rgba(15,24,16,.08);}
+.scope-ring:before,.scope-ring:after{background:rgba(222,242,201,.65);}
+.scope-ring span{border-color:rgba(205,235,172,.22);}
+@media(max-width:760px){
+ .hud-top-center{top:calc(env(safe-area-inset-top,0px) + 6px);gap:5px;}
+ .hud-top-center .hud-btn{height:30px;min-width:92px;padding:0 8px;font-size:8px;}
+ .hud-top-center .pause-btn{min-width:70px;}
+ .weapon-inventory{right:calc(env(safe-area-inset-right,0px) + 8px);}
+ .weapon-inventory-toggle{width:42px;height:44px;border-radius:11px;}
+ .weapon-inventory-toggle .inventory-icon{font-size:18px;}
+ .weapon-inventory-list{grid-template-columns:repeat(1,64px);right:calc(100% + 6px);gap:5px;padding:6px;}
+ .weapon-slot{width:62px;min-height:60px;grid-template-rows:30px auto;padding:4px;}
+ .weapon-slot .slot-icon{font-size:19px;}
+ .weapon-slot small{font-size:6.5px;}
+ .held-throw-btn{right:calc(env(safe-area-inset-right,0px) + 8px);top:calc(50% + 34px);min-width:72px;font-size:7px;padding:6px;}
+ .weapon-hud{right:calc(env(safe-area-inset-right,0px) + 8px);left:auto;top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);transform:none;min-width:92px;}
+ .health-widget{left:calc(env(safe-area-inset-left,0px) + 8px);top:46px;width:122px;}
+ .spawn-fab{padding:7px 9px;}
+}
+@media(orientation:landscape) and (max-height:500px){
+ .weapon-inventory{top:54%;}.weapon-inventory-list{max-height:68vh;}
+ .hud-top-center .hud-btn{height:28px;}
+ .health-widget{top:42px;width:112px;padding:5px 7px;}
+}
+
+
+/* Final layout guard: keep the spawn editor inside the viewport on short and mobile screens. */
+.overlay-panel{left:50%!important;right:auto!important;top:50%!important;bottom:auto!important;transform:translate(-50%,-50%)!important;width:min(1160px,calc(100vw - 28px))!important;height:min(88vh,860px)!important;max-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 16px)!important;}
+.spawn-content{min-height:0;overflow:auto;overscroll-behavior:contain;}
+@media(max-width:760px){.overlay-panel{width:calc(100vw - 12px)!important;height:min(90dvh,760px)!important;max-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 12px)!important;}}
+@media(orientation:landscape) and (max-height:500px){.overlay-panel{height:calc(100dvh - 12px)!important;max-height:calc(100dvh - 12px)!important;}}

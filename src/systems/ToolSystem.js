@@ -48,7 +48,7 @@ export class ToolSystem {
     this.lastHeldPosition=target.root.position.clone();
     data.held=true;data.sleeping=false;data.velocity ||= new THREE.Vector3();data.velocity.set(0,0,0);
     this.ui?.updateToolDockState(!!data.physicsEnabled);
-    this.ui?.toast('Объект взят · двигай камерой · колёсико меняет расстояние');
+    this.ui?.setHeldState(true);this.ui?.toast('Объект взят · Q / ПКМ — бросить · колёсико меняет расстояние');
   }
   release(){
     if(!this.held)return;
@@ -58,7 +58,7 @@ export class ToolSystem {
     data.velocity ||= new THREE.Vector3();
     if(!data.physicsEnabled||data.frozen)data.velocity.set(0,0,0);
     else data.sleeping=false;
-    this.held=null;this.heldPhysicsState=null;this.lastHeldPosition=null;this.ui?.toast('Объект отпущен');
+    this.held=null;this.heldPhysicsState=null;this.lastHeldPosition=null;this.ui?.setHeldState(false);this.ui?.toast('Объект отпущен');
   }
   throwHeld(){
     if(!this.held){this.ui?.toast('Сначала возьми предмет');return false;}
@@ -68,7 +68,7 @@ export class ToolSystem {
     data.velocity ||= new THREE.Vector3();data.angularVelocity ||= new THREE.Vector3();
     data.velocity.copy(direction).multiplyScalar(8.2);data.velocity.y+=2.1;
     data.angularVelocity.set((Math.random()-.5)*3.2,(Math.random()-.5)*2.2,(Math.random()-.5)*3.2);
-    this.held=null;this.heldPhysicsState=null;this.lastHeldPosition=null;
+    this.held=null;this.heldPhysicsState=null;this.lastHeldPosition=null;this.ui?.setHeldState(false);
     this.ui?.updateToolDockState(true);this.ui?.toast('Предмет брошен');return true;
   }
   togglePhysics(){
@@ -83,7 +83,7 @@ export class ToolSystem {
   }
   remove(){
     const target=this.getTarget(); if(!target){this.ui?.toast('Объект не выбран');return;}
-    if(this.held===target.root){this.held=null;this.heldPhysicsState=null;}
+    if(this.held===target.root){this.held=null;this.heldPhysicsState=null;this.ui?.setHeldState(false);}
     this.world.removeProp(target.root); this.ui?.toast('Объект удалён');
   }
   startDuplicate(source=null, automatic=false){

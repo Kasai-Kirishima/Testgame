@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 // Lightweight arcade rigid-body approximation. It is deliberately game-like, not a real-world solver.
 export class PhysicsSystem {
-  constructor(world,settings){this.world=world;this.settings=settings;this.gravity=9.8;this.maxObjectsPerStep=420;}
+  constructor(world,settings){this.world=world;this.settings=settings;this.gravity=9.81;this.maxObjectsPerStep=180;}
   update(dt){
     const step=Math.min(Math.max(dt,0),.035);if(step<=0)return;
     const props=this.world.props;
@@ -12,12 +12,19 @@ export class PhysicsSystem {
       if(!(d.velocity instanceof THREE.Vector3))d.velocity=new THREE.Vector3();
       if(!(d.angularVelocity instanceof THREE.Vector3))d.angularVelocity=new THREE.Vector3();
       const mass=THREE.MathUtils.clamp(Number(d.mass)||10,.2,500);
+      // Keep imported props visually rigid: the lightweight solver may rotate bodies,
+      // but never distorts their vertex data or allows unbounded angular spin.
+      d.angularVelocity.x=THREE.MathUtils.clamp(d.angularVelocity.x,-3.4,3.4);
+      d.angularVelocity.y=THREE.MathUtils.clamp(d.angularVelocity.y,-4.2,4.2);
+      d.angularVelocity.z=THREE.MathUtils.clamp(d.angularVelocity.z,-3.4,3.4);
       obj.updateMatrixWorld(true);
       const previousBox=new THREE.Box3().setFromObject(obj);
       const previousBottom=previousBox.min.y,previousTop=previousBox.max.y;
       d.velocity.y-=this.gravity*step;
       obj.position.addScaledVector(d.velocity,step);
-      obj.rotation.x+=d.angularVelocity.x*step;obj.rotation.y+=d.angularVelocity.y*step;obj.rotation.z+=d.angularVelocity.z*step;
+      obj.rotation.x=THREE.MathUtils.clamp(obj.rotation.x+d.angularVelocity.x*step,-Math.PI*.48,Math.PI*.48);
+      obj.rotation.y+=d.angularVelocity.y*step;
+      obj.rotation.z=THREE.MathUtils.clamp(obj.rotation.z+d.angularVelocity.z*step,-Math.PI*.48,Math.PI*.48);
       obj.updateMatrixWorld(true);
       let box=new THREE.Box3().setFromObject(obj),grounded=false;
       if(box.min.y<0){
