@@ -89,3 +89,11 @@
 - Reduced mobile sky, cloud and weather workload while keeping the frame loop uncapped.
 - Added optional toggle crouch mode for keyboard and touchscreen, available in main and quick settings.
 - Kept HUD and mobile combat controls above the black scope mask; aim reticle turns black and remains visible at screen centre.
+
+
+## v0.3.28 — мобильная раскладка и полный экран
+
+- Кнопки стрельбы, прицеливания и перезарядки перенесены в отдельную правую верхнюю вертикальную зону; они больше не занимают нижнюю область кнопок движения.
+- Кнопки приседания и прыжка увеличены и отделены от бега и взаимодействия; на коротких ландшафтных экранах используется отдельная компактная раскладка.
+- В главное меню добавлена кнопка полноэкранного режима; обе кнопки синхронизируют состояние входа/выхода, добавлена проверка поддержки API браузером.
+- Service Worker cache обновлён до `zerobrick-static-v31`.

@@ -941,3 +941,73 @@ input[type=range]{touch-action:pan-x;cursor:pointer}
 }
 
 #game-screen.aim-active .mobile-controls{z-index:115!important;visibility:visible!important;opacity:1!important;}
+
+/* ZeroBrick v0.3.28 — separated touch control zones and main-menu fullscreen. */
+#main-menu #menu-fullscreen-btn{min-height:48px;}
+#main-menu #menu-fullscreen-btn .btn-symbol{font-size:19px;}
+@media(max-width:760px), (pointer:coarse){
+  /* Combat controls stay on the right edge, above the lower movement cluster. */
+  #mobile-combat{
+    position:absolute!important;
+    top:calc(env(safe-area-inset-top,0px) + 92px)!important;
+    right:calc(env(safe-area-inset-right,0px) + 10px)!important;
+    bottom:auto!important;
+    left:auto!important;
+    transform:none!important;
+    grid-template-columns:48px!important;
+    grid-template-rows:repeat(3,48px)!important;
+    gap:7px!important;
+    z-index:130!important;
+    pointer-events:auto!important;
+  }
+  #mobile-combat .combat-btn.round-control{
+    width:48px!important;height:48px!important;min-width:48px!important;min-height:48px!important;
+    padding:0!important;border-radius:50%!important;font-size:19px!important;
+  }
+  #mobile-combat .fire-btn{grid-column:1!important;grid-row:1!important;}
+  #mobile-combat .aim-btn{grid-column:1!important;grid-row:2!important;}
+  #mobile-combat .reload-btn{grid-column:1!important;grid-row:3!important;}
+  /* Four separate touch targets; crouch and jump are the larger upper pair. */
+  #mobile-controls .mobile-actions{
+    position:absolute!important;
+    right:calc(env(safe-area-inset-right,0px) + 12px)!important;
+    left:auto!important;
+    bottom:calc(env(safe-area-inset-bottom,0px) + 12px)!important;
+    top:auto!important;
+    display:grid!important;
+    grid-template-columns:58px 58px!important;
+    grid-template-rows:58px 48px!important;
+    gap:7px!important;
+    width:auto!important;height:auto!important;
+    z-index:116!important;
+    pointer-events:auto!important;
+  }
+  #mobile-crouch,#mobile-jump{
+    width:58px!important;height:58px!important;min-width:58px!important;min-height:58px!important;
+    border-radius:50%!important;font-size:24px!important;font-weight:900!important;
+  }
+  #mobile-crouch{grid-column:1!important;grid-row:1!important;}
+  #mobile-jump{grid-column:2!important;grid-row:1!important;}
+  #mobile-run,#mobile-interact{
+    width:48px!important;height:48px!important;min-width:48px!important;min-height:48px!important;
+    justify-self:center!important;align-self:center!important;border-radius:50%!important;font-size:18px!important;
+  }
+  #mobile-run{grid-column:1!important;grid-row:2!important;}
+  #mobile-interact{grid-column:2!important;grid-row:2!important;}
+  #game-screen.aim-active #mobile-combat{z-index:130!important;}
+  #game-screen.aim-active #mobile-controls{z-index:115!important;}
+}
+@media(orientation:landscape) and (max-height:500px) and (pointer:coarse){
+  /* A compact horizontal combat row keeps the lower movement pad clear even on 320px-tall phones. */
+  #mobile-combat{
+    top:calc(env(safe-area-inset-top,0px) + 88px)!important;
+    grid-template-columns:repeat(3,38px)!important;grid-template-rows:38px!important;gap:5px!important;
+  }
+  #mobile-combat .fire-btn{grid-column:1!important;grid-row:1!important;}
+  #mobile-combat .aim-btn{grid-column:2!important;grid-row:1!important;}
+  #mobile-combat .reload-btn{grid-column:3!important;grid-row:1!important;}
+  #mobile-combat .combat-btn.round-control{width:38px!important;height:38px!important;min-width:38px!important;min-height:38px!important;font-size:16px!important;}
+  #game-screen .mobile-actions{bottom:calc(env(safe-area-inset-bottom,0px) + 8px)!important;grid-template-columns:50px 50px!important;grid-template-rows:50px 42px!important;gap:5px!important;}
+  #mobile-crouch,#mobile-jump{width:50px!important;height:50px!important;min-width:50px!important;min-height:50px!important;font-size:21px!important;}
+  #mobile-run,#mobile-interact{width:42px!important;height:42px!important;min-width:42px!important;min-height:42px!important;}
+}

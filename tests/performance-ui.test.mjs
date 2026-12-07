@@ -102,7 +102,7 @@ test('idle physics sleeps and active physics reuses pooled bounding boxes',async
 
 test('service worker cache version is bumped for the new optimized runtime',async()=>{
   const sw=await read('../sw.js');
-  assert.match(sw,/zerobrick-static-v30/);
+  assert.match(sw,/zerobrick-static-v31/);
   assert.match(sw,/MoonSurface\.jpg/);
 });
 
@@ -283,7 +283,7 @@ test('prop icons keep unique symbols and map thumbnails are square and compact',
 test('prop icon click immediately spawns without a 3D detail preview or create button',async()=>{
   const ui=await read('../src/ui/UIManager.js');
   const version=await read('../src/config.js');
-  assert.match(version,/version: '0\.3\.27'/);
+  assert.match(version,/version: '0\.3\.28'/);
   assert.match(ui,/b\.dataset\.spawnProp=p\.key/);
   assert.ok(ui.includes('b.title=`Создать: ${p.label}`'));
   assert.match(ui,/this\.callbacks\.onSpawnProp\?\.\(key\)/);
@@ -343,4 +343,31 @@ test('black scope keeps mobile controls visible and uses a black centre reticle'
   assert.match(css,/#game-screen\.aim-active #mobile-combat \.fire-btn/);
   assert.match(css,/#game-screen\.aim-active #crosshair i,[\s\S]*background:#050505/);
   assert.match(ui,/!this\.settings\.showCrosshair&&!value/);
+});
+
+
+test('mobile fire controls occupy a separate upper-right column from movement controls',async()=>{
+  const css=await read('../styles.css');
+  const html=await read('../index.html');
+  assert.match(css,/#mobile-combat\{[\s\S]*top:calc\(env\(safe-area-inset-top,0px\) \+ 92px\)!important;[\s\S]*grid-template-columns:48px!important;[\s\S]*grid-template-rows:repeat\(3,48px\)!important/);
+  assert.doesNotMatch(css,/#mobile-combat\{[^}]*display:grid!important/); // keep the hidden class effective when no weapon is equipped
+  assert.match(css,/#mobile-combat \.aim-btn\{grid-column:2!important;grid-row:1!important;\}/); // short landscape uses a compact horizontal row
+  assert.match(css,/#mobile-controls \.mobile-actions\{[\s\S]*bottom:calc\(env\(safe-area-inset-bottom,0px\) \+ 12px\)!important;[\s\S]*grid-template-columns:58px 58px!important;[\s\S]*grid-template-rows:58px 48px!important/);
+  assert.match(css,/#mobile-crouch,#mobile-jump\{[\s\S]*width:58px!important;height:58px!important/);
+  assert.match(css,/#mobile-crouch\{grid-column:1!important;grid-row:1!important;\}/);
+  assert.match(css,/#mobile-jump\{grid-column:2!important;grid-row:1!important;\}/);
+  assert.match(html,/id="mobile-fire"/);
+  assert.match(html,/id="mobile-crouch"/);
+  assert.match(html,/id="mobile-jump"/);
+});
+
+test('main menu has a working fullscreen toggle with browser support and state synchronization',async()=>{
+  const html=await read('../index.html');
+  const ui=await read('../src/ui/UIManager.js');
+  assert.match(html,/id="menu-fullscreen-btn"/);
+  assert.match(ui,/this\.byId\('menu-fullscreen-btn'\)\?\.addEventListener\('click',\(\)=>this\.toggleFullscreen\(\)\)/);
+  assert.ok(ui.includes('root.requestFullscreen||root.webkitRequestFullscreen'));
+  assert.ok(ui.includes('document.exitFullscreen||document.webkitExitFullscreen'));
+  assert.match(ui,/menuButton\.setAttribute\('aria-pressed',String\(active\)\)/);
+  assert.match(ui,/webkitfullscreenchange/);
 });

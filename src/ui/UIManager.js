@@ -101,7 +101,10 @@ export class UIManager {
     this.byId('close-spawn-btn').addEventListener('click',()=>this.setSpawnOpen(false));
     document.querySelectorAll('.spawn-tab').forEach(b=>b.addEventListener('click',()=>{this.spawnTab=b.dataset.tab;document.querySelectorAll('.spawn-tab').forEach(x=>x.classList.toggle('active',x===b));this.renderSpawnTab(this.spawnTab);}));
     this.byId('fullscreen-btn').addEventListener('click',()=>this.toggleFullscreen());
-    document.addEventListener('fullscreenchange',()=>this.syncFullscreenButton());this.syncFullscreenButton();
+    this.byId('menu-fullscreen-btn')?.addEventListener('click',()=>this.toggleFullscreen());
+    document.addEventListener('fullscreenchange',()=>this.syncFullscreenButton());
+    document.addEventListener('webkitfullscreenchange',()=>this.syncFullscreenButton());
+    this.syncFullscreenButton();
     this.byId('blueprint-btn').addEventListener('click',()=>{this.callbacks.onToolMode?.('blueprint');this.selectToolButton('blueprint-btn');});
     this.byId('vintar-btn').addEventListener('click',()=>this.callbacks.onEquipWeapon?.());
     this.byId('tool-grab').addEventListener('click',()=>this.callbacks.onToolAction?.('grab'));
@@ -135,8 +138,27 @@ export class UIManager {
   setInventoryOpen(open){const panel=this.byId('weapon-inventory-list'),toggle=this.byId('weapon-inventory-toggle'),wrap=this.byId('weapon-inventory');if(!panel||!toggle)return;panel.classList.toggle('hidden',!open);toggle.setAttribute('aria-expanded',String(!!open));toggle.classList.toggle('open',!!open);wrap?.classList.toggle('expanded',!!open);}
   formatBinding(code){const labels={Space:'Пробел',ShiftLeft:'Shift',ShiftRight:'Shift',ControlLeft:'Ctrl',ControlRight:'Ctrl',AltLeft:'Alt',AltRight:'Alt',Escape:'Esc',Enter:'Enter',Backspace:'Backspace',Mouse0:'ЛКМ',Mouse1:'СКМ',Mouse2:'ПКМ',ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→'};return labels[code]||(/^Key[A-Z]$/.test(code)?code.slice(3):/^Digit[0-9]$/.test(code)?code.slice(5):/^Numpad/.test(code)?code.replace('Numpad','Num '):code||'—');}
   setKeyBindings(bindings={}){this.byId('keybindings-list')?.querySelectorAll('[data-binding]').forEach(b=>{const code=bindings[b.dataset.binding]||({moveForward:'KeyW',moveBackward:'KeyS',moveLeft:'KeyA',moveRight:'KeyD',jump:'Space',sprint:'ShiftLeft',crouch:'ControlLeft',interact:'KeyE',sit:'KeyF',spawn:'KeyI',pause:'Escape',blueprint:'Digit1',weapon:'Digit2',reload:'KeyR',hands:'Digit3',drop:'KeyQ'})[b.dataset.binding];b.textContent=this.formatBinding(code);});}
-  syncFullscreenButton(){const button=this.byId('fullscreen-btn');if(!button)return;const active=!!document.fullscreenElement;button.innerHTML=active?'↙ <span>СВЕРНУТЬ</span>':'⛶ <span>РАЗВЕРНУТЬ</span>';button.title=active?'Свернуть полноэкранный режим':'Развернуть на весь экран';}
-  async toggleFullscreen(){try{if(!document.fullscreenElement){await document.documentElement.requestFullscreen?.();try{await screen.orientation?.lock?.('landscape');}catch{}}else await document.exitFullscreen?.();this.syncFullscreenButton();}catch(e){this.toast('Полный экран недоступен в этом браузере');}}
+  syncFullscreenButton(){
+    const button=this.byId('fullscreen-btn'),menuButton=this.byId('menu-fullscreen-btn');
+    const active=!!(document.fullscreenElement||document.webkitFullscreenElement);
+    if(button){button.innerHTML=active?'↙ <span>СВЕРНУТЬ</span>':'⛶ <span>РАЗВЕРНУТЬ</span>';button.title=active?'Свернуть полноэкранный режим':'Развернуть на весь экран';}
+    if(menuButton){const label=menuButton.querySelector('b');if(label)label.textContent=active?'Оконный режим':'На весь экран';menuButton.title=active?'Выйти из полноэкранного режима':'Открыть игру на весь экран';menuButton.setAttribute('aria-pressed',String(active));}
+  }
+  async toggleFullscreen(){
+    try{
+      const active=!!(document.fullscreenElement||document.webkitFullscreenElement);
+      if(!active){
+        const root=document.documentElement,request=root.requestFullscreen||root.webkitRequestFullscreen;
+        if(!request){this.toast('Полный экран не поддерживается этим браузером');return false;}
+        await request.call(root);
+        try{await screen.orientation?.lock?.('landscape');}catch{}
+      }else{
+        const exit=document.exitFullscreen||document.webkitExitFullscreen;
+        if(exit)await exit.call(document);else{this.toast('Выход из полного экрана не поддерживается');return false;}
+      }
+      this.syncFullscreenButton();return true;
+    }catch(e){this.toast('Полный экран недоступен в этом браузере');return false;}
+  }
 
   syncProfile(){
     const nickname=(this.profile.nickname||'Игрок').trim()||'Игрок';
