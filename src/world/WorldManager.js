@@ -90,8 +90,8 @@ export class WorldManager {
     try {
       if(config.texture){
         mapTexture=await new Promise((resolve,reject)=>this.textureLoader.load(`${APP.assetRoot}textures/${config.texture}`,resolve,undefined,reject));
-        mapTexture.wrapS=mapTexture.wrapT=THREE.RepeatWrapping; mapTexture.repeat.set(this.mapKey==='Moon'?22:38,this.mapKey==='Moon'?22:38);
-        mapTexture.colorSpace=THREE.SRGBColorSpace; mapTexture.anisotropy=Math.min(matchMedia('(pointer: coarse)').matches?1:4,this.renderer.capabilities.getMaxAnisotropy());
+        mapTexture.wrapS=mapTexture.wrapT=THREE.RepeatWrapping; mapTexture.repeat.set(this.mapKey==='Moon'?7:38,this.mapKey==='Moon'?7:38);
+        mapTexture.colorSpace=THREE.SRGBColorSpace; mapTexture.anisotropy=Math.min(matchMedia('(pointer: coarse)').matches?4:8,this.renderer.capabilities.getMaxAnisotropy());
       }
     } catch(e){console.warn('Ground texture fallback:',config.texture,e);}
     if(requestId!==this.startRequest){mapTexture?.dispose?.();return false;}
@@ -142,41 +142,53 @@ export class WorldManager {
     this.textureCache.set(cacheKey,texture); return texture;
   }
 
-  createPlanarUV(geometry,repeat=2) {
-    const pos=geometry.attributes.position; if(!pos)return;
-    geometry.computeBoundingBox(); const size=geometry.boundingBox.getSize(new THREE.Vector3());
-    const dims=[size.x,size.y,size.z]; const axes=[0,1,2].sort((a,b)=>dims[b]-dims[a]).slice(0,2);
-    const min=[geometry.boundingBox.min.x,geometry.boundingBox.min.y,geometry.boundingBox.min.z];
+  createBoxProjectedUV(geometry,tileDensity=1.35) {
+    const pos=geometry.attributes.position;if(!pos)return;
+    if(!geometry.attributes.normal)geometry.computeVertexNormals();
+    const normals=geometry.attributes.normal;
     const uv=new Float32Array(pos.count*2);
+    // Project each face along its dominant normal axis. Coordinates are in model
+    // space, so texture scale stays consistent instead of stretching to 0..1 per mesh.
     for(let i=0;i<pos.count;i++){
-      const a=pos.getX(i),b=pos.getY(i),c=pos.getZ(i); const v=[a,b,c];
-      uv[i*2]=((v[axes[0]]-min[axes[0]])/Math.max(dims[axes[0]],.001))*repeat;
-      uv[i*2+1]=((v[axes[1]]-min[axes[1]])/Math.max(dims[axes[1]],.001))*repeat;
+      const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+      const nx=Math.abs(normals.getX(i)),ny=Math.abs(normals.getY(i)),nz=Math.abs(normals.getZ(i));
+      let u,v;
+      if(ny>=nx&&ny>=nz){u=x;v=z;}
+      else if(nx>=ny&&nx>=nz){u=z;v=y;}
+      else{u=x;v=y;}
+      uv[i*2]=u*tileDensity;
+      uv[i*2+1]=v*tileDensity;
     }
     geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
   }
 
   async applyUserTexture(object,key,meta) {
     if(!meta.texture)return;
+    const density=THREE.MathUtils.clamp(Number(meta.textureRepeat)||1.35,.35,4);
     let texture;
-    try{texture=await this.getTexture(meta.texture,meta.textureRepeat||2);}catch(e){console.warn('Prop texture fallback',key,e);return;}
+    try{texture=await this.getTexture(meta.texture,1);}catch(e){console.warn('Prop texture fallback',key,e);return;}
     object.traverse(node=>{
       if(!node.isMesh)return;
       const source=Array.isArray(node.material)?node.material:[node.material];
-      // Already textured mesh materials are preserved. Only untextured materials
-      // on the same model receive the user-supplied texture.
-      const hasOwnTexture=source.some(m=>m?.map||m?.normalMap||m?.roughnessMap||m?.metalnessMap||m?.bumpMap||m?.aoMap||m?.envMap);
-      if(!hasOwnTexture||meta.forceTexture){
-        if(meta.forcePlanarUV||!node.geometry.attributes.uv)this.createPlanarUV(node.geometry,meta.textureRepeat||2);
+      const mapFlags=m=>!!(m?.map||m?.normalMap||m?.roughnessMap||m?.metalnessMap||m?.bumpMap||m?.aoMap||m?.envMap);
+      const meshHasOwnTexture=source.some(mapFlags);
+      const shouldProject=meta.boxProjectUV!==false&&(!!meta.texture||meta.forceTexture||meta.forcePlanarUV);
+      if(shouldProject&&node.geometry){
+        if(!node.geometry.userData?.zbProjectedUV){
+          node.geometry=node.geometry.clone();
+          node.geometry.userData={...(node.geometry.userData||{}),zbProjectedUV:true};
+        }
+        this.createBoxProjectedUV(node.geometry,density);
       }
       const next=source.map(old=>{
         const material=(old?.clone?.()||new THREE.MeshStandardMaterial());
         if(key.startsWith('Kamen')||key==='Doska')material.side=THREE.DoubleSide;
-        const materialHasTexture=!!(old?.map||old?.normalMap||old?.roughnessMap||old?.metalnessMap||old?.bumpMap||old?.aoMap||old?.envMap);
+        const materialHasTexture=mapFlags(old);
         if(!materialHasTexture||meta.forceTexture){
           material.map=texture;material.color?.set(0xffffff);
-          material.roughness=Math.max(material.roughness??.7,.78);
-          material.metalness=Math.min(material.metalness??0,.25);material.needsUpdate=true;
+          material.roughness=Math.max(material.roughness??.7,.82);
+          material.metalness=Math.min(material.metalness??0,.18);
+          material.needsUpdate=true;
         }
         return material;
       });
@@ -216,7 +228,7 @@ export class WorldManager {
       // Geometry is shared by visual variants unless UV generation must mutate it.
       // Clone only those geometries before writing planar UVs; this keeps the base GLB
       // cached once while preventing one variant from changing another variant's UVs.
-      if(meta.forcePlanarUV){model.traverse(node=>{if(node.isMesh&&node.geometry)node.geometry=node.geometry.clone();});}
+      if(meta.forcePlanarUV||meta.forceTexture){model.traverse(node=>{if(node.isMesh&&node.geometry)node.geometry=node.geometry.clone();});}
       else if(meta.texture){model.traverse(node=>{if(node.isMesh&&node.geometry&&!node.geometry.attributes.uv)node.geometry=node.geometry.clone();});}
       await this.applyUserTexture(model,key,meta);
       model.traverse(node=>{if(node.isMesh){node.castShadow=true;node.receiveShadow=true;node.frustumCulled=true;}});
@@ -372,7 +384,7 @@ export class WorldManager {
     this.skyMaterial.uniforms.dayMix.value=THREE.MathUtils.clamp(daylight*1.25,0,1);
     this.sunLight.castShadow=!!this.renderer.shadowMap.enabled&&(this.environment.shadows??true);
     if(this.environment.fog===false)this.scene.fog=null;else {const near=this.weatherModeApplied==='rain'?34:92,far=this.weatherModeApplied==='rain'?168:285;if(!this.scene.fog)this.scene.fog=new THREE.Fog(this.fogColor,near,far);else{this.scene.fog.color.setHex(this.fogColor);this.scene.fog.near=near;this.scene.fog.far=far;}}
-    if(this.cloudGroup)this.cloudGroup.visible=this.environment.clouds!==false&&!this.qualityHideClouds;
+    if(this.cloudGroup)this.cloudGroup.visible=this.mapKey!=='Moon'&&this.environment.clouds!==false&&!this.qualityHideClouds;
     this.setWeather(this.environment.weatherMode||'auto');
   }
 
@@ -381,7 +393,7 @@ export class WorldManager {
     if(this.environmentTick>=.2){
       const tick=this.environmentTick;this.environmentTick=0;
       if(this.environment.dayCycle){this.environment.time=(this.environment.time+tick/600)%1;this.setEnvironment({time:this.environment.time});}
-      if(this.cloudGroup)this.cloudGroup.rotation.y+=tick*.004;
+      if(this.cloudGroup&&this.mapKey!=='Moon')this.cloudGroup.rotation.y+=tick*.004;
     }
     if(this.weatherGroup&&this.weatherPositions){
       this.weatherTick=(this.weatherTick||0)+dt;
@@ -406,7 +418,7 @@ export class WorldManager {
     const adaptive=THREE.MathUtils.clamp(Number(settings.resolutionScale)||1,.70,1);
     const dpr=Math.min(cap*adaptive,window.devicePixelRatio||1);
     this.renderer.setPixelRatio(dpr);
-    this.qualityHideClouds=coarse&&tier==='low';if(this.cloudGroup)this.cloudGroup.visible=this.environment.clouds!==false&&!this.qualityHideClouds;
+    this.qualityHideClouds=coarse&&tier==='low';if(this.cloudGroup)this.cloudGroup.visible=this.mapKey!=='Moon'&&this.environment.clouds!==false&&!this.qualityHideClouds;
     const shadows=!coarse&&!!settings.shadows&&tier!=='low';
     this.renderer.shadowMap.enabled=shadows;this.renderer.shadowMap.type=THREE.PCFShadowMap;this.sunLight.castShadow=shadows;
     const shadowSize=coarse?384:(tier==='high'?1024:512);

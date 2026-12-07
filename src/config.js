@@ -1,11 +1,11 @@
 export const APP = {
   name: 'ZeroBrick',
-  version: '0.3.20',
+  version: '0.3.21',
   maps: {
     FlatGrass: { label: 'FlatGrass', texture: 'trava.jpg', preview: 'FlatGrass.jpg', fallback: 0x567d43, sky: 0x9bb9a1 },
     FlatSand:  { label: 'FlatSand',  texture: 'send.jpg',  preview: 'FlatSand.jpg',  fallback: 0xb69a68, sky: 0xb7b3a0 },
     FlatSnow:  { label: 'FlatSnow',  texture: 'sneg.avif', preview: 'FlatSnow.jpg', fallback: 0xd9e2e0, sky: 0xa9c1c5 },
-    Moon:      { label: 'Moon',      texture: 'lyna.avif',    preview: 'Moon.jpg',      fallback: 0x777b7b, sky: 0x424a52 }
+    Moon:      { label: 'Moon',      texture: 'MoonSurface.jpg',    preview: 'Moon.jpg',      fallback: 0x777b7b, sky: 0x424a52 }
   },
   assetRoot: './assets/',
   worldSize: 250,
@@ -35,13 +35,10 @@ export const PROP_LIBRARY = [
   { key:'MeshokCementa', label:'Мешок цемента', category:'Стройка', icon:'▤', texture:'meshok.png', scale:1.25, mass:24 },
   { key:'palkaraz', label:'Деревянный столб', category:'Стройка', icon:'┃', texture:'derevo.jpg', scale:1.6, mass:13 },
   { key:'podon', label:'Поддон', category:'Стройка', icon:'▥', texture:'Doski.jpg', scale:1.8, mass:15 },
-  { key:'Platform', label:'Пол-платформа', category:'Стройка', icon:'▱', modelFile:'platforma.glb', texture:'Beton.jpg', textureRepeat:1.25, forceTexture:true, scale:4.2, mass:120 },
-  { key:'Slab', label:'Плита бетонная', category:'Стройка', icon:'▰', modelFile:'plita.glb', texture:'Beton.jpg', textureRepeat:1.35, forceTexture:true, scale:1.7, mass:18 },
+  { key:'Slab', label:'Плита бетонная', category:'Стройка', icon:'▰', modelFile:'plita.glb', texture:'Beton.jpg', textureRepeat:1.35, forceTexture:true, scale:2.65, mass:54 },
   { key:'Stena', label:'Стена бетонная', category:'Стройка', icon:'▤', modelFile:'stena.glb', texture:'Beton.jpg', textureRepeat:1.25, forceTexture:true, scale:3.2, mass:120 },
-  { key:'PlatformWood', label:'Пол деревянный', category:'Стройка', icon:'▱', modelFile:'platforma.glb', texture:'doski2.jpg', textureRepeat:1.6, forceTexture:true, scale:4.2, mass:120 },
-  { key:'PlatformMetal', label:'Пол металлический', category:'Стройка', icon:'▱', modelFile:'platforma.glb', texture:'Metal2.jpg', textureRepeat:1.6, forceTexture:true, scale:4.2, mass:120 },
-  { key:'SlabWood', label:'Плита деревянная', category:'Стройка', icon:'▰', modelFile:'plita.glb', texture:'Doski.jpg', textureRepeat:1.4, forceTexture:true, scale:1.7, mass:18 },
-  { key:'SlabMetal', label:'Плита металлическая', category:'Стройка', icon:'▰', modelFile:'plita.glb', texture:'maetal3.avif', textureRepeat:1.4, forceTexture:true, scale:1.7, mass:18 },
+  { key:'SlabWood', label:'Плита деревянная', category:'Стройка', icon:'▰', modelFile:'plita.glb', texture:'Doski.jpg', textureRepeat:1.45, forceTexture:true, scale:2.65, mass:54 },
+  { key:'SlabMetal', label:'Плита металлическая', category:'Стройка', icon:'▰', modelFile:'plita.glb', texture:'maetal3.avif', textureRepeat:1.45, forceTexture:true, scale:2.65, mass:54 },
   { key:'StenaWood', label:'Стена деревянная', category:'Стройка', icon:'▤', modelFile:'stena.glb', texture:'derevo.jpg', textureRepeat:1.35, forceTexture:true, scale:3.2, mass:120 },
   { key:'StenaRedWood', label:'Стена красное дерево', category:'Стройка', icon:'▤', modelFile:'stena.glb', texture:'krasnderevo.jpg', textureRepeat:1.35, forceTexture:true, scale:3.2, mass:120 },
   { key:'StenaMetal', label:'Стена металлическая', category:'Стройка', icon:'▤', modelFile:'stena.glb', texture:'Metal2.jpg', textureRepeat:1.35, forceTexture:true, scale:3.2, mass:120 },

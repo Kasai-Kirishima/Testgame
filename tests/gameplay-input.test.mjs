@@ -111,8 +111,10 @@ test('FPS is placed in the upper-left and weapon selection has a bounded upper d
 test('first-person arms remain connected and visible while empty-handed',async()=>{
   const source=await readFile(new URL('../src/player/PlayerAvatar.js',import.meta.url),'utf8');
   assert.match(source,/this\.fpLeftArm\.visible=this\.visible;this\.fpRightArm\.visible=this\.visible/);
-  assert.match(source,/Relaxed fists in the lower foreground/);
-  assert.match(source,/CylinderGeometry\(\.155,\.17/);
+  assert.match(source,/Empty hands are visible from the start/);
+  assert.match(source,/CylinderGeometry\(\.132,\.142/);
+  assert.match(source,/mat\.depthTest=false;mat\.depthWrite=false/);
+  assert.match(source,/o\.renderOrder=1001/);
 });
 
 test('mobile run/crouch hold buttons and jump button respond independently',()=>{

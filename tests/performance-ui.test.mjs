@@ -31,6 +31,7 @@ test('viewmodel arms remain visible, render over props, and reload animates grip
   const avatar=await read('../src/player/PlayerAvatar.js');
   assert.match(avatar,/this\.fpLeftArm\.visible=this\.visible;this\.fpRightArm\.visible=this\.visible/);
   assert.match(avatar,/renderOrder=1000/);
+  assert.match(avatar,/mat.depthTest=false;mat.depthWrite=false/);
   assert.match(avatar,/setReloadPose\(progress=0\)/);
   assert.match(avatar,/weaponArmAnchors/);
 });
@@ -58,8 +59,9 @@ test('toast text is removed and crosshair remains white above scope mask',async(
 
 test('construction material variants use supplied models and textures',async()=>{
   const config=await read('../src/config.js');
-  for(const key of ['PlatformWood','PlatformMetal','SlabWood','SlabMetal','StenaWood','StenaRedWood','StenaMetal'])assert.ok(config.includes(`key:'${key}'`),key);
-  assert.match(config,/texture:'doski2\.jpg'/);
+  for(const key of ['SlabWood','SlabMetal','StenaWood','StenaRedWood','StenaMetal'])assert.ok(config.includes(`key:'${key}'`),key);
+  assert.doesNotMatch(config,/key:'Platform(?:Wood|Metal)?'/);
+  assert.match(config,/texture:'Doski\.jpg'/);
   assert.match(config,/texture:'krasnderevo\.jpg'/);
   assert.match(config,/texture:'maetal3\.avif'/);
 });
@@ -98,5 +100,62 @@ test('idle physics sleeps and active physics reuses pooled bounding boxes',async
 
 test('service worker cache version is bumped for the new optimized runtime',async()=>{
   const sw=await read('../sw.js');
-  assert.match(sw,/zerobrick-static-v24/);
+  assert.match(sw,/zerobrick-static-v26/);
+  assert.match(sw,/MoonSurface\.jpg/);
+});
+
+
+test('Moon uses the sharpened surface texture and clouds remain disabled there',async()=>{
+  const config=await read('../src/config.js');
+  const world=await read('../src/world/WorldManager.js');
+  assert.match(config,/Moon:[^\n]*texture: 'MoonSurface\.jpg'/);
+  assert.match(world,/this\.mapKey!=='Moon'&&this\.environment\.clouds!==false/);
+});
+
+test('one health bar is kept and duplicated legacy bars are removed',async()=>{
+  const html=await read('../index.html');
+  const ui=await read('../src/ui/UIManager.js');
+  assert.equal((html.match(/class="health-widget"/g)||[]).length,1);
+  assert.match(ui,/querySelectorAll\('\.health-widget'\)/);
+});
+
+test('all physical props have a mass and the player mass affects pushing',async()=>{
+  const config=await read('../src/config.js');
+  const player=await read('../src/player/PlayerController.js');
+  const library=config.match(/export const PROP_LIBRARY = \[([\s\S]*?)\n\];/)[1];
+  const entries=library.split(/\n\s*\{/).slice(1);
+  for(const entry of entries){
+    if(entry.includes("special:'spawnpoint'"))continue;
+    assert.match(entry,/mass:\s*\d+(?:\.\d+)?/,entry.slice(0,70));
+  }
+  assert.match(player,/this\.mass=78/);
+  assert.match(player,/playerMass=this\.mass/);
+});
+
+test('floor platform is not spawnable; enlarged slab variants remain',async()=>{
+  const config=await read('../src/config.js');
+  assert.doesNotMatch(config,/key:'Platform(?:Wood|Metal)?'/);
+  assert.match(config,/key:'Slab',[^\n]*scale:2\.65/);
+  assert.match(config,/key:'SlabWood',[^\n]*scale:2\.65/);
+  assert.match(config,/key:'SlabMetal',[^\n]*scale:2\.65/);
+});
+
+test('blueprint noclip bypasses held-prop collision checks',async()=>{
+  const tool=await read('../src/systems/ToolSystem.js');
+  const app=await read('../src/core/App.js');
+  const html=await read('../index.html');
+  assert.match(tool,/toggleNoclip\(\)/);
+  assert.match(tool,/if\(!this\.noclipMode\)/);
+  assert.match(app,/action==='noclip'/);
+  assert.match(html,/id="tool-noclip"/);
+});
+
+test('all textured props use box-projected UV tiling while Vintar keeps embedded material maps',async()=>{
+  const world=await read('../src/world/WorldManager.js');
+  const glb=await (await import('node:fs/promises')).readFile(new URL('../assets/models/vintar.glb',import.meta.url));
+  const jsonLength=glb.readUInt32LE(12);
+  const doc=JSON.parse(glb.subarray(20,20+jsonLength).toString('utf8').trim());
+  const maps=Object.fromEntries(doc.materials.map(m=>[m.name,m.pbrMetallicRoughness.baseColorTexture.index]));
+  assert.deepEqual(maps,{metal:1,derevo:0});
+  assert.match(world,/const shouldProject=meta\.boxProjectUV!==false&&\(!!meta\.texture\|\|meta\.forceTexture\|\|meta\.forcePlanarUV\)/);
 });

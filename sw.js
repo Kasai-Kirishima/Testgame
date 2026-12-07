@@ -1,4 +1,4 @@
-const CACHE='zerobrick-static-v24';
+const CACHE='zerobrick-static-v26';
 const CORE=[
   './','./index.html','./styles.css','./manifest.webmanifest',
   './src/main.js','./src/config.js','./src/core/App.js','./src/world/WorldManager.js',
@@ -12,11 +12,8 @@ const CORE=[
   './assets/models/stena.glb',
   './assets/models/platforma.glb','./assets/models/plita.glb',
   './assets/previews/props/Stena.png',
-  './assets/previews/props/Platform.png',
   './assets/previews/props/Slab.png',
   './assets/textures/Beton.jpg',
-  './assets/previews/props/PlatformWood.png',
-  './assets/previews/props/PlatformMetal.png',
   './assets/previews/props/SlabWood.png',
   './assets/previews/props/SlabMetal.png',
   './assets/previews/props/StenaWood.png',
@@ -28,7 +25,7 @@ const CORE=[
   './assets/textures/krasnderevo.jpg',
   './assets/textures/Metal2.jpg',
   './assets/textures/maetal3.avif',
-  './assets/textures/lyna.avif'
+  './assets/textures/MoonSurface.jpg'
 ];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(CORE)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));

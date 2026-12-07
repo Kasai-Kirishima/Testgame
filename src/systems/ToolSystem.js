@@ -6,9 +6,10 @@ export class ToolSystem {
     this.raycaster=new THREE.Raycaster(); this.center=new THREE.Vector2(0,0);
     this.mode='blueprint'; this.held=null; this.heldPhysicsState=null; this.holdDistance=3.2;
     this.ghost=null; this.duplicateSource=null; this.duplicateDistance=3.5; this.duplicateAxis='free'; this.lastDuplicateOffset=null; this.duplicateRelative=false;
-    this.lastTarget=null; this.maxCarryMass=320; this.lastHeldPosition=null;
+    this.lastTarget=null; this.maxCarryMass=320; this.lastHeldPosition=null; this.noclipMode=false;this._heldBox=new THREE.Box3();this._otherBox=new THREE.Box3();
   }
-  setMode(){ this.mode='blueprint'; this.ui?.setToolName('Чертёж'); this.ui?.setToolDockVisible(true); }
+  setMode(){ this.mode='blueprint'; this.ui?.setToolName('Чертёж'); this.ui?.setNoclipState(this.noclipMode); this.ui?.setToolDockVisible(true); }
+  toggleNoclip(){this.noclipMode=!this.noclipMode;this.ui?.setNoclipState(this.noclipMode);this.ui?.toast(this.noclipMode?'Чертёж: без коллизии':'Чертёж: коллизия включена');return this.noclipMode;}
   getTarget(maxDistance=24){
     this.camera.updateMatrixWorld(true);
     for(const prop of this.world.props)prop.updateMatrixWorld(true);
@@ -139,9 +140,20 @@ export class ToolSystem {
       target.z=THREE.MathUtils.clamp(target.z,-this.world.worldHalf+(data.halfZ||.5),this.world.worldHalf-(data.halfZ||.5));
       const carryFactor=THREE.MathUtils.clamp(24/Math.max(8,data.mass||10),.35,1);
       target.y=Math.max(-(data.bottomOffset||0)+.035,target.y);
+      const previous=this.held.position.clone();
       this.held.position.lerp(target,.48*carryFactor);
       this.held.rotation.y=this.player.yaw;
       this.held.updateMatrixWorld(true);
+      if(!this.noclipMode){
+        const heldBox=this.world.getPropBounds(this.held,this._heldBox);
+        let blocked=false;
+        for(const other of this.world.props){
+          if(other===this.held||other.userData?.ghost||other.userData?.held)continue;
+          const otherBox=this.world.getPropBounds(other,this._otherBox);
+          if(heldBox.intersectsBox(otherBox)){blocked=true;break;}
+        }
+        if(blocked){this.held.position.copy(previous);this.held.updateMatrixWorld(true);}
+      }
       this.lastHeldPosition?.copy(this.held.position);
     }
     if(this.ghost && this.duplicateSource){

@@ -230,6 +230,7 @@ export class App {
   }
   toolAction(action){
     if(action==='grab'){this.tools.grab();this.audio.play('grab');}
+    if(action==='noclip')this.tools.toggleNoclip();
     if(action==='release')this.tools.release();
     if(action==='throw')this.tools.throwHeld();
     if(action==='freeze')this.tools.togglePhysics();

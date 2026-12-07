@@ -5,7 +5,7 @@ export class PlayerController {
   constructor(camera,world,input){
     this.camera=camera;this.world=world;this.input=input;
     this.position=new THREE.Vector3(0,0,0);this.velocityY=0;this.yaw=0;this.pitch=0;
-    this.radius=.34;this.height=1.72;this.grounded=true;
+    this.radius=.34;this.height=1.72;this.grounded=true;this.mass=78; // kg: player mass participates in pushing props
     this.walkSpeed=5.2;this.runSpeed=8.1;this.crouchSpeed=2.5;this.jumpPower=6.45;this.gravity=9.81;
     this.active=false;this.cameraDistance=5.2;this.cameraMode='first';this.lookSensitivity=1.15;
     this.sitting=false;this.currentSeat=null;this.aiming=false;this.defaultFov=camera.fov||75;this.recoilKick=0;
@@ -132,7 +132,7 @@ export class PlayerController {
       // Dynamic props can be nudged by the player; frozen props remain solid.
       if(!data.frozen&&!data.held){
         data.physicsEnabled=true;data.velocity ||= new THREE.Vector3();data.angularVelocity ||= new THREE.Vector3();
-        const mass=Math.max(2,data.mass||10),push=Math.min(5.8,Math.abs(amount)*38*Math.sqrt(10/mass));
+        const mass=Math.max(.2,data.mass||10),playerMass=this.mass||78;const impulseRatio=playerMass/(playerMass+mass);const push=Math.min(5.8,Math.abs(amount)*38*impulseRatio);
         data.velocity[axis]+=Math.sign(amount)*push;data.sleeping=false;
         const offX=this.position.x-blocker.position.x,offZ=this.position.z-blocker.position.z;
         const tilt=Math.min(3.2,push*.72);

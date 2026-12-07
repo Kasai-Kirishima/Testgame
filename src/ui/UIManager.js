@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { APP, PROP_LIBRARY } from '../config.js';
 
 export class UIManager {
-  constructor(saveSystem){this.saves=saveSystem;this.callbacks={};this.settings=this.saves.getSettings(APP.defaultSettings);if(!this.settings._fpsHudMigrated){this.settings.showFPS=true;this.settings._fpsHudMigrated=true;this.saves.saveSettings(this.settings);}this.profile=this.saves.getProfile();this.activeScreen='main-menu';this.spawnTab='props';this.spawnCategory='Все';this.selectedProp='Bocka';this.selectedMap='FlatGrass';this.avatarBusy=false;this.avatarLoadToken=0;this.toastTimer=null;this.hitMarkerTimer=null;this.previewRenderer=null;this.previewScene=null;this.previewCamera=null;this.previewGroup=null;this.previewSurface=null;this.previewRequest=0;this.bindBase();this.syncProfile();this.syncSettings();this.setVersionLabel();this.setKeyBindings(this.settings.keyBindings||{});}
+  constructor(saveSystem){this.saves=saveSystem;this.callbacks={};this.settings=this.saves.getSettings(APP.defaultSettings);if(!this.settings._fpsHudMigrated){this.settings.showFPS=true;this.settings._fpsHudMigrated=true;this.saves.saveSettings(this.settings);}this.profile=this.saves.getProfile();this.activeScreen='main-menu';this.spawnTab='props';this.spawnCategory='Все';this.selectedProp='Bocka';this.selectedMap='FlatGrass';this.avatarBusy=false;this.avatarLoadToken=0;this.toastTimer=null;this.hitMarkerTimer=null;this.previewRenderer=null;this.previewScene=null;this.previewCamera=null;this.previewGroup=null;this.previewSurface=null;this.previewRequest=0;this.bindBase();document.querySelectorAll('.health-widget').forEach((el,i)=>{if(i>0)el.remove();});this.syncProfile();this.syncSettings();this.setVersionLabel();this.setKeyBindings(this.settings.keyBindings||{});}
   setCallbacks(callbacks){this.callbacks=callbacks;}
   byId(id){return document.getElementById(id);}
   showScreen(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));this.byId(id)?.classList.add('active');this.activeScreen=id;}
@@ -27,15 +27,15 @@ export class UIManager {
   setToolName(name){this.currentToolName=name;}
   setToolDockVisible(v){this.toolDockEnabled=v;this.syncToolDock();}
   syncToolDock(){
-    const duplicateOpen=!this.byId('dup-controls').classList.contains('hidden');
     const spawnOpen=!this.byId('spawn-panel').classList.contains('hidden');
     const pauseOpen=!this.byId('pause-overlay').classList.contains('hidden');
-    this.byId('tool-dock').classList.toggle('hidden',!this.toolDockEnabled||duplicateOpen||spawnOpen||pauseOpen);
+    this.byId('tool-dock').classList.toggle('hidden',!this.toolDockEnabled||spawnOpen||pauseOpen);
   }
   setDuplicateControls(v){this.byId('dup-controls').classList.toggle('hidden',!v);this.syncToolDock();}
   setDuplicateDistance(value){this.byId('dup-distance').value=String(value);this.byId('dup-distance-value').textContent=`${Number(value).toFixed(1)} м`;}
   setDuplicateAxis(axis){this.byId('dup-controls').querySelectorAll('[data-axis]').forEach(b=>b.classList.toggle('active',b.dataset.axis===axis));}
-  updateToolDockState(physicsEnabled){this.byId('tool-freeze').textContent=physicsEnabled?'Заморозить':'Включить физику';}
+  updateToolDockState(physicsEnabled){const button=this.byId('tool-freeze');if(!button)return;const label=physicsEnabled?'Заморозить':'Включить физику';button.title=label;button.setAttribute('aria-label',label);button.classList.toggle('active',!!physicsEnabled);}
+  setNoclipState(value){const button=this.byId('tool-noclip');if(!button)return;button.classList.toggle('active',!!value);button.setAttribute('aria-pressed',String(!!value));button.title=value?'Выключить режим без коллизии':'Включить режим без коллизии';button.setAttribute('aria-label',button.title);}
   setHealth(health,maxHealth=100){
     const value=this.byId('health-value'),fill=this.byId('health-fill'),widget=this.byId('health-widget');
     const amount=THREE.MathUtils.clamp(Number(health)||0,0,maxHealth),ratio=maxHealth>0?amount/maxHealth:0;
@@ -110,6 +110,7 @@ export class UIManager {
     this.byId('blueprint-btn').addEventListener('click',()=>{this.callbacks.onToolMode?.('blueprint');this.selectToolButton('blueprint-btn');});
     this.byId('vintar-btn').addEventListener('click',()=>this.callbacks.onEquipWeapon?.());
     this.byId('tool-grab').addEventListener('click',()=>this.callbacks.onToolAction?.('grab'));
+    this.byId('tool-noclip')?.addEventListener('click',()=>this.callbacks.onToolAction?.('noclip'));
     this.byId('tool-freeze').addEventListener('click',()=>this.callbacks.onToolAction?.('freeze'));
     this.byId('tool-duplicate').addEventListener('click',()=>this.callbacks.onToolAction?.('duplicate'));
     this.byId('tool-delete').addEventListener('click',()=>this.callbacks.onToolAction?.('delete'));
