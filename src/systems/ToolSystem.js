@@ -4,51 +4,72 @@ export class ToolSystem {
   constructor(world, camera, player, ui) {
     this.world=world; this.camera=camera; this.player=player; this.ui=ui;
     this.raycaster=new THREE.Raycaster(); this.center=new THREE.Vector2(0,0);
-    this.mode='blueprint'; this.held=null; this.holdDistance=3.2;
+    this.mode='blueprint'; this.held=null; this.heldPhysicsState=null; this.holdDistance=3.2;
     this.ghost=null; this.duplicateSource=null; this.duplicateDistance=3.5; this.duplicateAxis='free'; this.lastDuplicateOffset=null; this.duplicateRelative=false;
-    this.lastTarget=null;
+    this.lastTarget=null; this.maxCarryMass=180;
   }
-  setMode(mode){ this.mode=mode; this.ui?.setToolName(mode==='scanner'?'Сканер':'Чертёж'); this.ui?.setToolDockVisible(mode==='blueprint'); }
-  getTarget(maxDistance=18){
+  setMode(){ this.mode='blueprint'; this.ui?.setToolName('Чертёж'); this.ui?.setToolDockVisible(true); }
+  getTarget(maxDistance=24){
+    this.camera.updateMatrixWorld(true);
+    for(const prop of this.world.props)prop.updateMatrixWorld(true);
+    this.raycaster.near=0;this.raycaster.far=maxDistance;
     this.raycaster.setFromCamera(this.center,this.camera);
-    const hits=this.raycaster.intersectObjects(this.world.props,true).filter(h=>!h.object.userData?.ghost);
-    for(const hit of hits){ if(hit.distance>maxDistance) continue; let node=hit.object; while(node && !node.userData?.kind) node=node.parent; if(node?.userData?.kind==='prop') return {root:node,hit}; }
-    return null;
-  }
-  scan(){
-    const target=this.getTarget();
-    if(!target){this.ui?.toast('Сканер: в центре прицела нет объекта');return null;}
-    const data=target.root.userData; this.lastTarget=target.root;
-    this.ui?.toast(`Обнаружено: ${data.label||data.modelKey} · дистанция ${target.hit.distance.toFixed(1)} м`);
-    return target.root;
+    const candidates=this.world.props.filter(p=>p.visible!==false&&!p.userData?.ghost);
+    const hits=this.raycaster.intersectObjects(candidates,true);
+    for(const hit of hits){
+      if(hit.distance>maxDistance)continue;
+      let node=hit.object;while(node&&node!==this.world.scene&&!node.userData?.kind)node=node.parent;
+      if(node?.userData?.kind==='prop'&&!node.userData.ghost)return {root:node,hit};
+    }
+    // Some imported props have sparse or one-sided geometry. Use their real
+    // transformed bounds as a fallback so they remain selectable by the blueprint.
+    let best=null;
+    const point=new THREE.Vector3();
+    for(const root of candidates){
+      root.updateMatrixWorld(true);
+      const box=new THREE.Box3().setFromObject(root);
+      const intersection=this.raycaster.ray.intersectBox(box,point);
+      if(!intersection)continue;
+      const distance=intersection.distanceTo(this.camera.position);
+      if(distance<=maxDistance&&(!best||distance<best.hit.distance)){
+        best={root,hit:{distance,point:intersection.clone(),object:root}};
+      }
+    }
+    return best;
   }
   grab(){
     if(this.held){this.release();return;}
     const target=this.getTarget();
-    if(!target){this.ui?.toast('Наведись на небольшой объект');return;}
+    if(!target){this.ui?.toast('Наведись на предмет');return;}
     const data=target.root.userData;
-    if((data.halfX||.5)>1.15 || (data.height||1)>2.1){this.ui?.toast('Этот объект слишком большой для переноски');return;}
+    if((data.halfX||.5)>3.2 || (data.height||1)>5.5 || (data.mass||10)>this.maxCarryMass){this.ui?.toast('Этот объект слишком большой для чертежа');return;}
     this.held=target.root; this.holdDistance=THREE.MathUtils.clamp(target.hit.distance,2.1,7);
-    this.held.userData.held=true; this.held.userData.frozen=true; this.held.userData.physicsEnabled=false;
-    this.ui?.toast('Объект взят. Колёсико меняет расстояние, E — отпустить');
+    this.heldPhysicsState={physicsEnabled:!!data.physicsEnabled,frozen:!!data.frozen};
+    data.held=true;data.velocity ||= new THREE.Vector3();data.velocity.set(0,0,0);
+    this.ui?.updateToolDockState(!!data.physicsEnabled);
+    this.ui?.toast('Объект взят · двигай камерой · колёсико меняет расстояние');
   }
   release(){
     if(!this.held)return;
-    this.held.userData.held=false; this.held.userData.frozen=false;
-    this.held.userData.physicsEnabled=true; this.held.userData.velocity ||= new THREE.Vector3();
-    this.held=null; this.ui?.toast('Объект отпущен');
+    const data=this.held.userData;data.held=false;
+    const state=this.heldPhysicsState||{physicsEnabled:false,frozen:true};
+    data.physicsEnabled=!!state.physicsEnabled;data.frozen=state.physicsEnabled?!!state.frozen:true;
+    data.velocity ||= new THREE.Vector3();data.velocity.set(0,0,0);
+    this.held=null;this.heldPhysicsState=null;this.ui?.toast('Объект отпущен');
   }
   togglePhysics(){
     const target=this.held || this.getTarget()?.root;
     if(!target){this.ui?.toast('Сначала наведи чертёж на объект');return;}
-    const d=target.userData; d.physicsEnabled=!d.physicsEnabled; d.frozen=!d.physicsEnabled; d.velocity ||= new THREE.Vector3();
+    const d=target.userData;d.velocity ||= new THREE.Vector3();
+    d.physicsEnabled=!d.physicsEnabled;d.frozen=!d.physicsEnabled;
     if(!d.physicsEnabled)d.velocity.set(0,0,0);
+    if(this.held===target&&this.heldPhysicsState)this.heldPhysicsState={physicsEnabled:d.physicsEnabled,frozen:d.frozen};
     this.ui?.toast(d.physicsEnabled?'Физика включена':'Объект заморожен');
     this.ui?.updateToolDockState(d.physicsEnabled);
   }
   remove(){
     const target=this.getTarget(); if(!target){this.ui?.toast('Объект не выбран');return;}
-    if(this.held===target.root)this.held=null;
+    if(this.held===target.root){this.held=null;this.heldPhysicsState=null;}
     this.world.removeProp(target.root); this.ui?.toast('Объект удалён');
   }
   startDuplicate(source=null, automatic=false){
@@ -92,12 +113,18 @@ export class ToolSystem {
     this.startDuplicate(clone,true);
     return clone;
   }
-  cancelDuplicate(){if(this.ghost)this.world.scene.remove(this.ghost);this.ghost=null;this.duplicateSource=null;this.duplicateRelative=false;this.ui?.setDuplicateControls(false);}
+  cancelDuplicate(){if(this.ghost)this.ghost.parent?.remove(this.ghost);this.ghost=null;this.duplicateSource=null;this.duplicateRelative=false;this.ui?.setDuplicateControls(false);}
   update(){
     const forward=this.camera.getWorldDirection(new THREE.Vector3());
     if(this.held){
       const target=this.camera.position.clone().addScaledVector(forward,this.holdDistance);
-      this.held.position.lerp(target,.42); this.held.position.y=Math.max(0,target.y-(this.held.userData.height||1)*.45);
+      const data=this.held.userData;
+      target.y=Math.max((data.height||1)*.48,target.y-(data.height||1)*.45);
+      target.x=THREE.MathUtils.clamp(target.x,-this.world.worldHalf+(data.halfX||.5),this.world.worldHalf-(data.halfX||.5));
+      target.z=THREE.MathUtils.clamp(target.z,-this.world.worldHalf+(data.halfZ||.5),this.world.worldHalf-(data.halfZ||.5));
+      const carryFactor=THREE.MathUtils.clamp(24/Math.max(8,data.mass||10),.35,1);
+      target.y=Math.max(-(data.bottomOffset||0)+.035,target.y);
+      this.held.position.lerp(target,.48*carryFactor);
       this.held.rotation.y=this.player.yaw;
     }
     if(this.ghost && this.duplicateSource){

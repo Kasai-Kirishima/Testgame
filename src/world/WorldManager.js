@@ -10,6 +10,7 @@ export class WorldManager {
     this.loader=new GLTFLoader(); this.fbxLoader=new FBXLoader();
     this.modelCache=new Map(); this.modelPromises=new Map(); this.textureCache=new Map();
     this.props=[]; this.nexbots=[]; this.mapKey='FlatGrass'; this.startRequest=0;
+    this.spawnPosition=new THREE.Vector3(0,0,12); this.spawnMarker=null;
     this.environment={dayCycle:true,time:.35,sunIntensity:1,fog:true};
     this.textureLoader=new THREE.TextureLoader(); this.skyMaterial=null; this.sunLight=null; this.hemiLight=null; this.ground=null;
     this.scene.fog=new THREE.Fog(0x9ab19a,95,235);
@@ -66,8 +67,23 @@ export class WorldManager {
   clearWorldObjects() {
     for(const item of [...this.props,...this.nexbots]) this.scene.remove(item);
     this.props=[]; this.nexbots=[];
+    if(this.spawnMarker){this.scene.remove(this.spawnMarker);this.spawnMarker.traverse(o=>{o.geometry?.dispose?.();if(o.material&&!Array.isArray(o.material))o.material.dispose?.();});this.spawnMarker=null;}
     for(const child of [...this.scene.children]) if(child.userData?.boundary)this.scene.remove(child);
   }
+
+  setSpawnPoint(position={x:0,y:0,z:12}) {
+    this.spawnPosition.set(Number(position.x)||0,Math.max(0,Number(position.y)||0),Number(position.z)||0);
+    if(this.spawnMarker){this.scene.remove(this.spawnMarker);this.spawnMarker.traverse(o=>{o.geometry?.dispose?.();if(o.material&&!Array.isArray(o.material))o.material.dispose?.();});}
+    const marker=new THREE.Group();marker.name='PlayerSpawnMarker';marker.userData={kind:'spawnpoint',label:'Место появления'};
+    const disc=new THREE.Mesh(new THREE.CircleGeometry(.48,40),new THREE.MeshBasicMaterial({color:0x9bc85a,transparent:true,opacity:.12,depthWrite:false,side:THREE.DoubleSide}));
+    const ring=new THREE.Mesh(new THREE.RingGeometry(.49,.64,48),new THREE.MeshBasicMaterial({color:0xb7df77,transparent:true,opacity:.9,depthWrite:false,side:THREE.DoubleSide}));
+    const inner=new THREE.Mesh(new THREE.RingGeometry(.12,.16,32),new THREE.MeshBasicMaterial({color:0xe1f4bf,transparent:true,opacity:.9,depthWrite:false,side:THREE.DoubleSide}));
+    for(const mesh of [disc,ring,inner]){mesh.rotation.x=-Math.PI/2;mesh.position.y=.018;marker.add(mesh);}
+    marker.position.set(this.spawnPosition.x,this.spawnPosition.y+.018,this.spawnPosition.z);this.scene.add(marker);this.spawnMarker=marker;
+    return this.spawnPosition.clone();
+  }
+
+  getSpawnPoint(){return this.spawnPosition.clone();}
 
   async getTexture(file,repeat=2) {
     if(!file)return null;
@@ -125,11 +141,18 @@ export class WorldManager {
   }
 
   async getModel(key) {
+    const meta=PROP_LIBRARY.find(p=>p.key===key);
+    if(meta?.special==='spawnpoint'){
+      const group=new THREE.Group();group.name='SpawnPointPreview';
+      const disc=new THREE.Mesh(new THREE.CircleGeometry(.58,48),new THREE.MeshStandardMaterial({color:0x8dbb4f,transparent:true,opacity:.22,side:THREE.DoubleSide,roughness:.8}));
+      const ring=new THREE.Mesh(new THREE.RingGeometry(.62,.78,48),new THREE.MeshStandardMaterial({color:0xc6ed8c,emissive:0x314e1d,emissiveIntensity:.3,side:THREE.DoubleSide,roughness:.55}));
+      disc.rotation.x=-Math.PI/2;ring.rotation.x=-Math.PI/2;ring.position.y=.025;group.add(disc,ring);return group;
+    }
     if(this.modelCache.has(key))return this.modelCache.get(key).clone(true);
     if(this.modelPromises.has(key)){
       const base=await this.modelPromises.get(key);return base.clone(true);
     }
-    const meta=PROP_LIBRARY.find(p=>p.key===key); if(!meta)throw new Error(`Unknown model: ${key}`);
+    if(!meta)throw new Error(`Unknown model: ${key}`);
     const promise=(async()=>{
       let model;
       if(meta.format==='fbx')model=await this.fbxLoader.loadAsync(`${APP.assetRoot}${meta.path}`);
@@ -144,40 +167,87 @@ export class WorldManager {
 
   async addProp(key,position,options={}) {
     const meta=PROP_LIBRARY.find(p=>p.key===key); if(!meta)throw new Error(`Unknown prop: ${key}`);
+    if(meta.special==='spawnpoint')throw new Error('Место спавна размещается как специальный маркер');
     const model=await this.getModel(key); const root=new THREE.Group(); root.add(model); root.name=meta.label;
     root.updateMatrixWorld(true);
-    const rawBox=new THREE.Box3().setFromObject(root); const rawSize=rawBox.getSize(new THREE.Vector3()); const center=rawBox.getCenter(new THREE.Vector3());
-    model.position.x-=center.x; model.position.z-=center.z; model.position.y-=rawBox.min.y;
-    const target=options.scale??meta.scale??1.1; model.scale.setScalar(target/(Math.max(rawSize.x,rawSize.y,rawSize.z)||1));
-    root.position.set(position.x||0,position.y||0,position.z||0); root.rotation.set(options.rx||0,options.ry||0,options.rz||0);
+    const rawBox=new THREE.Box3().setFromObject(model); const rawSize=rawBox.getSize(new THREE.Vector3());
+    if(rawBox.isEmpty() || !Number.isFinite(rawSize.x+rawSize.y+rawSize.z) || Math.max(rawSize.x,rawSize.y,rawSize.z)<.001) {
+      throw new Error(`Модель ${key} не содержит видимой геометрии`);
+    }
+    const target=options.scale??meta.scale??1.1;
+    const factor=target/(Math.max(rawSize.x,rawSize.y,rawSize.z)||1);
+    model.scale.multiplyScalar(factor);model.updateMatrixWorld(true);
+    const scaledBox=new THREE.Box3().setFromObject(model);const center=scaledBox.getCenter(new THREE.Vector3());
+    model.position.x-=center.x;model.position.y-=scaledBox.min.y;model.position.z-=center.z;
+    root.position.set(Number(position.x)||0,Math.max(0,Number(position.y)||0),Number(position.z)||0);
+    root.rotation.set(options.rx||0,options.ry||0,options.rz||0);root.updateMatrixWorld(true);
+    let finalBox=new THREE.Box3().setFromObject(root);
+    if(finalBox.min.y<0){root.position.y-=finalBox.min.y;root.updateMatrixWorld(true);finalBox=new THREE.Box3().setFromObject(root);}
+    const finalSize=finalBox.getSize(new THREE.Vector3());
+    const halfX=Math.max(.12,finalSize.x*.5),halfZ=Math.max(.12,finalSize.z*.5);
+    root.position.x=THREE.MathUtils.clamp(root.position.x,-this.worldHalf+halfX+.2,this.worldHalf-halfX-.2);
+    root.position.z=THREE.MathUtils.clamp(root.position.z,-this.worldHalf+halfZ+.2,this.worldHalf-halfZ-.2);
     root.updateMatrixWorld(true);
-    const finalBox=new THREE.Box3().setFromObject(root); const finalSize=finalBox.getSize(new THREE.Vector3());
     root.userData={
       id:options.id||crypto.randomUUID?.()||`${Date.now()}_${Math.random()}`,kind:'prop',modelKey:key,label:meta.label,
       physicsEnabled:options.physicsEnabled??false,frozen:options.frozen??!(options.physicsEnabled??false),velocity:new THREE.Vector3(),
-      halfX:Math.max(.12,finalSize.x*.5),halfZ:Math.max(.12,finalSize.z*.5),height:Math.max(.12,finalSize.y),
+      halfX,halfZ,height:Math.max(.12,finalSize.y),bottomOffset:finalBox.min.y-root.position.y,mass:Number(meta.mass)||Math.max(.2,finalSize.x*finalSize.y*finalSize.z*12),
       seat:!!meta.seat,seatTopY:meta.seat?Math.min(.95,Math.max(.35,finalSize.y*.72)):null,targetScale:target
     };
+    // Place the model on the highest surface under its actual footprint.
+    const supportY=Math.max(0,Number(position.y)||0,this.getSupportHeightForBox(root.position.x,root.position.z,halfX,halfZ));
+    root.position.y=supportY-(root.userData.bottomOffset||0);
+    root.updateMatrixWorld(true);
     this.scene.add(root); this.props.push(root); return root;
   }
 
   registerClone(clone,key,options={}) {
     const id=crypto.randomUUID?.()||`${Date.now()}_${Math.random()}`;
-    clone.userData={...options,id,kind:'prop',modelKey:key,label:options.label||key,velocity:new THREE.Vector3(),physicsEnabled:!!options.physicsEnabled,frozen:!options.physicsEnabled};
+    const box=new THREE.Box3().setFromObject(clone);const size=box.getSize(new THREE.Vector3());
+    clone.userData={...options,id,kind:'prop',modelKey:key,label:options.label||key,velocity:new THREE.Vector3(),physicsEnabled:!!options.physicsEnabled,frozen:!options.physicsEnabled,
+      halfX:options.halfX??Math.max(.12,size.x*.5),halfZ:options.halfZ??Math.max(.12,size.z*.5),height:options.height??Math.max(.12,size.y),bottomOffset:options.bottomOffset??(box.min.y-clone.position.y)};
     this.scene.add(clone);this.props.push(clone);return clone;
   }
 
   removeProp(root){const i=this.props.indexOf(root);if(i>=0)this.props.splice(i,1);this.scene.remove(root);}
   getProp(id){return this.props.find(p=>p.userData.id===id);}
 
-  playerCollides(pos,radius,height) {
+  getBlockingProp(pos,radius,height) {
     for(const obj of this.props){
-      const d=obj.userData;if(!d||d.kind!=='prop')continue;
-      const minY=obj.position.y,maxY=minY+(d.height||1);
-      if(pos.y+height<minY||pos.y>maxY)continue;
-      if(Math.abs(pos.x-obj.position.x)<(d.halfX||.5)+radius&&Math.abs(pos.z-obj.position.z)<(d.halfZ||.5)+radius)return true;
+      const d=obj.userData;if(!d||d.kind!=='prop'||d.held||d.ghost)continue;
+      const minY=obj.position.y+(d.bottomOffset||0),maxY=minY+(d.height||1);
+      // Standing exactly on an object's upper face is not a side collision.
+      if(pos.y>=maxY-.025 || pos.y+height<=minY+.015)continue;
+      if(Math.abs(pos.x-obj.position.x)<(d.halfX||.5)+radius&&Math.abs(pos.z-obj.position.z)<(d.halfZ||.5)+radius)return obj;
     }
-    return false;
+    return null;
+  }
+
+  playerCollides(pos,radius,height) { return !!this.getBlockingProp(pos,radius,height); }
+
+  getGroundHeightAt(x,z,radius=.34,maxTop=Infinity) {
+    let support=0;
+    for(const obj of this.props){
+      const d=obj.userData;if(!d||d.kind!=='prop'||d.held||d.ghost)continue;
+      const halfX=Math.max(.12,d.halfX||.5),halfZ=Math.max(.12,d.halfZ||.5);
+      if(Math.abs(x-obj.position.x)>halfX+radius*.45 || Math.abs(z-obj.position.z)>halfZ+radius*.45)continue;
+      const top=obj.position.y+(d.bottomOffset||0)+(d.height||1);
+      if(top<=maxTop+.025 && top>support)support=top;
+    }
+    return support;
+  }
+
+
+  getSupportHeightForBox(x,z,halfX,halfZ,exclude=null) {
+    let support=0;
+    for(const obj of this.props){
+      if(obj===exclude)continue;
+      const d=obj.userData;if(!d||d.kind!=='prop'||d.held||d.ghost)continue;
+      if(Math.abs(x-obj.position.x)>=halfX+(d.halfX||.5) || Math.abs(z-obj.position.z)>=halfZ+(d.halfZ||.5))continue;
+      const top=obj.position.y+(d.bottomOffset||0)+(d.height||1);
+      if(top>support)support=top;
+    }
+    return support;
   }
 
   findNearbySeat(pos,maxDistance=2.1) {

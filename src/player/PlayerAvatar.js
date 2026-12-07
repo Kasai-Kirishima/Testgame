@@ -45,34 +45,43 @@ export class PlayerAvatar {
     this.fpRig.position.set(0,0,0);
     const makeArm=(x,y,z,rot)=>{
       const g=new THREE.Group();g.position.set(x,y,z);g.rotation.z=rot;this.fpRig.add(g);
-      const upper=this.mesh(new THREE.CapsuleGeometry(.105,.32,3,8),sleeve,g,[0,-.02,0]);upper.rotation.z=.18;
-      const cuff=this.mesh(new THREE.CylinderGeometry(.105,.105,.08,10),seam,g,[0,-.22,0]);
-      const hand=this.mesh(new THREE.SphereGeometry(.095,10,8),skin,g,[0,-.30,-.055]);hand.scale.set(1,.82,1.12);
+      const upper=this.mesh(new THREE.CapsuleGeometry(.064,.28,3,8),sleeve,g,[0,-.02,0]);upper.rotation.z=.18;
+      this.mesh(new THREE.CylinderGeometry(.065,.065,.065,10),seam,g,[0,-.205,0]);
+      const hand=this.mesh(new THREE.SphereGeometry(.059,10,8),skin,g,[0,-.275,-.05]);hand.scale.set(1,.82,1.12);
       return g;
     };
-    this.fpLeftArm=makeArm(-.34,-.24,-.43,.34);
-    this.fpRightArm=makeArm(.34,-.24,-.40,-.32);
-    this.fpWeaponMount=new THREE.Group();this.fpWeaponMount.position.set(.27,-.29,-.72);this.fpWeaponMount.rotation.set(0,0,0);this.fpRig.add(this.fpWeaponMount);
+    this.fpLeftArm=makeArm(-.265,-.30,-.43,.32);
+    this.fpRightArm=makeArm(.265,-.30,-.40,-.30);
+    this.fpWeaponMount=new THREE.Group();this.fpWeaponMount.position.set(.18,-.29,-.70);this.fpWeaponMount.rotation.set(0,0,0);this.fpRig.add(this.fpWeaponMount);
     this.fpBlueprint=this.makeBlueprint();this.fpBlueprint.position.set(-.34,-.27,-.72);this.fpBlueprint.rotation.set(.05,.12,-.10);this.fpRig.add(this.fpBlueprint);
   }
   makeBlueprint(){
-    const g=new THREE.Group();g.name='HandheldBlueprint';
-    const paper=new THREE.Mesh(new THREE.BoxGeometry(.27,.34,.018),new THREE.MeshStandardMaterial({color:0xb8c99a,roughness:.9}));paper.castShadow=true;g.add(paper);
+    const g=new THREE.Group();g.name='HandheldBlueprint';return g;
+  }
+  addFallbackBlueprint(group){
+    const paper=new THREE.Mesh(new THREE.BoxGeometry(.27,.34,.018),new THREE.MeshStandardMaterial({color:0xb8c99a,roughness:.9}));paper.castShadow=true;group.add(paper);
     const lineMat=new THREE.MeshBasicMaterial({color:0x40583d});
-    for(let i=0;i<4;i++){const line=new THREE.Mesh(new THREE.BoxGeometry(.17,.006,.003),lineMat);line.position.set(0,.09-i*.055,.012);g.add(line);}
-    return g;
+    for(let i=0;i<4;i++){const line=new THREE.Mesh(new THREE.BoxGeometry(.17,.006,.003),lineMat);line.position.set(0,.09-i*.055,.012);group.add(line);}
   }
   fitItem(source,maxSize=.72){
-    const item=source.clone(true);item.updateMatrixWorld(true);
-    const box=new THREE.Box3().setFromObject(item);const size=box.getSize(new THREE.Vector3());const center=box.getCenter(new THREE.Vector3());
-    item.position.sub(center);const max=Math.max(size.x,size.y,size.z,.001);item.scale.setScalar(maxSize/max);
+    // Scale a wrapper so the model's centring offset is scaled too. Applying the
+    // offset directly to the GLTF root leaves large source offsets unscaled and
+    // can place a held model below the camera (notably vintar.glb).
+    const item=new THREE.Group();item.name='HeldItemFit';
+    const model=source.clone(true);model.updateMatrixWorld(true);
+    const box=new THREE.Box3().setFromObject(model);
+    if(box.isEmpty())return item;
+    const size=box.getSize(new THREE.Vector3());const center=box.getCenter(new THREE.Vector3());
+    model.position.sub(center);item.add(model);
+    const max=Math.max(size.x,size.y,size.z,.001);item.scale.setScalar(maxSize/max);
     item.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=true;}});
     return item;
   }
   async loadHeldItems(){
+    if(this.heldItemsLoading)return;this.heldItemsLoading=true;
     try{
       const gltf=await this.loader.loadAsync(`${APP.assetRoot}models/vintar.glb`);
-      const first=this.fitItem(gltf.scene,.72),third=first.clone(true);
+      const first=this.fitItem(gltf.scene,.62),third=first.clone(true);
       first.rotation.set(0,Math.PI,0);third.rotation.set(0,0,0);
       this.fpWeaponMount.add(first);this.weaponThird.add(third);
       this.muzzle=new THREE.Object3D();this.muzzle.position.set(0,0,.34);first.add(this.muzzle);
@@ -83,14 +92,18 @@ export class PlayerAvatar {
       first.position.set(0,0,0);first.rotation.set(.1,.05,-.12);
       third.position.set(0,0,0);third.rotation.set(Math.PI/2,0,Math.PI/2);
       this.fpBlueprint.add(first);this.blueprintThird.add(third);
-    }catch(error){console.warn('Blueprint model unavailable; using simple in-game blueprint.',error);}
-    this.syncHeldVisibility();
+    }catch(error){console.warn('Blueprint model unavailable; using simple in-game blueprint.',error);this.addFallbackBlueprint(this.fpBlueprint);this.addFallbackBlueprint(this.blueprintThird);}
+    this.syncHeldVisibility();this.heldItemsLoading=false;
   }
   syncHeldVisibility(){
-    this.weaponThird.visible=this.visible&&this.weaponVisible;
-    this.blueprintThird.visible=this.visible&&this.blueprintVisible&&!this.weaponVisible;
-    this.fpWeaponMount.visible=this.visible&&this.weaponVisible;
-    this.fpBlueprint.visible=this.visible&&this.blueprintVisible&&!this.weaponVisible;
+    const first=this.player.cameraMode==='first';
+    const showWeapon=this.visible&&this.weaponVisible;
+    const showBlueprint=this.visible&&this.blueprintVisible&&!this.weaponVisible;
+    // Only one held-item rig is visible at a time: camera rig in 1P, body rig in 3P.
+    this.fpWeaponMount.visible=first&&showWeapon;
+    this.fpBlueprint.visible=first&&showBlueprint;
+    this.weaponThird.visible=!first&&showWeapon;
+    this.blueprintThird.visible=!first&&showBlueprint;
   }
   setVisible(value){this.visible=!!value;this.root.visible=this.visible;this.syncViewMode();}
   setBlueprintVisible(value){this.blueprintVisible=!!value;this.syncHeldVisibility();}

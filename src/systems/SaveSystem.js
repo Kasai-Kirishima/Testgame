@@ -49,8 +49,8 @@ export class SaveSystem {
     if(!localSaved&&sessionSaved){try{window.localStorage.removeItem(PROFILE_KEY);}catch{}}
     return localSaved||sessionSaved;
   }
-  createSave({mapKey,name,objects,environment,player}){
-    const save={id:globalThis.crypto?.randomUUID?.()||`${Date.now()}_${Math.random()}`,mapKey,name:name?.trim()||`${mapKey} — ${new Date().toLocaleString('ru-RU')}`,createdAt:new Date().toISOString(),objects,environment,player};
+  createSave({mapKey,name,objects,environment,player,spawnPoint}){
+    const save={id:globalThis.crypto?.randomUUID?.()||`${Date.now()}_${Math.random()}`,mapKey,name:name?.trim()||`${mapKey} — ${new Date().toLocaleString('ru-RU')}`,createdAt:new Date().toISOString(),objects,environment,player,spawnPoint};
     const list=this.read(SAVES_KEY,[]);list.unshift(save);this.write(SAVES_KEY,list);this.saves=list;return save;
   }
   list(){this.saves=this.read(SAVES_KEY,[]);return this.saves;}

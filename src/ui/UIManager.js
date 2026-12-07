@@ -20,18 +20,30 @@ export class UIManager {
   setVersionLabel(){const version=`v${APP.version}`;for(const id of ['app-version','footer-version']){const el=this.byId(id);if(el)el.textContent=version;}}
   openSettings(){this.syncSettings();this.showScreen('settings-screen');}
   showPause(){this.showModal('pause-overlay');this.byId('spawn-panel').classList.add('hidden');this.byId('tool-dock').classList.add('hidden');}
-  hidePause(){this.hideModal('pause-overlay');}
+  hidePause(){this.hideModal('pause-overlay');this.syncToolDock();}
   showModal(id){this.byId(id)?.classList.remove('hidden');}
   hideModal(id){this.byId(id)?.classList.add('hidden');}
   toast(message){const el=this.byId('toast');el.textContent=message;el.classList.remove('hidden');clearTimeout(this.toastTimer);this.toastTimer=setTimeout(()=>el.classList.add('hidden'),2600);}
   setToolName(name){this.byId('hud-tool-name').textContent=name;}
   setToolDockVisible(v){this.toolDockEnabled=v;this.syncToolDock();}
-  syncToolDock(){const duplicateOpen=!this.byId('dup-controls').classList.contains('hidden');this.byId('tool-dock').classList.toggle('hidden',!this.toolDockEnabled||duplicateOpen);}
+  syncToolDock(){
+    const duplicateOpen=!this.byId('dup-controls').classList.contains('hidden');
+    const spawnOpen=!this.byId('spawn-panel').classList.contains('hidden');
+    const pauseOpen=!this.byId('pause-overlay').classList.contains('hidden');
+    this.byId('tool-dock').classList.toggle('hidden',!this.toolDockEnabled||duplicateOpen||spawnOpen||pauseOpen);
+  }
   setDuplicateControls(v){this.byId('dup-controls').classList.toggle('hidden',!v);this.syncToolDock();}
   setDuplicateDistance(value){this.byId('dup-distance').value=String(value);this.byId('dup-distance-value').textContent=`${Number(value).toFixed(1)} м`;}
   setDuplicateAxis(axis){this.byId('dup-controls').querySelectorAll('[data-axis]').forEach(b=>b.classList.toggle('active',b.dataset.axis===axis));}
   updateToolDockState(physicsEnabled){this.byId('tool-freeze').textContent=physicsEnabled?'Заморозить':'Включить физику';}
-  setSpawnOpen(open){this.byId('spawn-panel').classList.toggle('hidden',!open);if(open){this.renderSpawnTab(this.spawnTab);}}
+  setHealth(health,maxHealth=100){
+    const value=this.byId('health-value'),fill=this.byId('health-fill'),widget=this.byId('health-widget');
+    const amount=THREE.MathUtils.clamp(Number(health)||0,0,maxHealth),ratio=maxHealth>0?amount/maxHealth:0;
+    if(value)value.textContent=String(Math.round(amount));
+    if(fill)fill.style.width=`${ratio*100}%`;
+    widget?.classList.toggle('low-health',ratio<=.3);
+  }
+  setSpawnOpen(open){this.byId('spawn-panel').classList.toggle('hidden',!open);if(open){this.renderSpawnTab(this.spawnTab);}this.syncToolDock();}
   setSitAvailability(available){const button=this.byId('mobile-sit');if(button)button.classList.toggle('hidden',!available);}
   setWeaponEquipped(value){
     this.byId('vintar-btn')?.classList.toggle('selected',!!value);
@@ -75,6 +87,7 @@ export class UIManager {
     this.byId('camera-mode-btn')?.addEventListener('click',()=>this.callbacks.onToggleCamera?.());
     this.byId('pause-btn').addEventListener('click',()=>this.callbacks.onPause?.());
     this.byId('resume-btn').addEventListener('click',()=>this.callbacks.onResume?.());
+    this.byId('respawn-btn')?.addEventListener('click',()=>this.callbacks.onRespawn?.());
     this.byId('save-game-btn').addEventListener('click',()=>this.callbacks.onSave?.());
     this.byId('return-maps-btn').addEventListener('click',()=>this.callbacks.onReturnToMaps?.());
     this.byId('pause-settings-btn').addEventListener('click',()=>this.showModal('game-settings-overlay'));
@@ -87,7 +100,6 @@ export class UIManager {
     this.byId('minimize-btn').addEventListener('click',()=>this.minimizeFullscreen());
     this.byId('blueprint-btn').addEventListener('click',()=>{this.callbacks.onToolMode?.('blueprint');this.selectToolButton('blueprint-btn');});
     this.byId('vintar-btn').addEventListener('click',()=>this.callbacks.onEquipWeapon?.());
-    this.byId('scan-btn').addEventListener('click',()=>{this.callbacks.onToolMode?.('scanner');this.selectToolButton('scan-btn');this.callbacks.onToolAction?.('scan');});
     this.byId('tool-grab').addEventListener('click',()=>this.callbacks.onToolAction?.('grab'));
     this.byId('tool-freeze').addEventListener('click',()=>this.callbacks.onToolAction?.('freeze'));
     this.byId('tool-duplicate').addEventListener('click',()=>this.callbacks.onToolAction?.('duplicate'));
@@ -97,7 +109,6 @@ export class UIManager {
     this.byId('dup-confirm').addEventListener('click',()=>this.callbacks.onDuplicate?.('confirm'));
     this.byId('dup-controls').querySelectorAll('[data-axis]').forEach(b=>b.addEventListener('click',()=>this.callbacks.onDuplicate?.('axis',b.dataset.axis)));
     this.byId('dup-distance').addEventListener('input',e=>this.callbacks.onDuplicate?.('distance',Number(e.target.value)));
-    this.byId('scan-btn').addEventListener('dblclick',e=>e.preventDefault());
     this.byId('mobile-jump').addEventListener('contextmenu',e=>e.preventDefault());
     ['graphics-quality','shadows-toggle','antialias-toggle','object-limit-toggle','object-limit','sound-toggle','sound-volume','fps-toggle','stats-toggle','camera-distance','camera-sensitivity'].forEach(id=>{const el=this.byId(id);['change','input'].forEach(type=>el.addEventListener(type,()=>this.updateSettingsFromForm()));});
     ['quick-quality','quick-shadows','quick-antialias','quick-sound','quick-volume','quick-limit-enabled','quick-object-limit','quick-fps','quick-stats','quick-camera-distance'].forEach(id=>{const el=this.byId(id);['change','input'].forEach(type=>el.addEventListener(type,()=>this.updateQuickSettings()));});
@@ -108,7 +119,7 @@ export class UIManager {
   }
 
   isSpawnOpen(){return !this.byId('spawn-panel').classList.contains('hidden');}
-  selectToolButton(id){this.byId('blueprint-btn').classList.toggle('selected',id==='blueprint-btn');this.byId('scan-btn').classList.toggle('selected',id==='scan-btn');this.byId('vintar-btn')?.classList.toggle('selected',id==='vintar-btn');}
+  selectToolButton(id){this.byId('blueprint-btn')?.classList.toggle('selected',id==='blueprint-btn');this.byId('vintar-btn')?.classList.toggle('selected',id==='vintar-btn');}
   async toggleFullscreen(){try{if(!document.fullscreenElement){await document.documentElement.requestFullscreen?.();try{await screen.orientation?.lock?.('landscape');}catch{}}else await document.exitFullscreen?.();}catch(e){this.toast('Полный экран недоступен в этом браузере');}}
   async minimizeFullscreen(){try{if(document.fullscreenElement)await document.exitFullscreen();else this.toast('Сверни приложение системным жестом телефона или кнопкой окна');}catch{}}
 
@@ -264,7 +275,6 @@ export class UIManager {
     }else if(tab==='tools'){
       root.innerHTML=`<div class="tool-list">
         <button class="tool-card" data-tool-mode="blueprint"><span>▤</span><b>Чертёж</b></button>
-        <button class="tool-card" data-tool-mode="scanner"><span>⌕</span><b>Сканер</b></button>
       </div>`;
     }else if(tab==='world'){
       root.innerHTML=`<div class="world-controls">
@@ -330,7 +340,7 @@ export class UIManager {
     const prop=e.target.closest('[data-prop-select]');if(prop){this.selectedProp=prop.dataset.propSelect;this.renderSpawnTab('props');return;}
     if(e.target.closest('[data-spawn-selected]')){if(this.selectedProp)this.callbacks.onSpawnProp?.(this.selectedProp);return;}
     if(e.target.closest('[data-equip-weapon]')){this.callbacks.onEquipWeapon?.();this.setSpawnOpen(false);return;}
-    const tool=e.target.closest('[data-tool-mode]');if(tool){this.callbacks.onToolMode?.(tool.dataset.toolMode);this.setToolName(tool.dataset.toolMode==='scanner'?'Сканер':'Чертёж');this.setSpawnOpen(false);return;}
+    const tool=e.target.closest('[data-tool-mode]');if(tool){this.callbacks.onToolMode?.('blueprint');this.setToolName('Чертёж');this.setSpawnOpen(false);return;}
     if(e.target.closest('[data-add-nexbot]')){this.createNexbotFromForm();return;}
     if(e.target.closest('[data-world-apply]')){this.applyWorldSettings();return;}
   }

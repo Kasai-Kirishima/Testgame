@@ -321,3 +321,30 @@ input[type=range]{touch-action:pan-x;cursor:pointer}
   #spawn-panel .spawn-tabs{padding:4px 8px}
   #spawn-panel .spawn-tab{padding:6px 3px;min-height:30px}
 }
+
+/* ZeroBrick v0.3.6: player health and right-side blueprint controls */
+.health-widget{position:absolute;left:15px;top:59px;width:176px;padding:8px 10px;border:1px solid rgba(191,220,167,.2);border-radius:9px;background:rgba(8,16,10,.78);backdrop-filter:blur(8px);pointer-events:none;box-shadow:0 5px 18px rgba(0,0,0,.18)}
+.health-caption{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font:700 8px Orbitron,sans-serif;letter-spacing:.13em;color:#c3d4b8}
+.health-caption strong{font-size:10px;color:#e8f3df;font-variant-numeric:tabular-nums}
+.health-track{height:6px;border-radius:99px;overflow:hidden;background:rgba(210,225,199,.15)}
+.health-track span{display:block;width:100%;height:100%;border-radius:99px;background:linear-gradient(90deg,#78a948,#b7df77);transition:width .18s ease,background .18s ease}
+.health-widget.low-health .health-track span{background:linear-gradient(90deg,#b34d3e,#e89a58)}
+.health-widget.low-health .health-caption strong{color:#ffb08b}
+#tool-dock.tool-dock:not(.hidden){position:absolute;left:auto;right:14px;top:50%;bottom:auto;transform:translateY(-50%);width:126px;max-width:calc(100vw - 24px);max-height:82vh;overflow-y:auto;overflow-x:hidden;display:grid;grid-template-columns:1fr;gap:7px;padding:9px;background:rgba(8,16,10,.94);border:1px solid rgba(183,223,119,.34);border-radius:13px;box-shadow:0 10px 28px rgba(0,0,0,.32);pointer-events:auto;z-index:10}
+#tool-dock .tool-dock-title{font:700 8px Orbitron,sans-serif;letter-spacing:.14em;color:#c6e49f;text-align:center;padding:3px 0 5px;border-bottom:1px solid rgba(183,223,119,.15)}
+#tool-dock button{width:100%;min-height:38px;padding:7px 6px;border:1px solid rgba(183,223,119,.2);border-radius:8px;background:#1a2a1d;color:#e7efdf;font-size:9px;font-weight:700;white-space:normal;text-align:center;line-height:1.2}
+#tool-dock button:active{background:#78964f;color:#10180e}
+#tool-dock .danger-button{color:#f1a08d}
+@media(max-width:650px){
+  .health-widget{left:10px;top:108px;width:142px;padding:6px 8px}
+  .health-caption{font-size:7px;margin-bottom:4px}
+  .health-track{height:5px}
+  #tool-dock.tool-dock:not(.hidden){right:8px;top:154px;bottom:calc(env(safe-area-inset-bottom,0px) + 126px);transform:none;width:96px;max-height:none;gap:5px;padding:6px;border-radius:10px}
+  #tool-dock .tool-dock-title{font-size:7px;padding:2px 0 4px}
+  #tool-dock button{min-height:32px;padding:5px 4px;font-size:8px;border-radius:7px}
+}
+@media(orientation:landscape) and (max-height:500px){
+  .health-widget{top:102px;width:128px}
+  #tool-dock.tool-dock:not(.hidden){top:150px;bottom:calc(env(safe-area-inset-bottom,0px) + 106px);width:88px;gap:4px;padding:5px}
+  #tool-dock button{min-height:28px;font-size:7px;padding:4px 3px}
+}

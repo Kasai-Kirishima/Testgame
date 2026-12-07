@@ -61,7 +61,7 @@ export class WeaponSystem {
     for(let i=this.decals.length-1;i>=0;i--){
       const decal=this.decals[i];decal.life-=dt;
       decal.material.opacity=decal.life<12?Math.max(0,decal.life/12)*decal.baseOpacity:decal.baseOpacity;
-      if(decal.life<=0){this.world.scene.remove(decal.object);decal.object.children.forEach(c=>c.geometry?.dispose());decal.material.dispose();this.decals.splice(i,1);}
+      if(decal.life<=0 || !decal.root || decal.root.parent!==this.world.scene){this.disposeDecal(decal);this.decals.splice(i,1);}
     }
   }
 
@@ -96,11 +96,8 @@ export class WeaponSystem {
   }
 
   createImpact(position,localNormal,hitObject){
-    const normal=(localNormal?.clone()||new THREE.Vector3(0,1,0));
-    if(hitObject?.matrixWorld){
-      const normalMatrix=new THREE.Matrix3().getNormalMatrix(hitObject.matrixWorld);
-      normal.applyMatrix3(normalMatrix).normalize();
-    }else normal.set(0,1,0);
+    if(!hitObject?.isObject3D)return;
+    const normal=(localNormal?.clone()||new THREE.Vector3(0,1,0)).normalize();
     const group=new THREE.Group();group.name='ArcadeImpactDecal';
     const discMat=new THREE.MeshBasicMaterial({color:0x171a14,transparent:true,opacity:.78,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2});
     const disc=new THREE.Mesh(new THREE.CircleGeometry(.105,18),discMat);
@@ -109,18 +106,26 @@ export class WeaponSystem {
     group.add(disc,rim);
     const normalAxis=new THREE.Vector3(0,0,1);
     group.quaternion.setFromUnitVectors(normalAxis,normal);
-    group.position.copy(position).addScaledVector(normal,.006);
+    const localPosition=hitObject.worldToLocal(position.clone());
+    group.position.copy(localPosition).addScaledVector(normal,.004);
     // A tiny deterministic rotation avoids repeated identical marks while staying lightweight.
     group.rotateZ(Math.random()*Math.PI*2);
-    this.world.scene.add(group);
+    // Parent to the exact hit mesh so the mark follows the prop when it moves.
+    hitObject.add(group);
     // A single shared material keeps each decal inexpensive.
     const material={
       get opacity(){return discMat.opacity;},
       set opacity(v){discMat.opacity=v;rimMat.opacity=v*.54;},
       dispose(){discMat.dispose();rimMat.dispose();}
     };
-    this.decals.push({object:group,material,life:75,baseOpacity:.78});
-    while(this.decals.length>70){const old=this.decals.shift();this.world.scene.remove(old.object);old.object.children.forEach(c=>c.geometry?.dispose());old.material.dispose();}
+    this.decals.push({object:group,material,root:this.findRoot(hitObject),life:75,baseOpacity:.78});
+    while(this.decals.length>70){const old=this.decals.shift();this.disposeDecal(old);}
+  }
+
+  disposeDecal(decal){
+    decal.object.parent?.remove(decal.object);
+    decal.object.children.forEach(c=>c.geometry?.dispose());
+    decal.material.dispose();
   }
 
   updateHud(){
@@ -132,7 +137,7 @@ export class WeaponSystem {
     this.triggerHeld=false;this.setAiming(false);this.setEquipped(false);
     for(const e of this.effects){this.world.scene.remove(e.object);e.object.geometry?.dispose();e.material.dispose();}
     this.effects=[];
-    for(const d of this.decals){this.world.scene.remove(d.object);d.object.children.forEach(c=>c.geometry?.dispose());d.material.dispose();}
+    for(const d of this.decals)this.disposeDecal(d);
     this.decals=[];this.ammo=this.capacity;this.reloadLeft=0;this.cooldown=0;this.updateHud();
   }
 
@@ -140,7 +145,7 @@ export class WeaponSystem {
     this.triggerHeld=false;this.setAiming(false);
     for(const e of this.effects){this.world.scene.remove(e.object);e.object.geometry?.dispose();e.material.dispose();}
     this.effects=[];
-    for(const d of this.decals){this.world.scene.remove(d.object);d.object.children.forEach(c=>c.geometry?.dispose());d.material.dispose();}
+    for(const d of this.decals)this.disposeDecal(d);
     this.decals=[];
   }
 }

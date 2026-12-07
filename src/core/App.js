@@ -31,6 +31,7 @@ export class App {
     this.world=new WorldManager(this.renderer,this.camera,this.root);
     this.input=new InputController(this.renderer.domElement,this.ui);
     this.player=new PlayerController(this.camera,this.world,this.input);
+    this.player.onHealthChange=(health,maxHealth)=>this.ui.setHealth(health,maxHealth);
     this.avatar=new PlayerAvatar(this.world,this.player,this.ui);
     this.physics=new PhysicsSystem(this.world,this.settings);this.audio=new SoundSystem(this.settings);
     this.tools=new ToolSystem(this.world,this.camera,this.player,this.ui);
@@ -49,6 +50,7 @@ export class App {
       onStartMap:(map)=>this.startMap(map),
       onLoadSave:(id)=>this.loadSave(id),
       onPause:()=>this.pause(),onResume:()=>this.resume(),onSave:()=>this.saveCurrent(),
+      onRespawn:()=>this.respawnPlayer(),
       onReturnToMaps:()=>this.returnToMaps(),
       onSettingsChange:(s)=>this.updateSettings(s),
       onWorldSettings:(e)=>this.world.setEnvironment(e),
@@ -87,7 +89,6 @@ export class App {
       if(e.button===2 && this.weapon.equipped){this.weapon.setAiming(true);return;}
       if(e.button===0 && this.weapon.equipped){this.weapon.setTrigger(true);return;}
       if(e.button===0 && this.tools.ghost) this.tools.confirmDuplicate();
-      else if(e.button===0 && this.tools.mode==='scanner' && e.pointerType==='mouse') this.tools.scan();
     });
     window.addEventListener('pointerup',e=>{
       if(e.button===0)this.weapon.setTrigger(false);
@@ -115,7 +116,8 @@ export class App {
     try{
       const worldStarted=await this.world.start(mapKey);
       if(!worldStarted)return;
-      this.weapon.reset();this.player.reset({x:0,y:0,z:12});this.player.setCameraMode(this.player.cameraMode||'first');this.player.setCameraDistance(this.settings.cameraDistance||5.2);this.player.setLookSensitivity(this.settings.cameraSensitivity||1.15);
+      this.world.setSpawnPoint({x:0,z:12});
+      this.weapon.reset();this.player.reset(this.world.getSpawnPoint());this.player.setCameraMode(this.player.cameraMode||'first');this.player.setCameraDistance(this.settings.cameraDistance||5.2);this.player.setLookSensitivity(this.settings.cameraSensitivity||1.15);
       this.player.active=true;this.avatar.setVisible(true);this.ui.setCameraMode(this.player.cameraMode);this.avatar.setWeaponVisible(false);this.avatar.setBlueprintVisible(true);
       this.input.clear();this.input.setEnabled(true);this.paused=false;this.gameReady=true;
       this.player.updateCamera();this.resize();try{this.renderer.domElement.focus({preventScroll:true});}catch{this.renderer.domElement.focus?.();}
@@ -131,16 +133,50 @@ export class App {
     this.stopPlayer();this.nexbots.removeAll();this.currentMap=save.mapKey;this.ui.showGame(this.currentMap);this.ui.toast('Загрузка сохранения…');
     const worldStarted=await this.world.start(this.currentMap);if(!worldStarted)return;
     await this.world.restoreObjects(save.objects||[]);await this.nexbots.restore((save.objects||[]).filter(o=>o.kind==='nexbot'));this.weapon.reset();this.tools.setMode('blueprint');this.ui.setToolDockVisible(true);this.ui.selectToolButton('blueprint-btn');
+    this.world.setSpawnPoint(save.spawnPoint||{x:0,z:12});
     if(save.environment)this.world.setEnvironment(save.environment);
-    if(save.player){this.player.position.set(save.player.x??0,save.player.y??0,save.player.z??0);this.player.yaw=save.player.yaw??0;this.player.pitch=save.player.pitch??0;this.player.setCameraMode(save.player.cameraMode||'first');this.player.updateCamera();}else{this.player.reset({x:0,y:0,z:12});this.player.setCameraMode(this.player.cameraMode||'first');this.player.setCameraDistance(this.settings.cameraDistance||5.2);}
+    if(save.player){const savedX=save.player.x??0,savedZ=save.player.z??0,savedY=Math.max(0,save.player.y??0);const savedSupport=this.world.getGroundHeightAt(savedX,savedZ,this.player.radius,savedY+.45);const isOnSupport=Math.abs(savedY-savedSupport)<=.42;this.player.position.set(savedX,isOnSupport?savedSupport:savedY,savedZ);this.player.velocityY=0;this.player.grounded=isOnSupport;this.player.fallPeakY=this.player.position.y;this.player.fallStartY=this.player.position.y;this.player.restoreHealth();this.player.yaw=save.player.yaw??0;this.player.pitch=save.player.pitch??0;this.player.setCameraMode(save.player.cameraMode||'first');this.player.updateCamera();}else{this.player.reset(this.world.getSpawnPoint());this.player.setCameraMode(this.player.cameraMode||'first');this.player.setCameraDistance(this.settings.cameraDistance||5.2);}
     this.player.setLookSensitivity(this.settings.cameraSensitivity||1.15);this.ui.setCameraMode(this.player.cameraMode);
     this.player.active=true;this.avatar.setVisible(true);this.avatar.setWeaponVisible(false);this.avatar.setBlueprintVisible(true);this.input.clear();this.input.setEnabled(true);this.paused=false;this.gameReady=true;this.player.updateCamera();this.resize();this.ui.setStats({objects:this.world.props.length,map:this.currentMap,nexbots:this.nexbots.items.length});this.ui.toast(`Загружено: ${save.name}`);
   }
 
   async spawnProp(key){
+    if(!this.gameReady||this.paused)return;
+    if(key==='SpawnPoint'){
+      const forward=this.player.getForward(new THREE.Vector3());
+      const position=this.player.position.clone().addScaledVector(forward,4.5);
+      position.y=this.world.getGroundHeightAt(position.x,position.z,.38,this.player.position.y+.8);
+      this.world.setSpawnPoint(position);
+      this.ui.toast('Место спавна установлено');
+      return;
+    }
+    const worldRequest=this.world.startRequest;
     if(this.settings.limitObjects && this.world.props.length>=this.settings.objectLimit){this.ui.toast(`Лимит объектов: ${this.settings.objectLimit}`);return;}
-    const forward=this.player.getForward(new THREE.Vector3());const pos=this.player.position.clone().addScaledVector(forward,4.2);pos.y=0;
-    try{await this.world.addProp(key,pos,{physicsEnabled:!!this.settings.physicsOnSpawn});this.audio.play('spawn');this.ui.setStats({objects:this.world.props.length,map:this.currentMap,nexbots:this.nexbots.items.length});this.ui.toast('Объект добавлен');}
+    const forward=this.player.getForward(new THREE.Vector3());const pos=this.player.position.clone().addScaledVector(forward,5);pos.y=0;
+    try{
+      const object=await this.world.addProp(key,pos,{physicsEnabled:!!this.settings.physicsOnSpawn});
+      // A prop requested just before a map switch must never leak into the next world.
+      if(!this.gameReady||this.paused||worldRequest!==this.world.startRequest){this.world.removeProp(object);return;}
+      // Align the model's real bottom with the ground and move only this prop out of the player's collider.
+      const data=object.userData;
+      // Keep the support height selected by WorldManager; do not reset the prop to y=0.
+      const overlapsPlayer=()=>{
+        const minY=object.position.y+(data.bottomOffset||0),maxY=minY+(data.height||1);
+        const vertical=this.player.position.y+this.player.height>minY+.02&&this.player.position.y<maxY-.02;
+        const horizontal=Math.abs(this.player.position.x-object.position.x)<(data.halfX||.5)+this.player.radius&&Math.abs(this.player.position.z-object.position.z)<(data.halfZ||.5)+this.player.radius;
+        return vertical&&horizontal;
+      };
+      for(let attempt=0;attempt<10&&overlapsPlayer();attempt++){
+        object.position.addScaledVector(forward,1.05);
+        object.position.x=THREE.MathUtils.clamp(object.position.x,-this.world.worldHalf+(data.halfX||.5),this.world.worldHalf-(data.halfX||.5));
+        object.position.z=THREE.MathUtils.clamp(object.position.z,-this.world.worldHalf+(data.halfZ||.5),this.world.worldHalf-(data.halfZ||.5));
+      }
+      if(overlapsPlayer()){this.world.removeProp(object);this.ui.toast('Не удалось найти свободное место для пропа');return;}
+      const supportY=this.world.getSupportHeightForBox(object.position.x,object.position.z,data.halfX||.5,data.halfZ||.5,object);
+      object.position.y=supportY-(data.bottomOffset||0);
+      object.updateMatrixWorld(true);
+      this.audio.play('spawn');this.ui.setStats({objects:this.world.props.length,map:this.currentMap,nexbots:this.nexbots.items.length});this.ui.toast('Объект добавлен');
+    }
     catch(e){console.error(e);this.ui.toast('Не удалось загрузить модель');}
   }
 
@@ -155,15 +191,13 @@ export class App {
     const mode=this.player.toggleCameraMode();this.avatar.syncViewMode();this.ui.setCameraMode(mode);
   }
 
-  setToolMode(mode){
-    this.weapon.setEquipped(false);this.tools.setMode(mode);
-    this.avatar.setWeaponVisible(false);this.avatar.setBlueprintVisible(mode==='blueprint');
-    this.ui.selectToolButton(mode==='scanner'?'scan-btn':'blueprint-btn');
-    if(mode==='scanner')this.ui.setToolDockVisible(false);else this.ui.setToolDockVisible(true);
-    this.ui.setToolName(mode==='scanner'?'Сканер':'Чертёж');
+  setToolMode(){
+    this.weapon.setEquipped(false);this.tools.setMode('blueprint');
+    this.avatar.setWeaponVisible(false);this.avatar.setBlueprintVisible(true);
+    this.ui.selectToolButton('blueprint-btn');this.ui.setToolDockVisible(true);
+    this.ui.setToolName('Чертёж');
   }
   toolAction(action){
-    if(action==='scan'){this.tools.scan();}
     if(action==='grab'){this.tools.grab();this.audio.play('grab');}
     if(action==='release')this.tools.release();
     if(action==='freeze')this.tools.togglePhysics();
@@ -182,7 +216,7 @@ export class App {
   useAction(){
     if(!this.ui.isGameActive())return;
     if(this.weapon.equipped){this.weapon.shoot();return;}
-    if(this.tools.mode==='scanner')this.tools.scan();else this.tools.grab();
+    this.tools.grab();
   }
 
   saveCurrent(){
@@ -190,12 +224,22 @@ export class App {
     const player={x:this.player.position.x,y:this.player.position.y,z:this.player.position.z,yaw:this.player.yaw,pitch:this.player.pitch,cameraMode:this.player.cameraMode};
     let name=`${this.currentMap} — ${new Date().toLocaleString('ru-RU')}`;
     try{const chosen=prompt('Название сохранения:',name);if(chosen===null)return;name=chosen.trim()||name;}catch{}
-    try{const saved=this.saves.createSave({mapKey:this.currentMap,name,objects,environment:this.world.environment,player});this.audio.play('success');this.ui.toast(`Сохранено: ${saved.name}`);}
+    try{const saved=this.saves.createSave({mapKey:this.currentMap,name,objects,environment:this.world.environment,player,spawnPoint:{x:this.world.spawnPosition.x,y:this.world.spawnPosition.y,z:this.world.spawnPosition.z}});this.audio.play('success');this.ui.toast(`Сохранено: ${saved.name}`);}
     catch(e){console.error(e);this.ui.toast('Не удалось сохранить. Возможно, хранилище заполнено.');}
   }
 
   pause(){if(!this.gameReady||this.paused)return;this.paused=true;this.weapon.setTrigger(false);this.weapon.setAiming(false);this.audio.play('pause');this.player.active=false;this.input.setEnabled(false);this.tools.release();this.ui.showPause();}
   resume(){if(!this.gameReady)return;this.paused=false;this.audio.play('success');this.ui.hidePause();this.ui.hideModal('game-settings-overlay');this.player.active=true;this.input.setEnabled(true);}
+  respawnPlayer(){
+    if(!this.gameReady)return;
+    this.weapon.reset();this.tools.cancelDuplicate();this.tools.release();this.tools.setMode('blueprint');
+    this.player.reset(this.world.getSpawnPoint());this.player.setCameraMode('first');
+    this.player.setCameraDistance(this.settings.cameraDistance||5.2);this.player.setLookSensitivity(this.settings.cameraSensitivity||1.15);
+    this.player.active=true;this.avatar.setVisible(true);this.avatar.setWeaponVisible(false);this.avatar.setBlueprintVisible(true);
+    this.ui.setCameraMode('first');this.ui.selectToolButton('blueprint-btn');this.ui.setToolDockVisible(true);
+    this.paused=false;this.input.clear();this.input.setEnabled(true);this.ui.hidePause();this.ui.hideModal('game-settings-overlay');
+    this.ui.toast('Возрождение');
+  }
   stopPlayer(){this.player.active=false;this.input.setEnabled(false);this.input.clear();this.weapon?.reset();this.tools.cancelDuplicate();this.tools.release();this.gameReady=false;}
   returnToMaps(){
     this.stopPlayer();this.avatar.setVisible(false);this.paused=false;this.nexbots.removeAll();this.ui.showSingle();
@@ -216,7 +260,7 @@ export class App {
   animate(now){
     requestAnimationFrame(this.animate);
     const dt=Math.min(.05,Math.max(.001,(now-this.lastFrame)/1000));this.lastFrame=now;this.elapsed+=dt;
-    if(this.gameReady&&!this.paused){this.player.update(dt);this.avatar.update(dt,this.player,this.input.getMovement());this.physics.update(dt);this.tools.update();this.nexbots.update(dt);this.weapon.update(dt);if(this.elapsed-this.lastSeatCheck>.25){this.lastSeatCheck=this.elapsed;this.ui.setSitAvailability(!!this.world.findNearbySeat(this.player.position,2.5)||this.player.sitting);}}
+    if(this.gameReady&&!this.paused){this.player.update(dt);this.avatar.update(dt,this.player,this.input.getMovement());this.physics.update(dt);this.tools.update();this.nexbots.update(dt);this.weapon.update(dt);if(this.player.downed&&!this.paused){this.pause();this.ui.toast('Здоровье закончилось — возродись через паузу');}if(this.elapsed-this.lastSeatCheck>.25){this.lastSeatCheck=this.elapsed;this.ui.setSitAvailability(!!this.world.findNearbySeat(this.player.position,2.5)||this.player.sitting);}}
     else if(this.ui.activeScreen!=='game-screen'){}
     if(!this.paused)this.world.update(dt);
     if(this.ui.activeScreen==='main-menu'){

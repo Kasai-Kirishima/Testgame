@@ -1,4 +1,4 @@
-const CACHE='zerobrick-static-v8';
+const CACHE='zerobrick-static-v11';
 const CORE=[
   './','./index.html','./styles.css','./manifest.webmanifest',
   './src/main.js','./src/config.js','./src/core/App.js','./src/world/WorldManager.js',
@@ -6,7 +6,7 @@ const CORE=[
   './src/systems/PhysicsSystem.js','./src/systems/ToolSystem.js','./src/systems/NexbotSystem.js',
   './src/systems/SaveSystem.js','./src/systems/SoundSystem.js','./src/systems/WeaponSystem.js','./src/ui/UIManager.js',
   './icons/icon-192.png','./icons/icon-512.png','./icons/icon.svg','./icons/avatar.svg',
-  './assets/maps/FlatGrass.jpg','./assets/maps/FlatSand.jpg','./assets/maps/FlatSnow.jpg','./assets/models/vintar.glb',
+  './assets/maps/FlatGrass.jpg','./assets/maps/FlatSand.jpg','./assets/maps/FlatSnow.jpg','./assets/models/vintar.glb','./assets/models/chertesh.glb',
   './assets/textures/trava.jpg','./assets/textures/send.jpg','./assets/textures/sneg.avif'
 ];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(CORE)).then(()=>self.skipWaiting())));
