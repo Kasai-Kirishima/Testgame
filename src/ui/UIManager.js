@@ -43,18 +43,13 @@ export class UIManager {
     if(fill)fill.style.width=`${ratio*100}%`;
     widget?.classList.toggle('low-health',ratio<=.3);
   }
-  setStamina(stamina,maxStamina=100){
-    const fill=this.byId('stamina-fill'),widget=this.byId('stamina-widget');
-    const ratio=maxStamina>0?THREE.MathUtils.clamp(Number(stamina)||0,0,maxStamina)/maxStamina:0;
-    if(fill)fill.style.width=`${ratio*100}%`;
-    widget?.classList.toggle('stamina-low',ratio<=.2);
-  }
+  setStamina(){ /* Stamina remains a gameplay stat; its separate HUD bar is intentionally hidden. */ }
   setCrosshairVisible(value){
     const cross=this.byId('crosshair');if(cross)cross.classList.toggle('hidden',!value);
     this.settings.showCrosshair=!!value;
   }
   setSpawnOpen(open){this.byId('spawn-panel').classList.toggle('hidden',!open);if(open){this.renderSpawnTab(this.spawnTab);}this.syncToolDock();}
-  setSitAvailability(available){const button=this.byId('mobile-sit');if(button)button.classList.toggle('hidden',!available);}
+  setSitAvailability(available){const button=this.byId('mobile-interact');if(!button)return;button.classList.toggle('near-seat',!!available);button.title=available?'Сесть / встать (E)':'Взаимодействовать (E)';}
   setWeaponEquipped(value){
     this.byId('vintar-btn')?.classList.toggle('selected',!!value);
     this.byId('mobile-combat')?.classList.toggle('hidden',!value);
@@ -68,7 +63,7 @@ export class UIManager {
     if(amount)amount.textContent=`${ammo} / ${maxAmmo}`;
     if(label)label.textContent=state;
   }
-  setAimVisible(value){this.byId('aim-overlay')?.classList.toggle('hidden',!value);this.byId('crosshair')?.classList.toggle('aim-mode',!!value);this.byId('mobile-aim')?.classList.toggle('active',!!value);this.byId('crosshair')?.classList.toggle('hidden',!this.settings.showCrosshair);}
+  setAimVisible(value){this.byId('aim-overlay')?.classList.toggle('hidden',!value);this.byId('game-screen')?.classList.toggle('aim-active',!!value);this.byId('crosshair')?.classList.toggle('aim-mode',!!value);this.byId('mobile-aim')?.classList.toggle('active',!!value);this.byId('crosshair')?.classList.toggle('hidden',!this.settings.showCrosshair);}
   isAimActive(){return !this.byId('aim-overlay')?.classList.contains('hidden');}
   showHitMarker(){const cross=this.byId('crosshair');if(!cross)return;cross.classList.add('hit');clearTimeout(this.hitMarkerTimer);this.hitMarkerTimer=setTimeout(()=>cross.classList.remove('hit'),130);}
 
@@ -139,7 +134,7 @@ export class UIManager {
   selectToolButton(id){this.byId('hands-btn')?.classList.toggle('selected',id==='hands-btn');this.byId('blueprint-btn')?.classList.toggle('selected',id==='blueprint-btn');this.byId('vintar-btn')?.classList.toggle('selected',id==='vintar-btn');this.setInventoryOpen(false);}
   setInventoryOpen(open){const panel=this.byId('weapon-inventory-list'),toggle=this.byId('weapon-inventory-toggle'),wrap=this.byId('weapon-inventory');if(!panel||!toggle)return;panel.classList.toggle('hidden',!open);toggle.setAttribute('aria-expanded',String(!!open));toggle.classList.toggle('open',!!open);wrap?.classList.toggle('expanded',!!open);}
   formatBinding(code){const labels={Space:'Пробел',ShiftLeft:'Shift',ShiftRight:'Shift',ControlLeft:'Ctrl',ControlRight:'Ctrl',AltLeft:'Alt',AltRight:'Alt',Escape:'Esc',Enter:'Enter',Backspace:'Backspace',Mouse0:'ЛКМ',Mouse1:'СКМ',Mouse2:'ПКМ',ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→'};return labels[code]||(/^Key[A-Z]$/.test(code)?code.slice(3):/^Digit[0-9]$/.test(code)?code.slice(5):/^Numpad/.test(code)?code.replace('Numpad','Num '):code||'—');}
-  setKeyBindings(bindings={}){this.byId('keybindings-list')?.querySelectorAll('[data-binding]').forEach(b=>{const code=bindings[b.dataset.binding]||({moveForward:'KeyW',moveBackward:'KeyS',moveLeft:'KeyA',moveRight:'KeyD',jump:'Space',sprint:'ShiftLeft',crouch:'ControlLeft',interact:'Mouse0',sit:'KeyF',spawn:'KeyI',pause:'Escape',blueprint:'Digit1',weapon:'Digit2',reload:'KeyR',hands:'Digit3',drop:'KeyQ'})[b.dataset.binding];b.textContent=this.formatBinding(code);});}
+  setKeyBindings(bindings={}){this.byId('keybindings-list')?.querySelectorAll('[data-binding]').forEach(b=>{const code=bindings[b.dataset.binding]||({moveForward:'KeyW',moveBackward:'KeyS',moveLeft:'KeyA',moveRight:'KeyD',jump:'Space',sprint:'ShiftLeft',crouch:'ControlLeft',interact:'KeyE',sit:'KeyF',spawn:'KeyI',pause:'Escape',blueprint:'Digit1',weapon:'Digit2',reload:'KeyR',hands:'Digit3',drop:'KeyQ'})[b.dataset.binding];b.textContent=this.formatBinding(code);});}
   syncFullscreenButton(){const button=this.byId('fullscreen-btn');if(!button)return;const active=!!document.fullscreenElement;button.innerHTML=active?'↙ <span>СВЕРНУТЬ</span>':'⛶ <span>РАЗВЕРНУТЬ</span>';button.title=active?'Свернуть полноэкранный режим':'Развернуть на весь экран';}
   async toggleFullscreen(){try{if(!document.fullscreenElement){await document.documentElement.requestFullscreen?.();try{await screen.orientation?.lock?.('landscape');}catch{}}else await document.exitFullscreen?.();this.syncFullscreenButton();}catch(e){this.toast('Полный экран недоступен в этом браузере');}}
 
@@ -317,10 +312,10 @@ export class UIManager {
   ensurePreviewRenderer(){
     if(this.previewRenderer)return;
     this.previewSurface=document.createElement('canvas');this.previewSurface.width=420;this.previewSurface.height=280;
-    this.previewRenderer=new THREE.WebGLRenderer({canvas:this.previewSurface,antialias:false,alpha:false,powerPreference:'low-power'});
+    this.previewRenderer=new THREE.WebGLRenderer({canvas:this.previewSurface,antialias:false,alpha:true,preserveDrawingBuffer:true,powerPreference:'low-power'});
     this.previewRenderer.setPixelRatio(1);this.previewRenderer.setSize(420,280,false);
     this.previewRenderer.outputColorSpace=THREE.SRGBColorSpace;this.previewRenderer.toneMapping=THREE.ACESFilmicToneMapping;
-    this.previewScene=new THREE.Scene();this.previewScene.background=new THREE.Color(0x111a14);
+    this.previewScene=new THREE.Scene();this.previewScene.background=null;this.previewRenderer.setClearColor(0x000000,0);
     this.previewScene.add(new THREE.HemisphereLight(0xe6f0dd,0x455443,2.1));
     const keyLight=new THREE.DirectionalLight(0xfff2d8,2.6);keyLight.position.set(3.5,5,4);this.previewScene.add(keyLight);
     const fill=new THREE.DirectionalLight(0x9fcb80,1.1);fill.position.set(-4,2,-3);this.previewScene.add(fill);
@@ -332,11 +327,34 @@ export class UIManager {
     ctx.clearRect(0,0,canvas.width,canvas.height);
     try{ctx.drawImage(this.previewSurface,0,0,canvas.width,canvas.height);}catch{}
   }
+  createPreviewFallback(key){
+    const group=new THREE.Group();
+    const wood=new THREE.MeshStandardMaterial({color:0x765033,roughness:.9});
+    const metal=new THREE.MeshStandardMaterial({color:0x69747a,metalness:.68,roughness:.42});
+    const concrete=new THREE.MeshStandardMaterial({color:0x8c928d,roughness:1});
+    const addBox=(w,h,d,mat,x=0,y=0,z=0)=>{const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);return mesh;};
+    if(key==='WoodStool'){
+      addBox(.72,.09,.72,wood,0,.745,0);for(const x of [-.285,.285])for(const z of [-.285,.285])addBox(.085,.70,.085,wood,x,.35,z);
+      for(const y of [.29,.42]){for(const z of [-.255,.255])addBox(.56,.055,.055,wood,0,y,z);for(const x of [-.255,.255]){const b=addBox(.56,.055,.055,wood,x,y,0);b.rotation.y=Math.PI/2;}}
+    }else if(key==='podon'){
+      for(let i=-2;i<=2;i++)addBox(.18,.10,1.18,wood,i*.2,.55,0);
+      for(const x of [-.42,0,.42]){addBox(1.02,.12,.16,wood,x,.16,0);addBox(.16,.42,.16,wood,x,.34,0);}
+    }else if(key==='kirpich')addBox(.9,.42,.46,concrete);
+    else if(key==='MeshokCementa'){
+      const sack=new THREE.Mesh(new THREE.CapsuleGeometry(.27,.55,6,12),new THREE.MeshStandardMaterial({color:0xb2b2a4,roughness:1}));sack.scale.set(1,.85,.8);sack.position.y=.42;group.add(sack);
+    }else if(key==='SlabMetal'||key==='StenaMetal')addBox(key==='StenaMetal'?.28:1.25,key==='StenaMetal'?1.6:.15,1.15,metal);
+    else if(key==='SlabWood'||key==='StenaWood'||key==='StenaRedWood')addBox(key==='StenaWood'||key==='StenaRedWood'?.28:1.25,key==='StenaWood'||key==='StenaRedWood'?1.6:.15,1.15,wood);
+    else if(key==='vintar'){addBox(1.45,.12,.12,metal,0,0,0);addBox(.36,.18,.16,wood,-.35,-.12,.03);addBox(.38,.10,.12,wood,.42,-.08,0);}
+    else addBox(.8,.8,.8,concrete);
+    return group;
+  }
   async renderLivePreview(key,canvas){
     const token=++this.previewRequest;
+    let object;
+    try{object=await this.callbacks.onPropPreview?.(key);if(!object)throw new Error('3D model is unavailable');}
+    catch(error){console.warn('Using 3D preview fallback:',key,error);object=this.createPreviewFallback(key);}
+    if(!object||!canvas?.isConnected||token!==this.previewRequest)return;
     try{
-      const object=await this.callbacks.onPropPreview?.(key);
-      if(!object||!canvas?.isConnected||token!==this.previewRequest)return;
       this.ensurePreviewRenderer();
       if(token!==this.previewRequest)return;
       if(this.previewGroup)this.previewScene.remove(this.previewGroup);

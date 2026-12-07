@@ -12,8 +12,8 @@ export class NexbotSystem {
     }
     texture.colorSpace=THREE.SRGBColorSpace;
     const root=new THREE.Group();
-    const material=new THREE.MeshBasicMaterial({map:texture,transparent:true,side:THREE.DoubleSide,depthWrite:false});
-    const sprite=new THREE.Mesh(new THREE.PlaneGeometry(1.2,1.65),material);sprite.position.y=.9;root.add(sprite);
+    const material=new THREE.MeshBasicMaterial({map:texture,transparent:true,side:THREE.DoubleSide,depthTest:true,depthWrite:false,alphaTest:.015});
+    const sprite=new THREE.Mesh(new THREE.PlaneGeometry(1.2,1.65),material);sprite.position.y=.9;sprite.renderOrder=0;root.add(sprite);
     const botSize=THREE.MathUtils.clamp(Number(size)||1,.5,2.6);root.scale.setScalar(botSize);
     const forward=this.player.getForward(new THREE.Vector3());
     root.position.copy(this.player.position).addScaledVector(forward,5);root.position.y=this.world.getGroundHeightAt(root.position.x,root.position.z,.45,Infinity);

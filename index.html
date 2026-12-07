@@ -25,7 +25,7 @@
     <section id="main-menu" class="screen active">
       <div class="menu-shade"></div>
       <header class="topbar">
-        <div class="brand-lockup"><div class="brand-mark">Z</div><div><div class="brand-name">ZeroBrick</div><div class="brand-sub" id="app-version">v0.3.20</div></div></div>
+        <div class="brand-lockup"><div class="brand-mark">Z</div><div><div class="brand-name">ZeroBrick</div><div class="brand-sub" id="app-version">v0.3.24</div></div></div>
         <div class="account-card account-editor">
           <label class="menu-avatar-picker" title="Выбрать аватар"><img id="account-avatar" class="avatar" alt="Аватар" src="./icons/avatar.svg"><input id="menu-avatar-upload" type="file" accept="image/*" aria-label="Выбрать аватар"></label>
           <div class="account-meta"><input id="menu-nickname-input" maxlength="22" placeholder="Никнейм" value="Игрок" aria-label="Никнейм"><small>ID <span id="account-id">00000000</span></small></div>
@@ -43,7 +43,7 @@
         <button id="settings-btn" class="menu-btn"><span class="btn-symbol">⚙</span><span><b>Настройки</b></span></button>
         <button id="exit-btn" class="menu-btn exit-btn"><span class="btn-symbol">⤴</span><span><b>Выход</b></span></button>
       </nav>
-      <footer class="menu-footer"><span>ZEROBRICK</span><span id="footer-version">v0.3.20</span></footer>
+      <footer class="menu-footer"><span>ZEROBRICK</span><span id="footer-version">v0.3.24</span></footer>
     </section>
 
     <section id="single-menu" class="screen">
@@ -89,10 +89,10 @@
             <div class="keybind-row"><span>Назад</span><button class="keybind-btn" data-binding="moveBackward">S</button></div>
             <div class="keybind-row"><span>Влево</span><button class="keybind-btn" data-binding="moveLeft">A</button></div>
             <div class="keybind-row"><span>Вправо</span><button class="keybind-btn" data-binding="moveRight">D</button></div>
-            <div class="keybind-row"><span>Прыжок</span><button class="keybind-btn" data-binding="jump">Пробел</button></div>
+            <div class="keybind-row"><span>Взаимодействие</span><button class="keybind-btn" data-binding="interact">E</button></div><div class="keybind-row"><span>Прыжок</span><button class="keybind-btn" data-binding="jump">Пробел</button></div>
             <div class="keybind-row"><span>Бег</span><button class="keybind-btn" data-binding="sprint">Shift</button></div>
             <div class="keybind-row"><span>Присесть</span><button class="keybind-btn" data-binding="crouch">Ctrl</button></div>
-            <div class="keybind-row"><span>Взаимодействие</span><button class="keybind-btn" data-binding="interact">ЛКМ</button></div>
+            
             <div class="keybind-row"><span>Сесть / встать</span><button class="keybind-btn" data-binding="sit">F</button></div>
             <div class="keybind-row"><span>Меню спавна</span><button class="keybind-btn" data-binding="spawn">I</button></div>
             <div class="keybind-row"><span>Пауза</span><button class="keybind-btn" data-binding="pause">Esc</button></div>
@@ -109,7 +109,7 @@
     <section id="game-screen" class="screen game-screen" tabindex="-1">
       <div id="game-hud">
         <div class="hud-top-center"><button id="fullscreen-btn" class="hud-btn fullscreen-toggle round-control" title="Развернуть экран" aria-label="Развернуть экран">⛶</button><button id="pause-btn" class="hud-btn pause-btn round-control" title="Пауза" aria-label="Пауза">Ⅱ</button></div>
-        <div id="health-widget" class="health-widget" aria-label="Здоровье игрока"><div class="health-caption"><span>ЗДОРОВЬЕ</span><strong id="health-value">100</strong></div><div class="health-track"><span id="health-fill"></span></div></div><div id="stamina-widget" class="stamina-widget" aria-label="Выносливость"><span id="stamina-fill"></span></div>
+        <div id="health-widget" class="health-widget" aria-label="Здоровье игрока"><div class="health-caption"><span>ЗДОРОВЬЕ</span><strong id="health-value">100</strong></div><div class="health-track"><span id="health-fill"></span></div></div>
         <div class="crosshair" id="crosshair" aria-hidden="true"><i></i><b></b></div>
         <div id="weapon-hud" class="weapon-hud hidden"><span class="weapon-title">VINTAR</span><strong id="weapon-ammo">8 / 8</strong><small id="weapon-state">ГОТОВ</small></div>
         <div id="aim-overlay" class="aim-overlay hidden" aria-hidden="true"><div class="scope-ring"><i></i><b></b><span></span></div></div>
@@ -128,7 +128,7 @@
         <div class="mobile-controls" id="mobile-controls">
           <div class="joystick" id="joystick"><div class="joy-knob" id="joy-knob"></div></div>
           <div class="touch-look" id="touch-look"></div>
-          <div class="mobile-actions"><button id="mobile-run" class="touch-btn round-control" title="Бег" aria-label="Бег">➤</button><button id="mobile-crouch" class="touch-btn round-control" title="Присесть" aria-label="Присесть">⌄</button><button id="mobile-jump" class="touch-btn jump-btn round-control" title="Прыжок" aria-label="Прыжок">↑</button><button id="mobile-sit" class="touch-btn sit-btn round-control hidden" title="Сесть" aria-label="Сесть">▰</button></div>
+          <div class="mobile-actions"><button id="mobile-run" class="touch-btn round-control" title="Бег" aria-label="Бег">➤</button><button id="mobile-crouch" class="touch-btn round-control" title="Присесть" aria-label="Присесть">⌄</button><button id="mobile-jump" class="touch-btn jump-btn round-control" title="Прыжок" aria-label="Прыжок">↑</button><button id="mobile-interact" class="touch-btn interact-btn round-control" title="Взаимодействовать / сесть" aria-label="Взаимодействовать или сесть">E</button></div>
         </div>
         <div id="mobile-combat" class="mobile-combat hidden">
           <button id="mobile-fire" class="combat-btn fire-btn round-control" title="Огонь" aria-label="Огонь">●</button>

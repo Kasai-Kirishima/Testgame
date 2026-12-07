@@ -1,4 +1,4 @@
-const CACHE='zerobrick-static-v26';
+const CACHE='zerobrick-static-v27';
 const CORE=[
   './','./index.html','./styles.css','./manifest.webmanifest',
   './src/main.js','./src/config.js','./src/core/App.js','./src/world/WorldManager.js',
@@ -16,6 +16,7 @@ const CORE=[
   './assets/textures/Beton.jpg',
   './assets/previews/props/SlabWood.png',
   './assets/previews/props/SlabMetal.png',
+  './assets/previews/props/WoodStool.png',
   './assets/previews/props/StenaWood.png',
   './assets/previews/props/StenaRedWood.png',
   './assets/previews/props/StenaMetal.png',

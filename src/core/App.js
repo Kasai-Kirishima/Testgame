@@ -99,8 +99,8 @@ export class App {
       // Touches outside the dedicated mobile FIRE button are never weapon input.
       // This prevents scrolling, looking around, or tapping the world HUD from firing.
       if(this.input.captureMouseBinding(e.button)){e.preventDefault();return;}
-      if(e.button===0&&this.weapon.equipped){e.preventDefault();if(!this.input.pointerLocked)return;this.weapon.shoot();return;}
-      if(e.button===2&&this.weapon.equipped){e.preventDefault();this.weapon.setAiming(!this.weapon.aiming);return;}
+      if(e.button===0&&this.weapon.equipped){e.preventDefault();if(!this.input.pointerLocked)return;this.weapon.setAiming(!this.weapon.aiming);return;}
+      if(e.button===2&&this.weapon.equipped){e.preventDefault();if(!this.input.pointerLocked)return;this.weapon.shoot();return;}
       if(this.input.matchesMouseBinding('interact',e.button)){e.preventDefault();this.useAction();return;}
       if(e.button===2&&this.tools.held){e.preventDefault();this.tools.throwHeld();return;}
       if(e.button===0&&this.tools.ghost)this.tools.confirmDuplicate();
@@ -248,10 +248,10 @@ export class App {
 
   useAction(){
     if(!this.ui.isGameActive())return;
-    if(this.weapon.equipped){this.weapon.shoot();return;}
-    if(this.tools.ghost){this.tools.confirmDuplicate();return;}
     if(this.player.sitting){this.player.stand();return;}
-    if(this.world.findNearbySeat(this.player.position,2.0)){this.toggleSit();return;}
+    if(this.world.findNearbySeat(this.player.position,3.0)){this.toggleSit();return;}
+    if(this.weapon.equipped)return;
+    if(this.tools.ghost){this.tools.confirmDuplicate();return;}
     if(this.tools.held){this.tools.release();return;}
     this.tools.grab();
   }
@@ -304,11 +304,9 @@ export class App {
     if(this.ui.activeScreen==='main-menu'){
       const t=now*.00008;this.camera.position.set(Math.cos(t)*24,12,Math.sin(t)*24);this.camera.lookAt(0,.4,0);
     }
-    // Render only while the tab is visible. Menus are capped at 24 FPS; gameplay remains uncapped.
-    const menuScreen=this.ui.activeScreen!=='game-screen';
+    // Render every animation frame in menus and gameplay; no artificial FPS cap.
     const hidden=document.visibilityState==='hidden';
-    const renderInterval=menuScreen?1000/24:0;
-    if(!hidden&&(!renderInterval||now-this.lastWorldRender>=renderInterval)){this.renderer.render(this.world.scene,this.camera);this.lastWorldRender=now;this.fpsFrames++;this.fpsTimer+=dt;if(this.gameReady&&!this.paused)this.adaptiveFrames++;}
+    if(!hidden){this.renderer.render(this.world.scene,this.camera);this.lastWorldRender=now;this.fpsFrames++;this.fpsTimer+=dt;if(this.gameReady&&!this.paused)this.adaptiveFrames++;}
     if(this.gameReady&&!this.paused&&!hidden)this.adaptiveTimer+=dt;
     if(this.isCoarseInput&&this.settings.adaptiveResolution!==false&&!hidden&&this.adaptiveTimer>=2.5){
       const observed=this.adaptiveFrames/this.adaptiveTimer;

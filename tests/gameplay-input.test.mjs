@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { InputController, shouldHandleWorldPointer } from '../src/player/InputController.js';
+import { InputController, DEFAULT_BINDINGS, shouldHandleWorldPointer } from '../src/player/InputController.js';
 import { resolveMovementState, advanceStamina } from '../src/player/MovementRules.js';
 
 class MockTarget {
@@ -11,7 +11,7 @@ class MockTarget {
     contains:(c)=>this.classes.has(c)
   }; }
   addEventListener(type,fn){(this.listeners[type]??=[]).push(fn);}
-  dispatch(type,event={}){ const e={target:this,button:0,pointerId:1,preventDefault(){},stopImmediatePropagation(){},...event}; for(const fn of this.listeners[type]||[])fn(e); return e; }
+  dispatch(type,event={}){ const e={target:this,button:0,pointerId:1,preventDefault(){},stopPropagation(){},stopImmediatePropagation(){},...event}; for(const fn of this.listeners[type]||[])fn(e); return e; }
   closest(){return null;}
   setPointerCapture(){}
   focus(){}
@@ -21,7 +21,7 @@ class MockTarget {
 
 function setupInput(){
   const elements=new Map();
-  for(const id of ['game-screen','joystick','joy-knob','touch-look','mobile-crouch','mobile-run','mobile-jump','mobile-fire','mobile-aim','mobile-reload','mobile-sit'])elements.set(id,new MockTarget(id));
+  for(const id of ['game-screen','joystick','joy-knob','touch-look','mobile-crouch','mobile-run','mobile-jump','mobile-fire','mobile-aim','mobile-reload','mobile-interact'])elements.set(id,new MockTarget(id));
   const doc=new MockTarget('document');doc.pointerLockElement=null;doc.exitPointerLock=()=>{};doc.getElementById=id=>elements.get(id)||null;
   const win=new MockTarget('window');
   globalThis.document=doc;globalThis.window=win;Object.defineProperty(globalThis,'navigator',{configurable:true,value:{maxTouchPoints:0}});globalThis.matchMedia=()=>({matches:false});
@@ -30,6 +30,19 @@ function setupInput(){
   const input=new InputController(canvas,ui);input.setEnabled(true);
   return {input,doc,win,elements};
 }
+
+test('interaction defaults to E while sitting remains on F',()=>{
+  assert.equal(DEFAULT_BINDINGS.interact,'KeyE');
+  assert.equal(DEFAULT_BINDINGS.sit,'KeyF');
+});
+
+test('keyboard E invokes interaction and F toggles sitting',()=>{
+  const {input,doc}=setupInput();let uses=0,sits=0;
+  input.onUse=()=>uses++;input.onSit=()=>sits++;
+  doc.dispatch('keydown',{code:'KeyE'});
+  doc.dispatch('keydown',{code:'KeyF'});
+  assert.equal(uses,1);assert.equal(sits,1);
+});
 
 test('PC keyboard input supplies forward, strafe, jump, sprint and crouch states',()=>{
   const {input,doc}=setupInput();
@@ -70,6 +83,13 @@ test('mobile FIRE button sends one press and one release; unrelated touches are 
   assert.equal(shouldHandleWorldPointer({pointerType:'mouse',target:{closest:()=>null}}),true);
 });
 
+
+test('mobile interaction button calls the generic use action',()=>{
+  const {input,elements}=setupInput();let uses=0;input.onUse=()=>uses++;
+  elements.get('mobile-interact').dispatch('pointerdown',{pointerId:31,pointerType:'touch'});
+  assert.equal(uses,1);
+});
+
 test('weapon is press-to-fire only; no held-trigger auto repeat remains',async()=>{
   const source=await readFile(new URL('../src/systems/WeaponSystem.js',import.meta.url),'utf8');
   assert.match(source,/if\(!this\.triggerHeld\)return;|if\(this\.triggerHeld\)return;/);
@@ -108,13 +128,13 @@ test('FPS is placed in the upper-left and weapon selection has a bounded upper d
   assert.match(html,/id="open-spawn-btn"[^>]*round-control/);
 });
 
-test('first-person arms remain connected and visible while empty-handed',async()=>{
+test('first-person arms hide when empty and depth-test while equipped',async()=>{
   const source=await readFile(new URL('../src/player/PlayerAvatar.js',import.meta.url),'utf8');
-  assert.match(source,/this\.fpLeftArm\.visible=this\.visible;this\.fpRightArm\.visible=this\.visible/);
-  assert.match(source,/Empty hands are visible from the start/);
+  assert.match(source,/const showArms=this\.visible&&\(weapon\|\|blueprint\)/);
   assert.match(source,/CylinderGeometry\(\.132,\.142/);
-  assert.match(source,/mat\.depthTest=false;mat\.depthWrite=false/);
-  assert.match(source,/o\.renderOrder=1001/);
+  assert.match(source,/mat\.depthTest=true;mat\.depthWrite=true/);
+  assert.match(source,/o\.renderOrder=0/);
+  assert.doesNotMatch(source,/renderOrder=100[01]/);
 });
 
 test('mobile run/crouch hold buttons and jump button respond independently',()=>{

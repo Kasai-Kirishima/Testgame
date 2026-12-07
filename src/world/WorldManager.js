@@ -219,6 +219,19 @@ export class WorldManager {
       const ring=new THREE.Mesh(new THREE.RingGeometry(.62,.78,48),new THREE.MeshStandardMaterial({color:0xc6ed8c,emissive:0x314e1d,emissiveIntensity:.3,side:THREE.DoubleSide,roughness:.55}));
       disc.rotation.x=-Math.PI/2;ring.rotation.x=-Math.PI/2;ring.position.y=.025;group.add(disc,ring);return group;
     }
+    if(meta?.special==='stool'){
+      const group=new THREE.Group();group.name='WoodStool';
+      const wood=new THREE.MeshStandardMaterial({color:0x765033,roughness:.9});
+      const top=new THREE.Mesh(new THREE.BoxGeometry(.72,.09,.72),wood);top.position.y=.745;top.castShadow=true;top.receiveShadow=true;group.add(top);
+      const legGeo=new THREE.BoxGeometry(.085,.70,.085);
+      for(const x of [-.285,.285])for(const z of [-.285,.285]){const leg=new THREE.Mesh(legGeo,wood);leg.position.set(x,.35,z);leg.castShadow=true;leg.receiveShadow=true;group.add(leg);}
+      const braceGeo=new THREE.BoxGeometry(.56,.055,.055);
+      for(const y of [.29,.42]){
+        for(const z of [-.255,.255]){const brace=new THREE.Mesh(braceGeo,wood);brace.position.set(0,y,z);group.add(brace);}
+        for(const x of [-.255,.255]){const brace=new THREE.Mesh(braceGeo,wood);brace.rotation.y=Math.PI/2;brace.position.set(x,y,0);group.add(brace);}
+      }
+      return group;
+    }
     if(!meta)throw new Error(`Unknown model: ${key}`);
     if(this.modelCache.has(key))return this.modelCache.get(key).clone(true);
     if(this.modelPromises.has(key)){const base=await this.modelPromises.get(key);return base.clone(true);}
@@ -268,7 +281,7 @@ export class WorldManager {
       id:options.id||crypto.randomUUID?.()||`${Date.now()}_${Math.random()}`,kind:'prop',modelKey:key,label:meta.label,
       physicsEnabled,frozen:options.frozen??false,velocity:new THREE.Vector3(),angularVelocity:new THREE.Vector3(),sleeping:false,
       halfX,halfZ,height:Math.max(.12,finalSize.y),bottomOffset:finalBox.min.y-root.position.y,
-      mass,seat:!!meta.seat,seatTopY:meta.seat?THREE.MathUtils.clamp(finalSize.y*(meta.seatTopRatio||.72),.35,1.25):null,
+      mass,seat:!!meta.seat,seatType:meta.seatType||null,seatTopY:meta.seat?THREE.MathUtils.clamp(finalSize.y*(meta.seatTopRatio||.72),.35,1.25):null,
       targetScale:target
     };
     const supportY=Math.max(0,safePosition.y,this.getSupportHeightForBox(root.position.x,root.position.z,halfX,halfZ,root,safePosition.y+.55));
@@ -357,18 +370,26 @@ export class WorldManager {
     return support;
   }
 
-  findNearbySeat(pos,maxDistance=2.4) {
+  getSeatSurfaceY(seat,box=null){
+    if(!seat?.userData?.seat)return null;
+    const bounds=box||this.getPropBounds(seat,new THREE.Box3());
+    const configured=Number(seat.userData.seatTopY);
+    if(Number.isFinite(configured)&&configured>0)return seat.position.y+configured;
+    return bounds.min.y+(bounds.max.y-bounds.min.y)*.52;
+  }
+
+  findNearbySeat(pos,maxDistance=3.0) {
     let best=null,bestD=maxDistance;
     for(const obj of this.props){
-      if(!obj.userData?.seat)continue;
+      if(!obj.userData?.seat||obj.userData.held||obj.userData.ghost)continue;
       const box=this.getPropBounds(obj,this._queryBox);
-      const dx=Math.max(box.min.x-pos.x,0,pos.x-box.max.x);
-      const dz=Math.max(box.min.z-pos.z,0,pos.z-box.max.z);
-      const seatTop=Number.isFinite(obj.userData.seatTopY)?obj.position.y+obj.userData.seatTopY:box.min.y+(box.max.y-box.min.y)*.68;
+      const dx=pos.x-THREE.MathUtils.clamp(pos.x,box.min.x,box.max.x);
+      const dz=pos.z-THREE.MathUtils.clamp(pos.z,box.min.z,box.max.z);
+      const seatTop=this.getSeatSurfaceY(obj,box);
       const vertical=Math.abs((pos.y+.72)-seatTop);
       const d=Math.hypot(dx,dz);
-      // Wide enough for chairs with backs/arms, but does not trigger from a nearby tabletop.
-      if(vertical<1.05&&d<bestD){best=obj;bestD=d;}
+      // Keep the interaction range generous enough for both a compact stool and a chair with a back.
+      if(vertical<1.35&&d<bestD){best=obj;bestD=d;}
     }
     return best;
   }

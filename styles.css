@@ -83,7 +83,7 @@ input[type=range]{touch-action:pan-x;cursor:pointer}
 #mobile-run{grid-column:1;grid-row:1}
 #mobile-crouch{grid-column:2;grid-row:1;font-size:9px}
 #mobile-jump{grid-column:2;grid-row:2;font-size:22px}
-#mobile-sit{grid-column:1;grid-row:2;font-size:9px}
+#mobile-interact{grid-column:1;grid-row:2;font-size:9px}
 .touch-btn.active{background:#829e61;color:#10180f;border-color:#c2dc9d}
 .hud-bottom-left{left:calc(env(safe-area-inset-left,0px) + 14px);top:66px;bottom:auto;z-index:6}
 .hud-bottom-right{right:calc(env(safe-area-inset-right,0px) + 14px);top:66px;bottom:auto;z-index:6;flex-direction:column}
@@ -578,7 +578,7 @@ input[type=range]{touch-action:pan-x;cursor:pointer}
   .health-widget{top:42px!important;}
   .stamina-widget{top:81px!important;}
   .hud-bottom-left{top:96px!important;bottom:auto!important;}
-  #mobile-sit{position:absolute;right:0;bottom:50px;}
+  #mobile-interact{position:relative;}
 }
 
 /* 0.3.19 final interaction layout */
@@ -812,4 +812,45 @@ input[type=range]{touch-action:pan-x;cursor:pointer}
   #spawn-panel .prop-thumb-frame{height:34px!important;}
   #spawn-panel .prop-card img{height:32px!important;}
   #spawn-panel .prop-card b{font-size:6.5px!important;}
+}
+
+
+/* ZeroBrick v0.3.24 — depth-tested viewmodel, clean scope HUD and mobile interaction. */
+.health-track span{background:linear-gradient(90deg,#9e1717,#e33b35 58%,#ff6257)!important;box-shadow:0 0 8px rgba(235,50,45,.35)!important;}
+.health-widget.low-health .health-track span{background:#a20f0f!important;}
+.stamina-widget{display:none!important;}
+.prop-thumb-frame,.prop-card .prop-thumb-frame,.prop-thumb-frame img,.prop-thumb-fallback{background:transparent!important;}
+.prop-thumb-frame{border:0!important;box-shadow:none!important;}
+.prop-live-preview{background:transparent!important;}
+#game-hud .hud-bottom-left{top:auto!important;bottom:78px!important;}
+.aim-overlay{z-index:90!important;}
+#crosshair{z-index:100!important;}
+#game-screen.aim-active .hud-top-center,
+#game-screen.aim-active .health-widget,
+#game-screen.aim-active .hud-bottom-left,
+#game-screen.aim-active .weapon-inventory,
+#game-screen.aim-active .weapon-hud,
+#game-screen.aim-active #held-throw-btn,
+#game-screen.aim-active .mobile-actions,
+#game-screen.aim-active #fps-readout,
+#game-screen.aim-active #stats-readout{visibility:hidden!important;opacity:0!important;pointer-events:none!important;}
+#game-screen.aim-active #mobile-combat{z-index:110!important;}
+#game-screen.aim-active #mobile-combat .fire-btn,
+#game-screen.aim-active #mobile-combat .reload-btn{visibility:hidden!important;opacity:0!important;pointer-events:none!important;}
+#game-screen.aim-active #mobile-combat .aim-btn{visibility:visible!important;opacity:1!important;pointer-events:auto!important;}
+.mobile-actions .interact-btn.near-seat{border-color:rgba(210,240,165,.9)!important;background:rgba(89,125,52,.92)!important;color:#fff!important;}
+@media(min-width:761px){#game-hud .hud-bottom-left{bottom:78px!important;}}
+@media(max-width:760px){
+  #game-hud .hud-bottom-left{left:8px!important;top:84px!important;bottom:auto!important;}
+  .mobile-controls .touch-look{left:27%!important;right:0!important;top:10%!important;bottom:0!important;}
+  .mobile-actions{right:8px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 8px)!important;grid-template-columns:repeat(2,42px)!important;grid-template-rows:repeat(2,42px)!important;gap:5px!important;}
+  #mobile-run{grid-column:1;grid-row:1;}
+  #mobile-crouch{grid-column:2;grid-row:1;}
+  #mobile-interact{grid-column:1;grid-row:2;}
+  #mobile-jump{grid-column:2;grid-row:2;height:42px!important;min-height:42px!important;}
+  .mobile-actions .interact-btn{font-size:13px!important;font-weight:800;}
+}
+@media(orientation:landscape) and (max-height:500px) and (pointer:coarse){
+  .mobile-controls .touch-look{left:26%!important;right:0!important;top:8%!important;bottom:0!important;}
+  #game-hud .hud-bottom-left{top:74px!important;}
 }

@@ -1,6 +1,6 @@
 export const DEFAULT_BINDINGS = Object.freeze({
   moveForward:'KeyW', moveBackward:'KeyS', moveLeft:'KeyA', moveRight:'KeyD',
-  jump:'Space', sprint:'ShiftLeft', crouch:'ControlLeft', interact:'Mouse0',
+  jump:'Space', sprint:'ShiftLeft', crouch:'ControlLeft', interact:'KeyE',
   sit:'KeyF', spawn:'KeyI', pause:'Escape', blueprint:'Digit1', weapon:'Digit2', reload:'KeyR', hands:'Digit3', drop:'KeyQ'
 });
 
@@ -23,7 +23,7 @@ export class InputController {
     this.onCancel=null; this.onAxis=null; this.onSit=null; this.onDrop=null; this.onBindingsChange=null;
     this.bind();
   }
-  setBindings(bindings={}) { this.bindings={...DEFAULT_BINDINGS,...(bindings||{})}; }
+  setBindings(bindings={}) { this.bindings={...DEFAULT_BINDINGS,...(bindings||{})};if(this.bindings.interact==='Mouse0')this.bindings.interact='KeyE'; }
   getBindings(){ return {...this.bindings}; }
   startRebind(action){ if(!(action in DEFAULT_BINDINGS))return;this.rebindAction=action;this.ui?.toast?.('Нажми клавишу или кнопку мыши'); }
   finishRebind(code){
@@ -87,7 +87,7 @@ export class InputController {
     const aim=this.byId('mobile-aim');
     if(aim){aim.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();aim.setPointerCapture?.(e.pointerId);this.onAimToggle?.();aim.classList.toggle('active',!!this.ui?.isAimActive?.());});['pointerup','pointercancel','lostpointercapture'].forEach(t=>aim.addEventListener(t,()=>aim.classList.remove('pressed')));}
     this.byId('mobile-reload')?.addEventListener('pointerdown',e=>{e.preventDefault();this.onReload?.();});
-    this.byId('mobile-sit')?.addEventListener('pointerdown',e=>{e.preventDefault();this.onSit?.();});
+    this.byId('mobile-interact')?.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();this.onUse?.();});
   }
   byId(id){return document.getElementById(id);}
   bindHoldButton(id,callback){

@@ -53,8 +53,10 @@ export class PhysicsSystem {
       d.angularVelocity.z=THREE.MathUtils.clamp(d.angularVelocity.z,-3.4,3.4);
       const previousBottom=box.min.y,previousTop=box.max.y;
       d.velocity.y-=this.gravity*step;obj.position.addScaledVector(d.velocity,step);
-      obj.rotation.x=THREE.MathUtils.clamp(obj.rotation.x+d.angularVelocity.x*step,-Math.PI*.48,Math.PI*.48);
-      obj.rotation.y+=d.angularVelocity.y*step;obj.rotation.z=THREE.MathUtils.clamp(obj.rotation.z+d.angularVelocity.z*step,-Math.PI*.48,Math.PI*.48);
+      // Rotation is deliberately unrestricted so long walls and panels can be tipped fully over.
+      obj.rotation.x+=d.angularVelocity.x*step;
+      obj.rotation.y+=d.angularVelocity.y*step;
+      obj.rotation.z+=d.angularVelocity.z*step;
       obj.updateMatrixWorld(true);box.setFromObject(obj);let grounded=false;
       if(box.min.y<0){obj.position.y-=box.min.y;obj.updateMatrixWorld(true);box.setFromObject(obj);grounded=true;if(d.velocity.y<-.55)d.velocity.y=-d.velocity.y*THREE.MathUtils.clamp(1.25/mass,.025,.16);else d.velocity.y=0;d.velocity.x*=Math.exp(-5.2*step);d.velocity.z*=Math.exp(-5.2*step);d.angularVelocity.multiplyScalar(Math.exp(-2.1*step));}
       const half=this.world.worldHalf;

@@ -157,7 +157,8 @@ export class PlayerController {
     if(this.currentSeat&&this.currentSeat!==seat)this.currentSeat=null;
     this.currentSeat=seat;this.sitting=true;
     const seatBox=this.world.getPropBounds(seat,new THREE.Box3());
-    const top=THREE.MathUtils.clamp(seat.position.y+(seat.userData.seatTopY||.72),seatBox.min.y+.25,seatBox.max.y);
+    const surface=this.world.getSeatSurfaceY(seat,seatBox);
+    const top=THREE.MathUtils.clamp(Number(surface)||seatBox.max.y*.55,seatBox.min.y+.25,seatBox.max.y);
     this.position.set(seat.position.x,Math.max(0,top-.76),seat.position.z+.04);
     this.yaw=seat.rotation.y;this.velocityY=0;this.grounded=true;this.updateCamera();return true;
   }
@@ -180,6 +181,6 @@ export class PlayerController {
 
   toggleSit(){
     if(this.sitting){this.stand();return true;}
-    const seat=this.world.findNearbySeat(this.position,2.5);return seat?this.sitOn(seat):false;
+    const seat=this.world.findNearbySeat(this.position,3.0);return seat?this.sitOn(seat):false;
   }
 }
