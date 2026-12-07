@@ -57,6 +57,7 @@ export class App {
       onPropPreview:(key)=>this.world.getModel(key),
       onAddNexbot:(data)=>this.nexbots.add(data),
       onEquipWeapon:()=>this.equipWeapon(),
+      onToggleCamera:()=>this.toggleCamera(),
       onToolMode:(mode)=>this.setToolMode(mode),
       onToolAction:(action)=>this.toolAction(action),
       onDuplicate:(action,axis)=>this.duplicateAction(action,axis),
@@ -75,6 +76,7 @@ export class App {
     this.input.onReload=()=>this.weapon.reload();
     this.input.onEquipWeapon=()=>this.equipWeapon();
     this.input.onBlueprint=()=>this.setToolMode('blueprint');
+    this.input.onCameraToggle=()=>this.toggleCamera();
   }
 
   bindWorldInputs(){
@@ -113,8 +115,8 @@ export class App {
     try{
       const worldStarted=await this.world.start(mapKey);
       if(!worldStarted)return;
-      this.weapon.reset();this.player.reset({x:0,y:0,z:12});this.player.setCameraDistance(this.settings.cameraDistance||5.2);
-      this.player.active=true;this.avatar.setVisible(true);this.avatar.setWeaponVisible(false);this.avatar.setBlueprintVisible(true);
+      this.weapon.reset();this.player.reset({x:0,y:0,z:12});this.player.setCameraMode(this.player.cameraMode||'first');this.player.setCameraDistance(this.settings.cameraDistance||5.2);this.player.setLookSensitivity(this.settings.cameraSensitivity||1.15);
+      this.player.active=true;this.avatar.setVisible(true);this.ui.setCameraMode(this.player.cameraMode);this.avatar.setWeaponVisible(false);this.avatar.setBlueprintVisible(true);
       this.input.clear();this.input.setEnabled(true);this.paused=false;this.gameReady=true;
       this.player.updateCamera();this.resize();try{this.renderer.domElement.focus({preventScroll:true});}catch{this.renderer.domElement.focus?.();}
       this.tools.cancelDuplicate();this.tools.held=null;this.tools.setMode('blueprint');this.ui.selectToolButton('blueprint-btn');this.ui.setToolName('Чертёж');this.ui.setToolDockVisible(true);
@@ -130,7 +132,8 @@ export class App {
     const worldStarted=await this.world.start(this.currentMap);if(!worldStarted)return;
     await this.world.restoreObjects(save.objects||[]);await this.nexbots.restore((save.objects||[]).filter(o=>o.kind==='nexbot'));this.weapon.reset();this.tools.setMode('blueprint');this.ui.setToolDockVisible(true);this.ui.selectToolButton('blueprint-btn');
     if(save.environment)this.world.setEnvironment(save.environment);
-    if(save.player){this.player.position.set(save.player.x??0,save.player.y??0,save.player.z??0);this.player.yaw=save.player.yaw??0;this.player.pitch=save.player.pitch??0;this.player.updateCamera();}else{this.player.reset({x:0,y:0,z:12});this.player.setCameraDistance(this.settings.cameraDistance||5.2);}
+    if(save.player){this.player.position.set(save.player.x??0,save.player.y??0,save.player.z??0);this.player.yaw=save.player.yaw??0;this.player.pitch=save.player.pitch??0;this.player.setCameraMode(save.player.cameraMode||'first');this.player.updateCamera();}else{this.player.reset({x:0,y:0,z:12});this.player.setCameraMode(this.player.cameraMode||'first');this.player.setCameraDistance(this.settings.cameraDistance||5.2);}
+    this.player.setLookSensitivity(this.settings.cameraSensitivity||1.15);this.ui.setCameraMode(this.player.cameraMode);
     this.player.active=true;this.avatar.setVisible(true);this.avatar.setWeaponVisible(false);this.avatar.setBlueprintVisible(true);this.input.clear();this.input.setEnabled(true);this.paused=false;this.gameReady=true;this.player.updateCamera();this.resize();this.ui.setStats({objects:this.world.props.length,map:this.currentMap,nexbots:this.nexbots.items.length});this.ui.toast(`Загружено: ${save.name}`);
   }
 
@@ -147,6 +150,11 @@ export class App {
     this.weapon.setEquipped(true);this.avatar.setBlueprintVisible(false);
     this.ui.setToolDockVisible(false);this.ui.setToolName('Винтарь');this.ui.selectToolButton('vintar-btn');
   }
+  toggleCamera(){
+    if(!this.gameReady||this.paused)return;
+    const mode=this.player.toggleCameraMode();this.avatar.syncViewMode();this.ui.setCameraMode(mode);
+  }
+
   setToolMode(mode){
     this.weapon.setEquipped(false);this.tools.setMode(mode);
     this.avatar.setWeaponVisible(false);this.avatar.setBlueprintVisible(mode==='blueprint');
@@ -179,7 +187,7 @@ export class App {
 
   saveCurrent(){
     const objects=[...this.world.serialize(),...this.nexbots.serialize()];
-    const player={x:this.player.position.x,y:this.player.position.y,z:this.player.position.z,yaw:this.player.yaw,pitch:this.player.pitch};
+    const player={x:this.player.position.x,y:this.player.position.y,z:this.player.position.z,yaw:this.player.yaw,pitch:this.player.pitch,cameraMode:this.player.cameraMode};
     let name=`${this.currentMap} — ${new Date().toLocaleString('ru-RU')}`;
     try{const chosen=prompt('Название сохранения:',name);if(chosen===null)return;name=chosen.trim()||name;}catch{}
     try{const saved=this.saves.createSave({mapKey:this.currentMap,name,objects,environment:this.world.environment,player});this.audio.play('success');this.ui.toast(`Сохранено: ${saved.name}`);}
@@ -197,7 +205,7 @@ export class App {
   }
 
   updateSettings(settings){
-    this.settings=settings;this.player.setCameraDistance(settings.cameraDistance);this.physics.setSettings(settings);this.audio.update(settings);this.world.applyQuality(settings);if(!!settings.antialias!==this.antialiasApplied)this.ui.toast('Сглаживание применится после перезапуска игры.');
+    this.settings=settings;this.player.setCameraDistance(settings.cameraDistance);this.player.setLookSensitivity(settings.cameraSensitivity||1.15);this.physics.setSettings(settings);this.audio.update(settings);this.world.applyQuality(settings);if(!!settings.antialias!==this.antialiasApplied)this.ui.toast('Сглаживание применится после перезапуска игры.');
     if(settings.showFPS)this.ui.setFps(this.fps);this.ui.setStats({objects:this.world.props.length,map:this.currentMap,nexbots:this.nexbots.items.length});
   }
   applySettings(){this.world.applyQuality(this.settings);this.physics.setSettings(this.settings);}

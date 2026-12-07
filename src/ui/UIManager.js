@@ -38,6 +38,11 @@ export class UIManager {
     this.byId('mobile-combat')?.classList.toggle('hidden',!value);
     this.byId('weapon-hud')?.classList.toggle('hidden',!value);
   }
+  setCameraMode(mode){
+    const button=this.byId('camera-mode-btn');if(!button)return;
+    const first=mode!=='third';button.textContent=first?'1P':'3P';button.title=first?'Первое лицо':'Третье лицо';
+    button.classList.toggle('active',!first);
+  }
   setWeaponState({equipped=false,ammo=12,maxAmmo=12,state='ГОТОВ'}={}){
     this.setWeaponEquipped(equipped);
     const amount=this.byId('weapon-ammo'),label=this.byId('weapon-state');
@@ -62,9 +67,12 @@ export class UIManager {
     this.byId('start-selected-map-btn')?.addEventListener('click',()=>this.callbacks.onStartMap?.(this.selectedMap));
     this.byId('load-saves-btn').addEventListener('click',()=>{this.renderSaves();this.showModal('saves-overlay');});
     document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>this.hideModal(b.dataset.close)));
-    this.byId('edit-account').addEventListener('click',()=>this.openProfile());
     this.byId('save-profile-btn').addEventListener('click',()=>this.saveProfileFromForm());
-    this.byId('avatar-upload').addEventListener('change',e=>{const file=e.target.files?.[0];e.target.value='';if(file)this.previewAvatar(file);});
+    this.byId('avatar-upload')?.addEventListener('change',e=>{const file=e.target.files?.[0];e.target.value='';if(file)this.previewAvatar(file);});
+    this.byId('menu-avatar-upload')?.addEventListener('change',e=>{const file=e.target.files?.[0];e.target.value='';if(file)this.previewAvatar(file);});
+    this.byId('menu-save-profile-btn')?.addEventListener('click',()=>this.saveProfileFromMenu());
+    this.byId('menu-nickname-input')?.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();this.saveProfileFromMenu();}});
+    this.byId('camera-mode-btn')?.addEventListener('click',()=>this.callbacks.onToggleCamera?.());
     this.byId('pause-btn').addEventListener('click',()=>this.callbacks.onPause?.());
     this.byId('resume-btn').addEventListener('click',()=>this.callbacks.onResume?.());
     this.byId('save-game-btn').addEventListener('click',()=>this.callbacks.onSave?.());
@@ -91,7 +99,7 @@ export class UIManager {
     this.byId('dup-distance').addEventListener('input',e=>this.callbacks.onDuplicate?.('distance',Number(e.target.value)));
     this.byId('scan-btn').addEventListener('dblclick',e=>e.preventDefault());
     this.byId('mobile-jump').addEventListener('contextmenu',e=>e.preventDefault());
-    ['graphics-quality','shadows-toggle','antialias-toggle','object-limit-toggle','object-limit','sound-toggle','sound-volume','fps-toggle','stats-toggle','camera-distance'].forEach(id=>{const el=this.byId(id);['change','input'].forEach(type=>el.addEventListener(type,()=>this.updateSettingsFromForm()));});
+    ['graphics-quality','shadows-toggle','antialias-toggle','object-limit-toggle','object-limit','sound-toggle','sound-volume','fps-toggle','stats-toggle','camera-distance','camera-sensitivity'].forEach(id=>{const el=this.byId(id);['change','input'].forEach(type=>el.addEventListener(type,()=>this.updateSettingsFromForm()));});
     ['quick-quality','quick-shadows','quick-antialias','quick-sound','quick-volume','quick-limit-enabled','quick-object-limit','quick-fps','quick-stats','quick-camera-distance'].forEach(id=>{const el=this.byId(id);['change','input'].forEach(type=>el.addEventListener(type,()=>this.updateQuickSettings()));});
     this.byId('spawn-content').addEventListener('click',e=>this.handleSpawnClick(e));
     this.byId('spawn-content').addEventListener('change',e=>this.handleSpawnChange(e));
@@ -106,9 +114,11 @@ export class UIManager {
 
   syncProfile(){
     const nickname=(this.profile.nickname||'Игрок').trim()||'Игрок';
-    this.byId('account-name').textContent=nickname;
+    const nameInput=this.byId('menu-nickname-input');if(nameInput&&document.activeElement!==nameInput)nameInput.value=nickname;
+    const accountName=this.byId('account-name');if(accountName)accountName.textContent=nickname;
     this.byId('account-id').textContent=this.profile.id||'00000000';
     this.byId('account-avatar').src=this.profile.avatar||'./icons/avatar.svg';
+    const avatarPreview=this.byId('profile-preview-img');if(avatarPreview)avatarPreview.src=this.profile.avatar||'./icons/avatar.svg';
   }
   openProfile(){
     this.profile=this.saves.getProfile();this.syncProfile();
@@ -123,8 +133,8 @@ export class UIManager {
     if(!file.type?.startsWith('image/')){this.toast('Выбери изображение');return;}
     if(file.size>8_000_000){this.toast('Изображение должно быть меньше 8 МБ');return;}
     const token=++this.avatarLoadToken;
-    const button=this.byId('save-profile-btn');
-    this.avatarBusy=true;button.disabled=true;
+    const button=this.byId('menu-save-profile-btn')||this.byId('save-profile-btn');
+    this.avatarBusy=true;if(button)button.disabled=true;
     try{
       const dataUrl=await new Promise((resolve,reject)=>{
         const reader=new FileReader();reader.onerror=()=>reject(new Error('Не удалось прочитать файл'));
@@ -144,10 +154,18 @@ export class UIManager {
       ctx.drawImage(image,(side-w)/2,(side-h)/2,w,h);
       const compressed=canvas.toDataURL('image/jpeg',.72);
       this.profile.avatar=compressed;
-      this.byId('profile-preview-img').src=compressed;
+      const modalPreview=this.byId('profile-preview-img');if(modalPreview)modalPreview.src=compressed;
+      const menuPreview=this.byId('account-avatar');if(menuPreview)menuPreview.src=compressed;
       this.toast('Изображение добавлено');
     }catch(error){if(token===this.avatarLoadToken){console.warn('Avatar import failed:',error);this.toast('Не удалось загрузить изображение');}}
-    finally{if(token===this.avatarLoadToken){this.avatarBusy=false;button.disabled=false;}}
+    finally{if(token===this.avatarLoadToken){this.avatarBusy=false;if(button)button.disabled=false;}}
+  }
+  saveProfileFromMenu(){
+    if(this.avatarBusy){this.toast('Изображение ещё загружается');return;}
+    const nickname=(this.byId('menu-nickname-input')?.value||'Игрок').trim().replace(/[\u0000-\u001f]/g,'').slice(0,22)||'Игрок';
+    const next={...this.profile,nickname,updatedAt:Date.now()};
+    const saved=this.saves.saveProfile(next);this.profile=next;this.syncProfile();
+    this.toast(saved===false?'Профиль сохранён до закрытия вкладки':'Профиль сохранён');
   }
   saveProfileFromForm(){
     if(this.avatarBusy){this.toast('Изображение ещё загружается');return;}
@@ -164,7 +182,7 @@ export class UIManager {
     limitObjects:this.byId('object-limit-toggle').checked,objectLimit:Number(this.byId('object-limit').value),
     sound:this.byId('sound-toggle').checked,volume:Number(this.byId('sound-volume').value),
     showFPS:this.byId('fps-toggle').checked,showStats:this.byId('stats-toggle').checked,
-    cameraDistance:Number(this.byId('camera-distance').value),physicsOnSpawn:this.settings.physicsOnSpawn??false
+    cameraDistance:Number(this.byId('camera-distance').value),cameraSensitivity:Number(this.byId('camera-sensitivity')?.value||1.15),physicsOnSpawn:this.settings.physicsOnSpawn??false
   };}
   syncSettings(){
     this.byId('graphics-quality').value=this.settings.quality;this.byId('shadows-toggle').checked=this.settings.shadows;this.byId('antialias-toggle').checked=this.settings.antialias;
@@ -172,6 +190,7 @@ export class UIManager {
     this.byId('sound-toggle').checked=this.settings.sound;this.byId('sound-volume').value=this.settings.volume;
     this.byId('fps-toggle').checked=this.settings.showFPS;this.byId('stats-toggle').checked=this.settings.showStats;
     this.byId('camera-distance').value=String(this.settings.cameraDistance??5.8);
+    if(this.byId('camera-sensitivity'))this.byId('camera-sensitivity').value=String(this.settings.cameraSensitivity??1.15);
     this.byId('object-limit-row').style.opacity=this.settings.limitObjects?'1':'.4';
     this.byId('quick-quality').value=this.settings.quality;this.byId('quick-shadows').checked=this.settings.shadows;this.byId('quick-antialias').checked=this.settings.antialias;
     this.byId('quick-sound').checked=this.settings.sound;this.byId('quick-volume').value=this.settings.volume;
@@ -182,6 +201,7 @@ export class UIManager {
     this.byId('quick-object-limit-value').textContent=String(this.settings.objectLimit);
     this.byId('sound-volume-value').textContent=`${this.settings.volume}%`;
     this.byId('camera-distance-value').textContent=`${(this.settings.cameraDistance??5.8).toFixed(1)} м`;
+    if(this.byId('camera-sensitivity-value'))this.byId('camera-sensitivity-value').textContent=`${(this.settings.cameraSensitivity??1.15).toFixed(2)}×`;
     this.byId('quick-camera-distance-value').textContent=`${(this.settings.cameraDistance??5.8).toFixed(1)} м`;
     this.byId('fps-readout').classList.toggle('hidden',!this.settings.showFPS);this.byId('stats-readout').classList.toggle('hidden',!this.settings.showStats);
   }

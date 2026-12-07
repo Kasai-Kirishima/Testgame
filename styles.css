@@ -287,3 +287,37 @@ input[type=range]{touch-action:pan-x;cursor:pointer}
   .prop-thumb-frame{height:48px}
   .prop-live-preview{min-height:100px}
 }
+
+
+/* ZeroBrick 0.3.5 */
+.account-editor{display:grid;grid-template-columns:42px minmax(90px,1fr) 32px;align-items:center;gap:9px;min-width:min(320px,36vw);padding:8px 10px;border:1px solid rgba(178,205,136,.24);border-radius:13px;background:rgba(10,18,12,.82);backdrop-filter:blur(12px)}
+.menu-avatar-picker{position:relative;width:42px;height:42px;display:block;cursor:pointer}
+.menu-avatar-picker .avatar{width:42px;height:42px;display:block;border-radius:11px;object-fit:cover;border:1px solid rgba(178,205,136,.35)}
+.menu-avatar-picker input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.account-editor .account-meta{display:grid;gap:4px;min-width:0}
+#menu-nickname-input{width:100%;min-width:0;background:rgba(4,10,6,.5);border:1px solid rgba(178,205,136,.17);border-radius:6px;padding:6px 7px;color:#edf4e7;font:600 11px system-ui;outline:none}
+#menu-nickname-input:focus{border-color:#b2cd88;box-shadow:0 0 0 2px rgba(178,205,136,.1)}
+.account-editor .account-meta small{font-size:8px;color:#9eae9c}
+.profile-save-btn{width:30px;height:30px;border-radius:8px;background:#839e5d;color:#10190f;font-size:17px;font-weight:900}
+.camera-mode-btn{min-width:42px;font-size:10px;font-weight:800;letter-spacing:.03em}
+.camera-mode-btn.active{background:#7f9e5b;color:#10180e;border-color:#c7e29e}
+/* Keep the spawn window entirely inside the visible viewport on all screens. */
+#spawn-panel.overlay-panel{position:fixed;left:50%;right:auto;top:calc(env(safe-area-inset-top,0px) + 10px);bottom:calc(env(safe-area-inset-bottom,0px) + 10px);transform:translateX(-50%);width:min(1160px,calc(100vw - 24px));height:auto;max-height:none;min-height:0;overflow:hidden;}
+#spawn-panel .spawn-content{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding-bottom:max(12px,env(safe-area-inset-bottom,0px));}
+#spawn-panel .prop-browser-layout{min-height:0;min-width:0;}
+@media(max-width:650px){
+  .account-editor{min-width:0;width:min(48vw,260px);grid-template-columns:36px minmax(65px,1fr) 28px;padding:6px;gap:6px}
+  .menu-avatar-picker,.menu-avatar-picker .avatar{width:36px;height:36px}
+  #menu-nickname-input{font-size:10px;padding:5px}
+  .profile-save-btn{width:27px;height:27px}
+  #spawn-panel.overlay-panel{left:6px;right:6px;width:auto;top:calc(env(safe-area-inset-top,0px) + 8px);bottom:calc(env(safe-area-inset-bottom,0px) + 8px);transform:none;border-radius:12px;}
+  #spawn-panel .overlay-header{min-height:42px;padding:6px 10px}
+  #spawn-panel .spawn-tabs{flex:none}
+  #spawn-panel .spawn-content{padding:7px;}
+}
+@media(orientation:landscape) and (max-height:500px){
+  #spawn-panel.overlay-panel{top:6px;bottom:6px;}
+  #spawn-panel .overlay-header{min-height:36px;padding:4px 9px}
+  #spawn-panel .spawn-tabs{padding:4px 8px}
+  #spawn-panel .spawn-tab{padding:6px 3px;min-height:30px}
+}

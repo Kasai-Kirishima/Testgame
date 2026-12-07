@@ -1,103 +1,120 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { HUMAN_MODEL, APP } from '../config.js';
+import { APP } from '../config.js';
 
 export class PlayerAvatar {
   constructor(world,player,ui){
     this.world=world;this.player=player;this.ui=ui;this.loader=new GLTFLoader();
-    this.root=null;this.mixer=null;this.actions=new Map();this.activeAction=null;this.visible=false;this.modelGroundOffset=0;this.loadError=null;
-    this.blueprintVisible=true;this.blueprint=null;this.weapon=null;this.muzzle=null;this.weaponVisible=false;this.load();
+    this.visible=false;this.blueprintVisible=true;this.weaponVisible=false;
+    this.root=new THREE.Group();this.root.name='ZeroBrick_Player';
+    this.body=new THREE.Group();this.root.add(this.body);this.world.scene.add(this.root);
+    this.rightHand=null;this.weaponThird=null;this.blueprintThird=null;this.muzzle=null;
+    this.fpRig=new THREE.Group();this.fpRig.name='FirstPersonHands';
+    this.world.scene.add(this.player.camera);
+    this.player.camera.add(this.fpRig);
+    this.buildBody();this.buildFirstPersonArms();
+    this.fpRig.visible=false;this.root.visible=false;
+    this.loadHeldItems();
   }
-  async load(){
-    try{
-      const gltf=await this.loader.loadAsync(HUMAN_MODEL.url);
-      this.root=gltf.scene;this.root.name='PlayerRiggedAvatar';
-      this.root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=true;}});
-      this.root.updateMatrixWorld(true);
-      const bounds=new THREE.Box3().setFromObject(this.root);
-      const height=bounds.max.y-bounds.min.y;
-      if(height>0.05){const fit=1.78/height;this.root.scale.setScalar(fit);this.modelGroundOffset=-bounds.min.y*fit;}
-      this.world.scene.add(this.root);
-      this.root.position.set(this.player.position.x,this.player.position.y+this.modelGroundOffset,this.player.position.z);
-      this.root.visible=this.visible;
-      this.mixer=new THREE.AnimationMixer(this.root);
-      for(const clip of gltf.animations||[]){this.actions.set(clip.name.toLowerCase(),this.mixer.clipAction(clip));}
-      // The character is made visible immediately; optional held-item assets load independently.
-      this.playState('idle');
-      void this.attachBlueprint();
-      void this.attachWeapon();
-    }catch(error){
-      console.warn('Player model could not be loaded; browser network/CORS may block it.',error);
-      this.loadError=error;
-      this.ui?.toast('Модель персонажа не загрузилась: проверь интернет');
-    }
+  material(color,roughness=.82){return new THREE.MeshStandardMaterial({color,roughness,metalness:.04});}
+  mesh(geometry,material,parent,position){const o=new THREE.Mesh(geometry,material);o.position.set(...position);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
+  buildBody(){
+    const jacket=this.material(0x435b3d),pants=this.material(0x303d31),boots=this.material(0x171d18),skin=this.material(0xb98d6a),belt=this.material(0x242b22);
+    this.mesh(new THREE.BoxGeometry(.48,.72,.30),jacket,this.body,[0,1.23,0]);
+    this.mesh(new THREE.BoxGeometry(.46,.20,.31),belt,this.body,[0,.83,0]);
+    const head=this.mesh(new THREE.SphereGeometry(.19,12,10),skin,this.body,[0,1.80,0]);head.scale.set(.88,1.08,.92);
+    this.mesh(new THREE.BoxGeometry(.24,.10,.23),jacket,this.body,[0,2.00,0]);
+    this.leftArm=new THREE.Group();this.rightArm=new THREE.Group();this.leftLeg=new THREE.Group();this.rightLeg=new THREE.Group();
+    this.body.add(this.leftArm,this.rightArm,this.leftLeg,this.rightLeg);
+    this.mesh(new THREE.CapsuleGeometry(.105,.43,3,7),jacket,this.leftArm,[0,-.25,0]);
+    this.mesh(new THREE.CapsuleGeometry(.105,.43,3,7),jacket,this.rightArm,[0,-.25,0]);
+    this.mesh(new THREE.SphereGeometry(.105,10,8),skin,this.leftArm,[0,-.53,-.015]);
+    this.mesh(new THREE.SphereGeometry(.105,10,8),skin,this.rightArm,[0,-.53,-.015]);
+    this.leftArm.position.set(-.31,1.48,0);this.rightArm.position.set(.31,1.48,0);
+    this.mesh(new THREE.CapsuleGeometry(.125,.50,3,7),pants,this.leftLeg,[0,-.35,0]);
+    this.mesh(new THREE.CapsuleGeometry(.125,.50,3,7),pants,this.rightLeg,[0,-.35,0]);
+    this.mesh(new THREE.BoxGeometry(.25,.13,.42),boots,this.leftLeg,[0,-.68,-.07]);
+    this.mesh(new THREE.BoxGeometry(.25,.13,.42),boots,this.rightLeg,[0,-.68,-.07]);
+    this.leftLeg.position.set(-.14,.72,0);this.rightLeg.position.set(.14,.72,0);
+    this.rightHand=new THREE.Group();this.rightHand.position.set(.0,-.53,-.02);this.rightArm.add(this.rightHand);
+    this.weaponThird=new THREE.Group();this.weaponThird.position.set(.02,-.08,-.10);this.weaponThird.rotation.set(0,Math.PI,0);this.rightHand.add(this.weaponThird);
+    this.blueprintThird=this.makeBlueprint();this.blueprintThird.position.set(.08,-.10,-.07);this.rightHand.add(this.blueprintThird);
   }
-  async attachBlueprint(){
-    if(!this.root)return;
-    const hand=this.findRightHand();if(!hand)return;
-    try{
-      const gltf=await this.loader.loadAsync(`${APP.assetRoot}models/chertesh.glb`);
-      const item=gltf.scene;item.name='HeldBlueprint';item.scale.setScalar(.34);
-      item.rotation.set(Math.PI/2,0,Math.PI/2);item.position.set(.035,.015,.055);
-      item.traverse(o=>{if(o.isMesh){o.castShadow=true;o.frustumCulled=true;}});
-      hand.add(item);this.blueprint=item;item.visible=this.blueprintVisible;
-    }catch(error){console.warn('Blueprint hand attachment failed:',error);}
+  buildFirstPersonArms(){
+    const sleeve=this.material(0x40593b),skin=this.material(0xb98d6a),seam=this.material(0x263525);
+    this.fpRig.position.set(0,0,0);
+    const makeArm=(x,y,z,rot)=>{
+      const g=new THREE.Group();g.position.set(x,y,z);g.rotation.z=rot;this.fpRig.add(g);
+      const upper=this.mesh(new THREE.CapsuleGeometry(.105,.32,3,8),sleeve,g,[0,-.02,0]);upper.rotation.z=.18;
+      const cuff=this.mesh(new THREE.CylinderGeometry(.105,.105,.08,10),seam,g,[0,-.22,0]);
+      const hand=this.mesh(new THREE.SphereGeometry(.095,10,8),skin,g,[0,-.30,-.055]);hand.scale.set(1,.82,1.12);
+      return g;
+    };
+    this.fpLeftArm=makeArm(-.34,-.24,-.43,.34);
+    this.fpRightArm=makeArm(.34,-.24,-.40,-.32);
+    this.fpWeaponMount=new THREE.Group();this.fpWeaponMount.position.set(.27,-.29,-.72);this.fpWeaponMount.rotation.set(0,0,0);this.fpRig.add(this.fpWeaponMount);
+    this.fpBlueprint=this.makeBlueprint();this.fpBlueprint.position.set(-.34,-.27,-.72);this.fpBlueprint.rotation.set(.05,.12,-.10);this.fpRig.add(this.fpBlueprint);
   }
-
-  async attachWeapon(){
-    if(!this.root)return;
-    const hand=this.findRightHand();if(!hand){console.warn('Right hand bone was not found; Vintar will stay in inventory.');return;}
+  makeBlueprint(){
+    const g=new THREE.Group();g.name='HandheldBlueprint';
+    const paper=new THREE.Mesh(new THREE.BoxGeometry(.27,.34,.018),new THREE.MeshStandardMaterial({color:0xb8c99a,roughness:.9}));paper.castShadow=true;g.add(paper);
+    const lineMat=new THREE.MeshBasicMaterial({color:0x40583d});
+    for(let i=0;i<4;i++){const line=new THREE.Mesh(new THREE.BoxGeometry(.17,.006,.003),lineMat);line.position.set(0,.09-i*.055,.012);g.add(line);}
+    return g;
+  }
+  fitItem(source,maxSize=.72){
+    const item=source.clone(true);item.updateMatrixWorld(true);
+    const box=new THREE.Box3().setFromObject(item);const size=box.getSize(new THREE.Vector3());const center=box.getCenter(new THREE.Vector3());
+    item.position.sub(center);const max=Math.max(size.x,size.y,size.z,.001);item.scale.setScalar(maxSize/max);
+    item.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=true;}});
+    return item;
+  }
+  async loadHeldItems(){
     try{
       const gltf=await this.loader.loadAsync(`${APP.assetRoot}models/vintar.glb`);
-      const item=gltf.scene;item.name='HeldVintar';
-      item.updateMatrixWorld(true);
-      const box=new THREE.Box3().setFromObject(item);
-      const size=box.getSize(new THREE.Vector3());
-      const center=box.getCenter(new THREE.Vector3());
-      item.position.sub(center);
-      const maxDimension=Math.max(size.x,size.y,size.z,0.001);
-      item.scale.setScalar(.78/maxDimension);
-      item.rotation.set(0,0,0);
-      item.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=true;}});
-      const holder=new THREE.Group();holder.name='VintarHandMount';
-      holder.position.set(.045,.015,.045);
-      holder.rotation.set(0,0,0);
-      holder.add(item);
-      const muzzle=new THREE.Object3D();muzzle.name='VintarMuzzle';muzzle.position.set(0,0,2.25);item.add(muzzle);
-      hand.add(holder);this.weapon=holder;this.muzzle=muzzle;
-      holder.visible=this.weaponVisible;
-    }catch(error){console.warn('Vintar model load failed:',error);this.ui?.toast('Модель Винтаря не загрузилась');}
+      const first=this.fitItem(gltf.scene,.72),third=first.clone(true);
+      first.rotation.set(0,Math.PI,0);third.rotation.set(0,0,0);
+      this.fpWeaponMount.add(first);this.weaponThird.add(third);
+      this.muzzle=new THREE.Object3D();this.muzzle.position.set(0,0,.34);first.add(this.muzzle);
+    }catch(error){console.warn('User Vintar asset unavailable:',error);}
+    try{
+      const gltf=await this.loader.loadAsync(`${APP.assetRoot}models/chertesh.glb`);
+      const first=this.fitItem(gltf.scene,.34),third=first.clone(true);
+      first.position.set(0,0,0);first.rotation.set(.1,.05,-.12);
+      third.position.set(0,0,0);third.rotation.set(Math.PI/2,0,Math.PI/2);
+      this.fpBlueprint.add(first);this.blueprintThird.add(third);
+    }catch(error){console.warn('Blueprint model unavailable; using simple in-game blueprint.',error);}
+    this.syncHeldVisibility();
   }
-  findRightHand(){
-    let found=null;this.root?.traverse(o=>{if(!found&&/right.?hand$/i.test(o.name.replace(/[^a-z]/gi,'')))found=o;});
-    if(found)return found;
-    this.root?.traverse(o=>{if(!found&&/mixamorig.*right.?hand/i.test(o.name))found=o;});
-    return found;
+  syncHeldVisibility(){
+    this.weaponThird.visible=this.visible&&this.weaponVisible;
+    this.blueprintThird.visible=this.visible&&this.blueprintVisible&&!this.weaponVisible;
+    this.fpWeaponMount.visible=this.visible&&this.weaponVisible;
+    this.fpBlueprint.visible=this.visible&&this.blueprintVisible&&!this.weaponVisible;
   }
-  findAction(state){
-    const names=[...this.actions.keys()];
-    const patterns={idle:['idle'],walk:['walk'],run:['run'],jump:['jump'],crouch:['crouch'],sit:['sitting idle','sit','sitting']};
-    for(const p of patterns[state]||[state]){const hit=names.find(n=>n===p||n.includes(p));if(hit)return this.actions.get(hit);}
-    return null;
+  setVisible(value){this.visible=!!value;this.root.visible=this.visible;this.syncViewMode();}
+  setBlueprintVisible(value){this.blueprintVisible=!!value;this.syncHeldVisibility();}
+  setWeaponVisible(value){this.weaponVisible=!!value;this.syncHeldVisibility();}
+  syncViewMode(){
+    const first=this.player.cameraMode==='first';
+    this.body.visible=this.visible&&!first;
+    this.fpRig.visible=this.visible&&first;
+    this.syncHeldVisibility();
   }
-  playState(state){
-    const next=this.findAction(state)||this.findAction('idle');if(!next||next===this.activeAction)return;
-    next.reset().fadeIn(.2).play();this.activeAction?.fadeOut(.2);this.activeAction=next;
+  getMuzzlePosition(out=new THREE.Vector3()){
+    if(this.muzzle){this.player.camera.updateMatrixWorld(true);return this.muzzle.getWorldPosition(out);}
+    return out.copy(this.player.position).add(new THREE.Vector3(0,1.35,0));
   }
-  setVisible(value){this.visible=!!value;if(this.root)this.root.visible=this.visible;}
-  setBlueprintVisible(value){this.blueprintVisible=!!value;if(this.blueprint)this.blueprint.visible=this.blueprintVisible&&!this.weaponVisible;}
-  setWeaponVisible(value){this.weaponVisible=!!value;if(this.weapon)this.weapon.visible=this.weaponVisible;if(this.blueprint)this.blueprint.visible=this.blueprintVisible&&!this.weaponVisible;}
-  getMuzzlePosition(out=new THREE.Vector3()){if(this.muzzle){this.root?.updateMatrixWorld(true);return this.muzzle.getWorldPosition(out);}return out.copy(this.player.position).add(new THREE.Vector3(0,1.3,0));}
   update(dt,player,move){
-    if(!this.root)return;
-    this.root.visible=this.visible;if(!this.visible)return;
-    this.root.position.copy(player.position);this.root.position.y=player.position.y+this.modelGroundOffset;
-    this.root.rotation.y=player.yaw+Math.PI;
-    if(player.sitting)this.playState('sit');
-    else if(!player.grounded)this.playState('jump');
-    else if(move.crouch)this.playState('crouch');
-    else if(Math.abs(move.x)+Math.abs(move.z)>.08)this.playState(move.sprint?'run':'walk');
-    else this.playState('idle');
-    this.mixer?.update(dt);
+    if(!this.visible)return;
+    this.root.position.copy(player.position);this.root.rotation.y=player.yaw+Math.PI;
+    const moving=Math.min(1,Math.abs(move.x)+Math.abs(move.z));
+    const swing=moving*Math.sin(performance.now()*.009)*(move.sprint?.78:.38);
+    if(this.leftLeg)this.leftLeg.rotation.x=swing;
+    if(this.rightLeg)this.rightLeg.rotation.x=-swing;
+    if(this.leftArm)this.leftArm.rotation.x=-swing*.65;
+    if(this.rightArm)this.rightArm.rotation.x=swing*.65;
+    if(player.sitting){this.leftLeg.rotation.x=-1.15;this.rightLeg.rotation.x=-1.15;}
+    this.syncViewMode();
   }
 }

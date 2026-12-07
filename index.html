@@ -25,11 +25,11 @@
     <section id="main-menu" class="screen active">
       <div class="menu-shade"></div>
       <header class="topbar">
-        <div class="brand-lockup"><div class="brand-mark">Z</div><div><div class="brand-name">ZeroBrick</div><div class="brand-sub" id="app-version">v0.3.4</div></div></div>
-        <div class="account-card">
-          <img id="account-avatar" class="avatar" alt="Аватар" src="./icons/avatar.svg">
-          <div class="account-meta"><strong id="account-name">Игрок</strong><small>ID <span id="account-id">00000000</span></small></div>
-          <button id="edit-account" class="icon-btn" title="Изменить профиль">✎</button>
+        <div class="brand-lockup"><div class="brand-mark">Z</div><div><div class="brand-name">ZeroBrick</div><div class="brand-sub" id="app-version">v0.3.5</div></div></div>
+        <div class="account-card account-editor">
+          <label class="menu-avatar-picker" title="Выбрать аватар"><img id="account-avatar" class="avatar" alt="Аватар" src="./icons/avatar.svg"><input id="menu-avatar-upload" type="file" accept="image/*" aria-label="Выбрать аватар"></label>
+          <div class="account-meta"><input id="menu-nickname-input" maxlength="22" placeholder="Никнейм" value="Игрок" aria-label="Никнейм"><small>ID <span id="account-id">00000000</span></small></div>
+          <button id="menu-save-profile-btn" class="icon-btn profile-save-btn" title="Сохранить профиль">✓</button>
         </div>
       </header>
       <div class="menu-copy">
@@ -43,7 +43,7 @@
         <button id="settings-btn" class="menu-btn"><span class="btn-symbol">⚙</span><span><b>Настройки</b></span></button>
         <button id="exit-btn" class="menu-btn exit-btn"><span class="btn-symbol">⤴</span><span><b>Выход</b></span></button>
       </nav>
-      <footer class="menu-footer"><span>ZEROBRICK</span><span id="footer-version">v0.3.4</span></footer>
+      <footer class="menu-footer"><span>ZEROBRICK</span><span id="footer-version">v0.3.5</span></footer>
     </section>
 
     <section id="single-menu" class="screen">
@@ -69,6 +69,7 @@
           <label class="setting-row"><span><b>Сглаживание</b></span><input id="antialias-toggle" type="checkbox" checked></label>
           <label class="setting-row"><span><b>Ограничение объектов</b></span><input id="object-limit-toggle" type="checkbox" checked></label>
           <label class="setting-row slider-row"><span><b>Дистанция камеры</b><output id="camera-distance-value">5.8 м</output></span><input id="camera-distance" type="range" min="3.2" max="9" step="0.1" value="5.8"></label>
+          <label class="setting-row slider-row"><span><b>Чувствительность камеры</b><output id="camera-sensitivity-value">1.15×</output></span><input id="camera-sensitivity" type="range" min="0.5" max="2.2" step="0.05" value="1.15"></label>
           <label class="setting-row slider-row" id="object-limit-row"><span><b>Максимум объектов</b><output id="object-limit-value">250</output></span><input id="object-limit" type="range" min="50" max="1000" step="50" value="250"></label>
         </article>
         <article class="settings-panel"><div class="panel-heading"><span class="panel-icon">♫</span><div><h3>Звук</h3></div></div>
@@ -85,7 +86,7 @@
     <section id="game-screen" class="screen game-screen" tabindex="-1">
       <div id="game-hud">
         <div class="hud-top-left"><div class="hud-pill"><span class="status-dot"></span><span id="hud-map-name">FlatGrass</span></div><div class="hud-pill subtle" id="hud-tool-name">Чертёж</div></div>
-        <div class="hud-top-right"><button id="fullscreen-btn" class="hud-btn" title="Полный экран">⛶</button><button id="minimize-btn" class="hud-btn" title="Выйти из полного экрана">－</button><button id="pause-btn" class="hud-btn pause-btn">Ⅱ</button></div>
+        <div class="hud-top-right"><button id="fullscreen-btn" class="hud-btn" title="Полный экран">⛶</button><button id="minimize-btn" class="hud-btn" title="Выйти из полного экрана">－</button><button id="camera-mode-btn" class="hud-btn camera-mode-btn" title="Сменить камеру (V)">1P</button><button id="pause-btn" class="hud-btn pause-btn">Ⅱ</button></div>
         <div class="crosshair" id="crosshair"><i></i><b></b></div>
         <div id="weapon-hud" class="weapon-hud hidden"><span class="weapon-title">VINTAR</span><strong id="weapon-ammo">8 / 8</strong><small id="weapon-state">ГОТОВ</small></div>
         <div id="aim-overlay" class="aim-overlay hidden" aria-hidden="true"><div class="scope-ring"><i></i><b></b><span></span></div></div>

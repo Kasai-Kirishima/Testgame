@@ -9,7 +9,7 @@ export class WeaponSystem {
     this.raycaster=new THREE.Raycaster();this.center=new THREE.Vector2(0,0);
     this.capacity=8;this.ammo=this.capacity;this.range=90;this.damage=34;
     this.cooldown=0;this.fireInterval=.22;this.reloadDuration=1.15;this.reloadLeft=0;
-    this.equipped=false;this.aiming=false;this.triggerHeld=false;this.effects=[];
+    this.equipped=false;this.aiming=false;this.triggerHeld=false;this.effects=[];this.decals=[];
     this.updateHud();
   }
 
@@ -58,6 +58,11 @@ export class WeaponSystem {
         this.effects.splice(i,1);
       }
     }
+    for(let i=this.decals.length-1;i>=0;i--){
+      const decal=this.decals[i];decal.life-=dt;
+      decal.material.opacity=decal.life<12?Math.max(0,decal.life/12)*decal.baseOpacity:decal.baseOpacity;
+      if(decal.life<=0){this.world.scene.remove(decal.object);decal.object.children.forEach(c=>c.geometry?.dispose());decal.material.dispose();this.decals.splice(i,1);}
+    }
   }
 
   shoot(){
@@ -74,10 +79,10 @@ export class WeaponSystem {
       const root=this.findRoot(hit.object);
       if(root?.userData?.kind==='nexbot'){
         this.nexbots?.applyArcadeDamage(root,this.damage);
-        this.createImpact(end);
+        this.createImpact(hit.point,hit.face?.normal,hit.object);
         this.ui?.showHitMarker?.();
       }else if(root?.userData?.kind==='prop'){
-        this.createImpact(end);
+        this.createImpact(hit.point,hit.face?.normal,hit.object);
         this.ui?.showHitMarker?.();
       }
     }
@@ -90,11 +95,32 @@ export class WeaponSystem {
     return null;
   }
 
-  createImpact(position){
-    const geometry=new THREE.SphereGeometry(.075,8,6);
-    const material=new THREE.MeshBasicMaterial({color:0xcfff86,transparent:true,opacity:.95,depthWrite:false});
-    const spark=new THREE.Mesh(geometry,material);spark.position.copy(position);this.world.scene.add(spark);
-    this.effects.push({object:spark,material,life:.16,duration:.16});
+  createImpact(position,localNormal,hitObject){
+    const normal=(localNormal?.clone()||new THREE.Vector3(0,1,0));
+    if(hitObject?.matrixWorld){
+      const normalMatrix=new THREE.Matrix3().getNormalMatrix(hitObject.matrixWorld);
+      normal.applyMatrix3(normalMatrix).normalize();
+    }else normal.set(0,1,0);
+    const group=new THREE.Group();group.name='ArcadeImpactDecal';
+    const discMat=new THREE.MeshBasicMaterial({color:0x171a14,transparent:true,opacity:.78,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2});
+    const disc=new THREE.Mesh(new THREE.CircleGeometry(.105,18),discMat);
+    const rimMat=new THREE.MeshBasicMaterial({color:0x555c4b,transparent:true,opacity:.42,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-3});
+    const rim=new THREE.Mesh(new THREE.RingGeometry(.082,.112,18),rimMat);
+    group.add(disc,rim);
+    const normalAxis=new THREE.Vector3(0,0,1);
+    group.quaternion.setFromUnitVectors(normalAxis,normal);
+    group.position.copy(position).addScaledVector(normal,.006);
+    // A tiny deterministic rotation avoids repeated identical marks while staying lightweight.
+    group.rotateZ(Math.random()*Math.PI*2);
+    this.world.scene.add(group);
+    // A single shared material keeps each decal inexpensive.
+    const material={
+      get opacity(){return discMat.opacity;},
+      set opacity(v){discMat.opacity=v;rimMat.opacity=v*.54;},
+      dispose(){discMat.dispose();rimMat.dispose();}
+    };
+    this.decals.push({object:group,material,life:75,baseOpacity:.78});
+    while(this.decals.length>70){const old=this.decals.shift();this.world.scene.remove(old.object);old.object.children.forEach(c=>c.geometry?.dispose());old.material.dispose();}
   }
 
   updateHud(){
@@ -105,12 +131,16 @@ export class WeaponSystem {
   reset(){
     this.triggerHeld=false;this.setAiming(false);this.setEquipped(false);
     for(const e of this.effects){this.world.scene.remove(e.object);e.object.geometry?.dispose();e.material.dispose();}
-    this.effects=[];this.ammo=this.capacity;this.reloadLeft=0;this.cooldown=0;this.updateHud();
+    this.effects=[];
+    for(const d of this.decals){this.world.scene.remove(d.object);d.object.children.forEach(c=>c.geometry?.dispose());d.material.dispose();}
+    this.decals=[];this.ammo=this.capacity;this.reloadLeft=0;this.cooldown=0;this.updateHud();
   }
 
   dispose(){
     this.triggerHeld=false;this.setAiming(false);
     for(const e of this.effects){this.world.scene.remove(e.object);e.object.geometry?.dispose();e.material.dispose();}
     this.effects=[];
+    for(const d of this.decals){this.world.scene.remove(d.object);d.object.children.forEach(c=>c.geometry?.dispose());d.material.dispose();}
+    this.decals=[];
   }
 }

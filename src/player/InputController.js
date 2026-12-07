@@ -23,6 +23,7 @@ export class InputController {
       if(code==='Escape'&&!e.repeat)this.onPause?.();
       if(code==='KeyE'&&!e.repeat)this.onUse?.();
       if(code==='KeyF'&&!e.repeat)this.onSit?.();
+      if(code==='KeyV'&&!e.repeat)this.onCameraToggle?.();
       if(code==='KeyR'&&!e.repeat)this.onReload?.();
       if(code==='Digit2'&&!e.repeat)this.onEquipWeapon?.();
       if(code==='Digit1'&&!e.repeat)this.onBlueprint?.();

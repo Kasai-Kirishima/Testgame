@@ -1,6 +1,6 @@
 export const APP = {
   name: 'ZeroBrick',
-  version: '0.3.4',
+  version: '0.3.5',
   maps: {
     FlatGrass: { label: 'FlatGrass', texture: 'trava.jpg', preview: 'FlatGrass.jpg', fallback: 0x567d43, sky: 0x9bb9a1 },
     FlatSand:  { label: 'FlatSand',  texture: 'send.jpg',  preview: 'FlatSand.jpg',  fallback: 0xb69a68, sky: 0xb7b3a0 },
@@ -12,7 +12,7 @@ export const APP = {
     quality: 'medium', shadows: true, antialias: false,
     limitObjects: true, objectLimit: 300,
     sound: true, volume: 65, showFPS: false, showStats: false,
-    physicsOnSpawn: false, maxNexbots: 25, cameraDistance: 5.2
+    physicsOnSpawn: false, maxNexbots: 25, cameraDistance: 5.2, cameraSensitivity: 1.15
   }
 };
 
@@ -41,7 +41,3 @@ export const PROP_LIBRARY = [
   { key:'Tabytretfulkrep', label:'Табурет', category:'Мебель', icon:'▤', format:'fbx', path:'source_models/Tabytretfulkrep.fbx', texture:'Doski.jpg', seat:true, scale:1.3 }
 ];
 
-export const HUMAN_MODEL = {
-  url: 'https://models.vinish.dev/people/casual-man.glb',
-  credit: 'Casual Man by vinish.dev — CC BY 4.0 — https://vinish.dev/free-3d-models/people'
-};

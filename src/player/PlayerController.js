@@ -6,8 +6,9 @@ export class PlayerController {
     this.position=new THREE.Vector3(0,0,0);this.velocityY=0;this.yaw=0;this.pitch=0;
     this.radius=.34;this.height=1.72;this.grounded=true;
     this.walkSpeed=5.2;this.runSpeed=8.1;this.crouchSpeed=2.5;this.jumpPower=6.1;this.gravity=18;
-    this.active=false;this.cameraDistance=4.8;this.sitting=false;this.currentSeat=null;this.aiming=false;this.defaultFov=camera.fov||75;this.recoilKick=0;
-    this.cameraTarget=new THREE.Vector3();this.updateCamera();
+    this.active=false;this.cameraDistance=5.2;this.cameraMode='first';this.lookSensitivity=1.15;
+    this.sitting=false;this.currentSeat=null;this.aiming=false;this.defaultFov=camera.fov||75;this.recoilKick=0;
+    this.cameraTarget=new THREE.Vector3();this.cameraDirection=new THREE.Vector3();this.updateCamera();
   }
   reset(spawn={x:0,y:0,z:12}){
     this.position.set(spawn.x??0,spawn.y??0,spawn.z??12);
@@ -15,18 +16,27 @@ export class PlayerController {
     this.sitting=false;this.currentSeat=null;this.aiming=false;this.recoilKick=0;
     this.camera.fov=this.defaultFov;this.camera.updateProjectionMatrix();this.updateCamera();
   }
-  setCameraDistance(distance){this.cameraDistance=THREE.MathUtils.clamp(Number(distance)||5.2,3.2,9);this.updateCamera();}
+  setCameraDistance(distance){this.cameraDistance=THREE.MathUtils.clamp(Number(distance)||5.2,2.5,9);this.updateCamera();}
+  setLookSensitivity(value){this.lookSensitivity=THREE.MathUtils.clamp(Number(value)||1,0.5,2.2);}
+  setCameraMode(mode){this.cameraMode=mode==='third'?'third':'first';this.updateCamera();return this.cameraMode;}
+  toggleCameraMode(){return this.setCameraMode(this.cameraMode==='first'?'third':'first');}
   setAiming(value){this.aiming=!!value;this.camera.fov=this.aiming?52:this.defaultFov;this.camera.updateProjectionMatrix();this.updateCamera();}
   applyArcadeRecoil(amount=.018){this.recoilKick=Math.min(.09,this.recoilKick+Math.max(0,amount));}
   getForward(out=new THREE.Vector3()){return out.set(-Math.sin(this.yaw),0,-Math.cos(this.yaw)).normalize();}
+  getViewDirection(out=new THREE.Vector3()){
+    const cp=Math.cos(this.pitch);
+    return out.set(-Math.sin(this.yaw)*cp,Math.sin(this.pitch),-Math.cos(this.yaw)*cp).normalize();
+  }
   update(dt){
     if(!this.active)return;
     const move=this.input.getMovement();
     if(this.sitting&&(Math.abs(move.x)+Math.abs(move.z)>.1||this.input.consumeJump()))this.stand();
-    const look=this.input.consumeLook();const sensitivity=this.input.isTouchDevice()?.0042:.0021;
-    this.yaw-=look.x*sensitivity;this.pitch-=look.y*sensitivity;
+    const look=this.input.consumeLook();
+    const sensitivity=(this.input.isTouchDevice()?.0047:.00255)*this.lookSensitivity;
+    this.yaw-=look.x*sensitivity;
+    this.pitch-=look.y*sensitivity;
     if(this.recoilKick>0){this.pitch-=this.recoilKick;this.recoilKick*=Math.exp(-dt*15);if(this.recoilKick<.0005)this.recoilKick=0;}
-    this.pitch=THREE.MathUtils.clamp(this.pitch,-.42,.42);
+    this.pitch=THREE.MathUtils.clamp(this.pitch,-1.22,1.22);
     if(!this.sitting){
       const speed=move.crouch?this.crouchSpeed:(move.sprint?this.runSpeed:this.walkSpeed);
       const forward=this.getForward(),right=new THREE.Vector3(Math.cos(this.yaw),0,-Math.sin(this.yaw));
@@ -47,16 +57,21 @@ export class PlayerController {
     const z=this.position.clone();z.z+=delta.z;if(!this.world.playerCollides(z,this.radius,this.height))this.position.z=z.z;
   }
   updateCamera(){
-    const forward=this.getForward();
-    const right=new THREE.Vector3(Math.cos(this.yaw),0,-Math.sin(this.yaw));
-    const distance=this.cameraDistance*(this.aiming ? .82 : 1);
-    this.camera.position.copy(this.position).addScaledVector(forward,-distance);
-    this.camera.position.addScaledVector(right,this.aiming ? .18 : 0);
-    this.camera.position.y=this.position.y+(this.sitting?1.75:2.35);
-    this.cameraTarget.copy(this.position).addScaledVector(forward,this.aiming?1.55:1.35);
-    this.cameraTarget.addScaledVector(right,this.aiming ? .10 : 0);
-    this.cameraTarget.y=this.position.y+(this.sitting ? .9 : 1.18)+this.pitch*2.1;
-    this.camera.lookAt(this.cameraTarget);
+    const eyeHeight=this.sitting?1.28:(this.height<1.3?1.08:1.58);
+    const eye=this.cameraTarget.set(this.position.x,this.position.y+eyeHeight,this.position.z);
+    const dir=this.getViewDirection(this.cameraDirection);
+    if(this.cameraMode==='first'){
+      this.camera.position.copy(eye);
+      this.camera.lookAt(eye.clone().addScaledVector(dir,12));
+    }else{
+      const forward=this.getForward();
+      const distance=this.aiming?Math.max(2.4,this.cameraDistance*.72):this.cameraDistance;
+      const desired=eye.clone().addScaledVector(forward,-distance);
+      desired.y+=this.sitting?.12:.52;
+      this.camera.position.copy(desired);
+      const target=eye.clone().addScaledVector(dir,1.8);
+      this.camera.lookAt(target);
+    }
     this.camera.updateMatrixWorld();
   }
   sitOn(seat){
