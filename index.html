@@ -1,71 +1,114 @@
 <!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#111715" />
-  <title>Raid to Nowhere — Пролог</title>
-  <link rel="stylesheet" href="./src/style.css" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#101711">
+  <meta name="description" content="ZeroBrick — конструктор 3D-миров в браузере">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <title>ZeroBrick</title>
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
       }
     }
   </script>
 </head>
 <body>
-  <div id="game"></div>
-  <div id="vignette"></div>
-  <div id="grain"></div>
+  <div id="app">
+    <div id="scene-root" aria-hidden="true"></div>
 
-  <header id="topbar" class="hud hidden">
-    <div class="brand-mark"><span class="brand-dot"></span><span>RAID TO NOWHERE</span></div>
-    <div class="chapter">ПРОЛОГ <i> / </i> ГОРОД, 13 ИЮЛЯ</div>
-    <div class="time-readout">12:43 <span>МЕСТНОЕ</span></div>
-  </header>
+    <section id="main-menu" class="screen active">
+      <div class="menu-shade"></div>
+      <header class="topbar">
+        <div class="brand-lockup"><div class="brand-mark">Z</div><div><div class="brand-name">ZeroBrick</div><div class="brand-sub">SANDBOX / BUILD YOUR WORLD</div></div></div>
+        <div class="account-card">
+          <img id="account-avatar" class="avatar" alt="Аватар" src="./icons/avatar.svg">
+          <div class="account-meta"><strong id="account-name">Игрок</strong><small>ID <span id="account-id">00000000</span></small></div>
+          <button id="edit-account" class="icon-btn" title="Изменить профиль">✎</button>
+        </div>
+      </header>
+      <div class="menu-copy">
+        <div class="eyebrow"><span class="status-dot"></span> ВАШ ПЕСОЧНИЦА МИРОВ</div>
+        <h1>Строй.<br><em>Проверяй.</em><br>Создавай.</h1>
+        <p>Один мир — тысячи вариантов. Собирай собственные пространства из объектов, меняй окружение и сохраняй результат.</p>
+      </div>
+      <nav class="main-actions">
+        <button id="single-game-btn" class="primary-btn"><span class="btn-symbol">▶</span><span><b>Одиночная игра</b><small>Открыть миры и сохранения</small></span><span class="btn-arrow">↗</span></button>
+        <button id="multiplayer-btn" class="menu-btn"><span class="btn-symbol">◎</span><span><b>Мультиплеер</b><small>Совместное строительство</small></span><span class="work-chip">В РАБОТЕ</span></button>
+        <button id="settings-btn" class="menu-btn"><span class="btn-symbol">⚙</span><span><b>Настройки</b><small>Графика, звук и интерфейс</small></span></button>
+        <button id="exit-btn" class="menu-btn exit-btn"><span class="btn-symbol">⤴</span><span><b>Выход</b><small>Закрыть меню игры</small></span></button>
+      </nav>
+      <footer class="menu-footer"><span>ZEROBRICK <b>PRE-ALPHA</b></span><span>v0.1.0 · BROWSER BUILD</span><span>Landscape mode recommended</span></footer>
+    </section>
 
-  <section id="intro-card" class="intro-card">
-    <div class="eyebrow">ИСТОРИЯ НАЧИНАЕТСЯ С ДОРОГИ</div>
-    <h1>RAID <em>TO</em><br/>NOWHERE</h1>
-    <p>Город. Двадцать лет после Последнего дня.</p>
-    <button id="start-button" class="primary-button">НАЧАТЬ ПРОЛОГ <span>↗</span></button>
-    <div class="intro-foot"><span>ТЕСТОВАЯ СБОРКА 0.1</span><span>THREE.JS · FIRST PERSON</span></div>
-  </section>
+    <section id="single-menu" class="screen">
+      <header class="page-header"><button class="back-btn" data-back="main">← Назад</button><div><h2>Одиночная игра</h2><p>Выбери площадку для строительства</p></div><button id="load-saves-btn" class="outline-btn">↥ Загрузить</button></header>
+      <div class="map-grid">
+        <button class="map-card" data-map="FlatGrass"><div class="map-preview grass-preview"><span class="preview-grid"></span><span class="preview-horizon"></span><span class="preview-label">01 / GRASS</span></div><div class="map-info"><div><h3>FlatGrass</h3><p>Большая плоская площадка с травой</p></div><span class="map-arrow">↗</span></div></button>
+        <button class="map-card" data-map="FlatSand"><div class="map-preview sand-preview"><span class="preview-grid"></span><span class="preview-horizon"></span><span class="preview-label">02 / SAND</span></div><div class="map-info"><div><h3>FlatSand</h3><p>Песчаная поверхность для тестов</p></div><span class="map-arrow">↗</span></div></button>
+        <button class="map-card" data-map="FlatSnow"><div class="map-preview snow-preview"><span class="preview-grid"></span><span class="preview-horizon"></span><span class="preview-label">03 / SNOW</span></div><div class="map-info"><div><h3>FlatSnow</h3><p>Снежная площадка с мягким светом</p></div><span class="map-arrow">↗</span></div></button>
+      </div>
+      <div class="tip-line"><span>i</span> Карты большие и имеют невидимые границы. Объекты и настройки мира сохраняются отдельно для каждой карты.</div>
+    </section>
 
-  <section id="subtitle" class="subtitle hidden" aria-live="polite">
-    <div class="subtitle-speaker" id="subtitle-speaker"></div>
-    <div class="subtitle-line" id="subtitle-line"></div>
-  </section>
+    <section id="settings-screen" class="screen settings-screen">
+      <header class="page-header"><button class="back-btn" data-back="main">← Назад</button><div><h2>Настройки</h2><p>Только нужные тебе параметры</p></div></header>
+      <div class="settings-layout">
+        <article class="settings-panel"><div class="panel-heading"><span class="panel-icon">▦</span><div><h3>Графика</h3><p>Качество изображения и производительность</p></div></div>
+          <label class="setting-row"><span><b>Качество графики</b><small>На телефоне лучше начать со среднего</small></span><select id="graphics-quality"><option value="low">Низкое</option><option value="medium" selected>Среднее</option><option value="high">Высокое</option></select></label>
+          <label class="setting-row"><span><b>Тени</b><small>Мягкие тени от объектов</small></span><input id="shadows-toggle" type="checkbox" checked></label>
+          <label class="setting-row"><span><b>Сглаживание</b><small>Изменение применяется после перезапуска</small></span><input id="antialias-toggle" type="checkbox" checked></label>
+          <label class="setting-row"><span><b>Ограничение объектов</b><small>Защита производительности</small></span><input id="object-limit-toggle" type="checkbox" checked></label>
+          <label class="setting-row" id="object-limit-row"><span><b>Максимум объектов</b><small>Лимит для одной карты</small></span><select id="object-limit"><option>100</option><option selected>250</option><option>500</option><option>1000</option></select></label>
+        </article>
+        <article class="settings-panel"><div class="panel-heading"><span class="panel-icon">♫</span><div><h3>Звук</h3><p>Общая громкость игры</p></div></div>
+          <label class="setting-row"><span><b>Звуковые эффекты</b><small>Интерфейс и действия</small></span><input id="sound-toggle" type="checkbox" checked></label>
+          <label class="setting-row"><span><b>Громкость</b><small>Уровень от 0 до 100%</small></span><input id="sound-volume" type="range" min="0" max="100" value="65"></label>
+        </article>
+        <article class="settings-panel"><div class="panel-heading"><span class="panel-icon">⌁</span><div><h3>Информация</h3><p>Каждый диагностический слой включается отдельно</p></div></div>
+          <label class="setting-row"><span><b>Показывать FPS</b><small>Только частота кадров</small></span><input id="fps-toggle" type="checkbox"></label>
+          <label class="setting-row"><span><b>Показывать данные игры</b><small>Объекты, карта, режим и память</small></span><input id="stats-toggle" type="checkbox"></label>
+        </article>
+      </div>
+    </section>
 
-  <button id="skip-button" class="skip-button hidden">ПРОПУСТИТЬ СЦЕНУ <span>SPACE</span></button>
+    <section id="game-screen" class="screen game-screen">
+      <div id="game-hud">
+        <div class="hud-top-left"><div class="hud-pill"><span class="status-dot"></span><span id="hud-map-name">FlatGrass</span></div><div class="hud-pill subtle" id="hud-tool-name">Чертёж</div></div>
+        <div class="hud-top-right"><button id="fullscreen-btn" class="hud-btn" title="Полный экран">⛶</button><button id="minimize-btn" class="hud-btn" title="Выйти из полного экрана">－</button><button id="pause-btn" class="hud-btn pause-btn">Ⅱ</button></div>
+        <div class="crosshair" id="crosshair"><i></i><b></b></div>
+        <div id="fps-readout" class="diag-readout hidden">FPS: 0</div>
+        <div id="stats-readout" class="diag-readout stats hidden">Объекты: 0<br>Карта: FlatGrass</div>
+        <div class="hud-bottom-left"><button id="open-spawn-btn" class="spawn-fab"><span>＋</span><b>Меню спавна</b><kbd>I</kbd></button><div class="tool-hint">I — меню · WASD — движение · Shift — бег · Space — прыжок</div></div>
+        <div class="hud-bottom-right"><button id="scan-btn" class="action-round" title="Сканер">⌕</button><button id="blueprint-btn" class="action-round selected" title="Чертёж">▤</button></div>
+        <div class="mobile-controls" id="mobile-controls">
+          <div class="joystick" id="joystick"><div class="joy-knob" id="joy-knob"></div></div>
+          <div class="touch-look" id="touch-look"></div>
+          <div class="mobile-actions"><button id="mobile-run" class="touch-btn">БЕГ</button><button id="mobile-crouch" class="touch-btn">ПРИСЕСТЬ</button><button id="mobile-jump" class="touch-btn jump-btn">↑</button></div>
+        </div>
+      </div>
+      <div id="spawn-panel" class="overlay-panel hidden">
+        <div class="overlay-header"><div><div class="eyebrow">WORLD TOOLS</div><h3>Меню спавна</h3></div><button class="close-overlay" id="close-spawn-btn">×</button></div>
+        <div class="spawn-tabs"><button class="spawn-tab active" data-tab="props">Пропы</button><button class="spawn-tab" data-tab="nexbots">Нексботы</button><button class="spawn-tab" data-tab="tools">Инструменты</button><button class="spawn-tab" data-tab="world">Настройки мира</button></div>
+        <div id="spawn-content" class="spawn-content"></div>
+      </div>
+      <div id="pause-overlay" class="modal-backdrop hidden"><div class="modal-card pause-card"><div class="eyebrow">GAME PAUSED</div><h2>Пауза</h2><p>Мир остановлен. Можно сохранить прогресс или изменить настройки.</p><button id="resume-btn" class="primary-btn full-btn">Продолжить</button><button id="save-game-btn" class="outline-btn full-btn">Сохранить прогресс</button><button id="pause-settings-btn" class="outline-btn full-btn">Настройки</button><button id="return-maps-btn" class="text-btn full-btn">В меню одиночной игры</button></div></div>
+      <div id="game-settings-overlay" class="modal-backdrop hidden"><div class="modal-card game-settings-card"><div class="modal-heading"><div><div class="eyebrow">QUICK SETTINGS</div><h2>Настройки игры</h2></div><button id="close-game-settings" class="close-overlay">×</button></div><div class="quick-settings-grid"><label>Графика<select id="quick-quality"><option value="low">Низкая</option><option value="medium">Средняя</option><option value="high">Высокая</option></select></label><label class="check-label">Тени<input id="quick-shadows" type="checkbox"></label><label class="check-label">Сглаживание<input id="quick-antialias" type="checkbox"></label><label class="check-label">Звуковые эффекты<input id="quick-sound" type="checkbox"></label><label>Громкость<input id="quick-volume" type="range" min="0" max="100" value="65"></label><label class="check-label">Ограничить объекты<input id="quick-limit-enabled" type="checkbox"></label><label>Максимум объектов<select id="quick-object-limit"><option>100</option><option>250</option><option>500</option><option>1000</option></select></label><label class="check-label">Показывать FPS<input id="quick-fps" type="checkbox"></label><label class="check-label">Данные игры<input id="quick-stats" type="checkbox"></label></div><button id="back-to-pause" class="primary-btn full-btn">Готово</button></div></div>
+      <div id="profile-overlay" class="modal-backdrop hidden"><div class="modal-card"><div class="modal-heading"><div><div class="eyebrow">PLAYER PROFILE</div><h2>Профиль игрока</h2></div><button class="close-overlay" data-close="profile-overlay">×</button></div><label class="profile-preview"><img id="profile-preview-img" src="./icons/avatar.svg" alt="Аватар"><span>Выбрать изображение<input id="avatar-upload" type="file" accept="image/*"></span></label><label class="field-label">Никнейм<input id="nickname-input" maxlength="22" placeholder="Игрок"></label><div class="profile-id">Персональный ID: <b id="profile-id-text">00000000</b></div><button id="save-profile-btn" class="primary-btn full-btn">Сохранить профиль</button></div></div>
+      <div id="saves-overlay" class="modal-backdrop hidden"><div class="modal-card saves-card"><div class="modal-heading"><div><div class="eyebrow">LOCAL SAVES</div><h2>Сохранённые миры</h2></div><button class="close-overlay" data-close="saves-overlay">×</button></div><div id="saves-list" class="saves-list"></div></div></div>
+      <div id="toast" class="toast hidden"></div>
+      <div id="dup-controls" class="dup-controls hidden"><div><b>Дублирование</b><small>Выбери ось и перемести копию</small></div><div class="axis-buttons"><button data-axis="free" class="active">XYZ</button><button data-axis="x">X</button><button data-axis="y">Y</button><button data-axis="z">Z</button></div><label class="dup-distance">Дистанция <input id="dup-distance" type="range" min="1" max="18" step="0.25" value="3.5"><span id="dup-distance-value">3.5 м</span></label><div class="dup-actions"><button id="dup-cancel" class="outline-btn">Отмена</button><button id="dup-confirm" class="primary-btn">Оставить</button></div></div>
+      <div id="tool-dock" class="tool-dock hidden"><span id="tool-status">Чертёж готов</span><button id="tool-grab">Взять</button><button id="tool-freeze">Заморозить</button><button id="tool-duplicate">Дублировать</button><button id="tool-delete" class="danger-button">Удалить</button><button id="tool-release">Отпустить</button></div>
+    </section>
 
-  <div id="interaction" class="interaction hidden">
-    <span class="keycap">E</span><span id="interaction-label">ПОГОВОРИТЬ</span>
+    <section id="multiplayer-modal" class="modal-backdrop hidden"><div class="modal-card"><div class="eyebrow">MULTIPLAYER</div><h2>В работе</h2><p>Совместные миры и сетевые комнаты появятся в следующих версиях.</p><button id="close-multiplayer" class="primary-btn full-btn">Понятно</button></div></section>
+    <section id="exit-modal" class="modal-backdrop hidden"><div class="modal-card"><div class="eyebrow">LEAVE ZEROBRICK</div><h2>До встречи!</h2><p>Браузер может запретить странице закрывать вкладку самостоятельно. Можно закрыть вкладку или свернуть приложение системной кнопкой устройства.</p><button id="close-exit-modal" class="primary-btn full-btn">Понятно</button></div></section>
   </div>
-
-  <div id="crosshair" class="crosshair hidden"><span></span><span></span></div>
-
-  <aside id="controls-hint" class="controls-hint hidden">
-    <div class="hint-title">ВАГОН № 01 <span>•</span> МЕСТО СБОРА</div>
-    <div class="hint-grid">
-      <div><kbd>W A S D</kbd><small>ДВИЖЕНИЕ</small></div>
-      <div><kbd>МЫШЬ</kbd><small>ОБЗОР</small></div>
-      <div><kbd>SHIFT</kbd><small>БЕГ</small></div>
-      <div><kbd>E</kbd><small>ДИАЛОГ</small></div>
-    </div>
-    <div class="hint-bottom">КЛИКНИТЕ ПО ЭКРАНУ, ЧТОБЫ ЗАХВАТИТЬ МЫШЬ <span>ESC — ОСВОБОДИТЬ</span></div>
-  </aside>
-
-  <div id="objective" class="objective hidden"><span class="objective-icon">✳</span><div><small>ТЕКУЩАЯ ЗАДАЧА</small><strong>Осмотритесь в вагоне</strong></div></div>
-
-  <div id="dialogue-card" class="dialogue-card hidden">
-    <div class="dialogue-top"><span id="dialogue-name">РОМАН «ГРОБ»</span><span>РАЗГОВОР</span></div>
-    <p id="dialogue-text"></p>
-    <div class="dialogue-bottom"><span>НАЖМИТЕ E, ЧТОБЫ ПРОДОЛЖИТЬ</span><button id="close-dialogue">ЗАКРЫТЬ ×</button></div>
-  </div>
-
-  <div id="fade" class="fade"></div>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>
