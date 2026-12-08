@@ -78,7 +78,7 @@ export class WorldManager {
     this.sunLight=new THREE.DirectionalLight(0xfff0d6,1.35); this.sunLight.position.set(-55,90,35); this.sunLight.castShadow=false;
     this.sunLight.shadow.mapSize.set(768,768); this.sunLight.shadow.camera.left=-80; this.sunLight.shadow.camera.right=80;
     this.sunLight.shadow.camera.top=80; this.sunLight.shadow.camera.bottom=-80; this.sunLight.shadow.camera.near=1; this.sunLight.shadow.camera.far=220;
-    this.sunLight.shadow.bias=-0.0004; this.scene.add(this.sunLight); this.scene.add(this.sunLight.target);
+    this.sunLight.shadow.bias=-0.00012; this.sunLight.shadow.normalBias=.035; this.sunLight.shadow.radius=2; this.sunLight.shadow.autoUpdate=true; this.sunLight.shadow.camera.updateProjectionMatrix(); this.scene.add(this.sunLight); this.scene.add(this.sunLight.target);
     const sunMaterial=new THREE.MeshBasicMaterial({color:0xffe4b0,toneMapped:false});
     this.sunDisc=new THREE.Mesh(new THREE.SphereGeometry(8,16,12),sunMaterial);this.sunDisc.name='VisibleSunDisc';this.sunDisc.visible=false;this.scene.add(this.sunDisc);
     this.scene.add(new THREE.AmbientLight(0xffffff,.22));
@@ -93,7 +93,7 @@ export class WorldManager {
       if(config.texture){
         mapTexture=await new Promise((resolve,reject)=>this.textureLoader.load(`${APP.assetRoot}textures/${config.texture}`,resolve,undefined,reject));
         mapTexture.wrapS=mapTexture.wrapT=THREE.RepeatWrapping; mapTexture.repeat.set(config.textureRepeat||32,config.textureRepeat||32);
-        mapTexture.colorSpace=THREE.SRGBColorSpace; mapTexture.anisotropy=Math.min(matchMedia('(pointer: coarse)').matches?2:8,this.renderer.capabilities.getMaxAnisotropy());
+        mapTexture.colorSpace=THREE.SRGBColorSpace; mapTexture.generateMipmaps=true; mapTexture.minFilter=THREE.LinearMipmapLinearFilter; mapTexture.magFilter=THREE.LinearFilter; mapTexture.anisotropy=Math.min(matchMedia('(pointer: coarse)').matches?4:8,this.renderer.capabilities.getMaxAnisotropy()); mapTexture.needsUpdate=true;
       }
     } catch(e){console.warn('Ground texture fallback:',config.texture,e);}
     if(requestId!==this.startRequest){mapTexture?.dispose?.();return false;}
@@ -143,7 +143,7 @@ export class WorldManager {
     if(this.textureCache.has(cacheKey))return this.textureCache.get(cacheKey);
     const texture=await new Promise((resolve,reject)=>this.textureLoader.load(`${APP.assetRoot}textures/${file}`,resolve,undefined,reject));
     texture.wrapS=texture.wrapT=THREE.ClampToEdgeWrapping; texture.repeat.set(1,1);
-    texture.colorSpace=THREE.SRGBColorSpace; texture.anisotropy=Math.min(matchMedia('(pointer: coarse)').matches?2:4,this.renderer.capabilities.getMaxAnisotropy());
+    texture.colorSpace=THREE.SRGBColorSpace; texture.generateMipmaps=true; texture.minFilter=THREE.LinearMipmapLinearFilter; texture.magFilter=THREE.LinearFilter; texture.anisotropy=Math.min(matchMedia('(pointer: coarse)').matches?4:8,this.renderer.capabilities.getMaxAnisotropy()); texture.needsUpdate=true;
     this.textureCache.set(cacheKey,texture); return texture;
   }
 
@@ -250,7 +250,22 @@ export class WorldManager {
       if(meta.forcePlanarUV||meta.forceTexture){model.traverse(node=>{if(node.isMesh&&node.geometry)node.geometry=node.geometry.clone();});}
       else if(meta.texture){model.traverse(node=>{if(node.isMesh&&node.geometry&&!node.geometry.attributes.uv)node.geometry=node.geometry.clone();});}
       await this.applyUserTexture(model,key,meta);
-      model.traverse(node=>{if(node.isMesh){node.castShadow=true;node.receiveShadow=true;node.frustumCulled=true;}});
+      const coarse=matchMedia('(pointer: coarse)').matches;
+      const maxAnisotropy=Math.min(coarse?4:8,this.renderer.capabilities.getMaxAnisotropy());
+      model.traverse(node=>{
+        if(!node.isMesh)return;
+        node.castShadow=true;node.receiveShadow=true;node.frustumCulled=true;
+        const materials=Array.isArray(node.material)?node.material:[node.material];
+        for(const material of materials){
+          if(!material)continue;
+          for(const slot of ['map','normalMap','roughnessMap','metalnessMap','aoMap','bumpMap','emissiveMap']){
+            const texture=material[slot];if(!texture)continue;
+            texture.generateMipmaps=true;texture.minFilter=THREE.LinearMipmapLinearFilter;
+            texture.magFilter=THREE.LinearFilter;texture.anisotropy=Math.max(texture.anisotropy||1,maxAnisotropy);
+            texture.needsUpdate=true;
+          }
+        }
+      });
       this.modelCache.set(key,model);return model;
     })();
     this.modelPromises.set(key,promise);
@@ -341,7 +356,7 @@ export class WorldManager {
       id:options.id||crypto.randomUUID?.()||`${Date.now()}_${Math.random()}`,kind:'prop',modelKey:key,label:meta.label,
       physicsEnabled,frozen:options.frozen??false,velocity:new THREE.Vector3(),angularVelocity:initialAngular,sleeping:false,
       halfX,halfZ,height:Math.max(.12,finalSize.y),bottomOffset:finalBox.min.y-root.position.y,
-      mass,centerOfMassLocal:properties.centerOfMassLocal,inertiaLocal,massParts:properties.massParts,massDistribution:properties.massDistribution,
+      mass,friction:THREE.MathUtils.clamp(Number(meta.friction)||.68,.12,.92),restitution:0,centerOfMassLocal:properties.centerOfMassLocal,inertiaLocal,massParts:properties.massParts,massDistribution:properties.massDistribution,
       supportHalfX:properties.supportHalfX,supportHalfZ:properties.supportHalfZ,unstableStanding,
       seat:!!meta.seat,seatType:meta.seatType||null,seatTopY:meta.seat?THREE.MathUtils.clamp(finalSize.y*(meta.seatTopRatio||.72),.35,1.25):null,
       groupId:options.groupId||null,spawnConfig:options.spawnConfig||null,spawnSourceId:options.spawnSourceId||null,isSpawner:!!options.spawnConfig,spawnTimer:0,
@@ -362,7 +377,7 @@ export class WorldManager {
     clone.userData={...options,id,kind:'prop',modelKey:key,label:options.label||key,velocity:new THREE.Vector3(),angularVelocity:new THREE.Vector3(),sleeping:false,
       physicsEnabled:!!options.physicsEnabled,frozen:!!options.frozen,
       halfX:options.halfX??Math.max(.08,size.x*.5),halfZ:options.halfZ??Math.max(.08,size.z*.5),height:options.height??Math.max(.12,size.y),
-      centerOfMassLocal:options.centerOfMassLocal??properties.centerOfMassLocal,inertiaLocal:cloneInertia,mass:cloneMass,massParts:options.massParts??properties.massParts,massDistribution:options.massDistribution??properties.massDistribution,
+      centerOfMassLocal:options.centerOfMassLocal??properties.centerOfMassLocal,inertiaLocal:cloneInertia,mass:cloneMass,friction:THREE.MathUtils.clamp(Number(options.friction)||.68,.12,.92),restitution:0,massParts:options.massParts??properties.massParts,massDistribution:options.massDistribution??properties.massDistribution,
       supportHalfX:options.supportHalfX??properties.supportHalfX,supportHalfZ:options.supportHalfZ??properties.supportHalfZ,unstableStanding:options.unstableStanding??(size.y/Math.max(.06,Math.min(size.x,size.z))>2.4),bottomOffset:options.bottomOffset??(box.min.y-clone.position.y)};
     this.scene.add(clone);this.props.push(clone);return clone;
   }
@@ -559,9 +574,9 @@ export class WorldManager {
     this.renderer.setPixelRatio(dpr);
     this.qualityHideClouds=coarse&&tier==='low';if(this.cloudGroup)this.cloudGroup.visible=this.mapKey!=='Moon'&&this.environment.clouds!==false&&!this.qualityHideClouds;
     const shadows=!coarse&&!!settings.shadows&&tier!=='low';
-    this.renderer.shadowMap.enabled=shadows;this.renderer.shadowMap.type=THREE.PCFShadowMap;this.sunLight.castShadow=shadows;
-    const shadowSize=coarse?384:(tier==='high'?1024:512);
-    this.sunLight.shadow.mapSize.set(shadowSize,shadowSize);
+    this.renderer.shadowMap.enabled=shadows;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;this.renderer.shadowMap.autoUpdate=true;this.sunLight.castShadow=shadows;this.sunLight.shadow.autoUpdate=true;this.sunLight.shadow.needsUpdate=true;this.sunLight.shadow.normalBias=.035;this.sunLight.shadow.bias=-.00012;
+    const shadowSize=coarse?384:(tier==='high'?1536:1024);
+    this.sunLight.shadow.mapSize.set(shadowSize,shadowSize);this.sunLight.shadow.camera.updateProjectionMatrix();
     if(coarse){this.renderer.toneMapping=THREE.NoToneMapping;this.renderer.toneMappingExposure=1;}
     else{this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1;}
     this.renderer.setSize(window.innerWidth,window.innerHeight,false);

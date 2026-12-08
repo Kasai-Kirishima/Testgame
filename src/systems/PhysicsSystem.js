@@ -9,16 +9,16 @@ export class PhysicsSystem {
     this.settings = settings;
     this.gravity = THREE.MathUtils.clamp(Number.isFinite(Number(settings.gravity)) ? Number(settings.gravity) : 9.81, 0, 30);
     this.mobile = matchMedia('(pointer: coarse)').matches;
-    this.stepSize = this.mobile ? 1 / 60 : 1 / 90;
-    this.maxSubsteps = this.mobile ? 8 : 12;
+    this.stepSize = this.mobile ? 1 / 60 : 1 / 120;
+    this.maxSubsteps = this.mobile ? 8 : 10;
     this.accumulator = 0;
     this.scanTimer = 0;
-    this.cellSize = 5;
+    this.cellSize = 3.5;
     this.hasAwakeDynamic = false;
     this.boxPool = [];
-    this.maxLinearSpeed = 18;
-    this.maxAngularSpeed = 2.4;
-    this.maxWorldHeight = 32;
+    this.maxLinearSpeed = 14;
+    this.maxAngularSpeed = 1.7;
+    this.maxWorldHeight = 24;
     this._axis = new THREE.Vector3();
     this._comOffset = new THREE.Vector3();
     this._worldTorque = new THREE.Vector3();
@@ -60,7 +60,7 @@ export class PhysicsSystem {
   update(dt) {
     const frameDt = THREE.MathUtils.clamp(Number(dt) || 0, 0, 0.1);
     this.scanTimer += frameDt;
-    if (this.scanTimer >= 0.025) {
+    if (this.scanTimer >= 0.04) {
       this.scanTimer = 0;
       this.hasAwakeDynamic = this.world.props.some(obj => {
         const d = obj.userData;
@@ -116,8 +116,15 @@ export class PhysicsSystem {
       const box = this.getBox(obj, poolIndex++);
       boxes.set(obj, box);
       if (d.physicsEnabled && !d.frozen && !d.sleeping) dynamic.push(obj);
-      const minX = cell(box.min.x), maxX = cell(box.max.x);
-      const minZ = cell(box.min.z), maxZ = cell(box.max.z);
+      // Insert a swept horizontal AABB. A prop can cross a grid-cell boundary
+      // during this step; padding prevents fast-moving bodies from disappearing
+      // from the candidate set before the narrow-phase collision test.
+      const speed = d.velocity?.length?.() || 0;
+      const spin = d.angularVelocity?.length?.() || 0;
+      const radius = Math.max(box.getSize(this._otherCenter).length() * .5, .25);
+      const sweep = Math.min(1.0, .06 + speed * step + spin * radius * step);
+      const minX = cell(box.min.x - sweep), maxX = cell(box.max.x + sweep);
+      const minZ = cell(box.min.z - sweep), maxZ = cell(box.max.z + sweep);
       for (let x = minX; x <= maxX; x++) for (let z = minZ; z <= maxZ; z++) {
         const bucketKey = key(x, z);
         let bucket = grid.get(bucketKey);
@@ -183,8 +190,12 @@ export class PhysicsSystem {
       box.setFromObject(obj);
 
       const candidates = this.candidateScratch;candidates.clear();
-      const minX = cell(box.min.x), maxX = cell(box.max.x);
-      const minZ = cell(box.min.z), maxZ = cell(box.max.z);
+      const querySpeed = d.velocity.length();
+      const querySpin = d.angularVelocity.length();
+      const queryRadius = Math.max(box.getSize(this._otherCenter).length() * .5, .25);
+      const querySweep = Math.min(1.0, .06 + querySpeed * step + querySpin * queryRadius * step);
+      const minX = cell(box.min.x - querySweep), maxX = cell(box.max.x + querySweep);
+      const minZ = cell(box.min.z - querySweep), maxZ = cell(box.max.z + querySweep);
       for (let x = minX; x <= maxX; x++) for (let z = minZ; z <= maxZ; z++) {
         for (const other of (grid.get(key(x, z)) || [])) if (other !== obj) candidates.add(other);
       }
@@ -219,7 +230,7 @@ export class PhysicsSystem {
         else if (pz < py && pz < px) axis = 'z';
         const sign = Math.sign(centerA[axis] - centerB[axis]) || 1;
         const penetration = axis === 'x' ? px : axis === 'y' ? py : pz;
-        const correction = Math.max(0, penetration - 0.001);
+        const correction = Math.max(0, penetration - 0.003) * 0.92;
         if (correction > 0) {
           obj.position[axis] += sign * correction * (invA / invTotal);
           if (otherCanMove) {
@@ -235,38 +246,49 @@ export class PhysicsSystem {
 
         const otherVelocity = od.velocity instanceof THREE.Vector3 ? od.velocity[axis] : 0;
         const relative = (d.velocity[axis] - otherVelocity) * sign;
-        // Zero restitution: collision cannot add kinetic energy or make props hop.
+        // Zero restitution: contacts remove inward motion and never add bounce.
+        // Coulomb friction is bounded by the normal impulse, so tangential
+        // velocity is reduced without multiplying an entire body's speed.
         if (relative < 0) {
-          const impulse = -relative / invTotal;
-          d.velocity[axis] += sign * impulse * invA;
+          const normalImpulse = -relative / invTotal;
+          const signedNormalImpulse = sign * normalImpulse;
+          d.velocity[axis] += signedNormalImpulse * invA;
           if (otherCanMove) {
             od.velocity ||= new THREE.Vector3();
-            od.velocity[axis] -= sign * impulse * invB;
+            od.velocity[axis] -= signedNormalImpulse * invB;
           }
-          // Apply the impulse at the centre of the actual overlap, not at the
-          // object's origin. Off-centre contact produces a bounded tipping torque.
+          const tangentAxes = axis === 'x' ? ['y','z'] : axis === 'y' ? ['x','z'] : ['x','y'];
+          const friction = THREE.MathUtils.clamp(Math.sqrt((Number(d.friction) || .68) * (Number(od.friction) || .68)), .12, .92);
+          const maxFrictionImpulse = normalImpulse * friction;
+          for (const tangent of tangentAxes) {
+            const otherTangent = od.velocity instanceof THREE.Vector3 ? od.velocity[tangent] : 0;
+            const tangentRelative = d.velocity[tangent] - otherTangent;
+            const tangentImpulse = THREE.MathUtils.clamp(-tangentRelative / invTotal, -maxFrictionImpulse, maxFrictionImpulse);
+            d.velocity[tangent] += tangentImpulse * invA;
+            if (otherCanMove) od.velocity[tangent] -= tangentImpulse * invB;
+          }
+          // Off-centre contact applies a small torque at the overlap point. The
+          // reduced factor avoids the artificial spinning caused by AABB contacts.
           const overlapMinX=Math.max(box.min.x,otherBox.min.x),overlapMaxX=Math.min(box.max.x,otherBox.max.x);
           const overlapMinY=Math.max(box.min.y,otherBox.min.y),overlapMaxY=Math.min(box.max.y,otherBox.max.y);
           const overlapMinZ=Math.max(box.min.z,otherBox.min.z),overlapMaxZ=Math.min(box.max.z,otherBox.max.z);
           this._contactPoint.set((overlapMinX+overlapMaxX)*.5,
-            THREE.MathUtils.clamp(centerB.y,overlapMinY,overlapMaxY),
+            axis==='y'?(sign>0?overlapMinY:overlapMaxY):(overlapMinY+overlapMaxY)*.5,
             (overlapMinZ+overlapMaxZ)*.5);
-          this._impulse.set(0,0,0);this._impulse[axis]=sign*impulse;
+          this._impulse.set(0,0,0);this._impulse[axis]=signedNormalImpulse;
           if(d.centerOfMassLocal){this._comWorld.copy(d.centerOfMassLocal).applyMatrix4(obj.matrixWorld);}else this._comWorld.copy(obj.position);
           this._lever.subVectors(this._contactPoint,this._comWorld);
           this._worldTorque.crossVectors(this._lever,this._impulse);
-          this.applyTorque(obj,this._worldTorque,.42);
+          this.applyTorque(obj,this._worldTorque,.20);
           if(otherCanMove){
             if(od.centerOfMassLocal)this._otherComWorld.copy(od.centerOfMassLocal).applyMatrix4(other.matrixWorld);else this._otherComWorld.copy(other.position);
             this._otherLever.subVectors(this._contactPoint,this._otherComWorld);
             this._otherImpulse.copy(this._impulse).negate();
             this._worldTorque.crossVectors(this._otherLever,this._otherImpulse);
-            this.applyTorque(other,this._worldTorque,.42);
+            this.applyTorque(other,this._worldTorque,.20);
           }
         }
         if (axis === 'y' && sign > 0) grounded = true;
-        d.velocity.x *= 0.94;
-        d.velocity.z *= 0.94;
         if (otherCanMove && od.velocity instanceof THREE.Vector3) od.velocity.clampLength(0, this.maxLinearSpeed);
         contactCount++;
         obj.updateMatrixWorld(true);
@@ -274,13 +296,14 @@ export class PhysicsSystem {
       }
 
       // Restore stable resting contact; no bounce and no synthetic yaw torque.
-      d.velocity.multiplyScalar(Math.exp(-(grounded ? 1.6 : 0.22) * step));
+      d.velocity.multiplyScalar(Math.exp(-(grounded ? 2.2 : 0.18) * step));
+      if (grounded) { d.velocity.x *= Math.exp(-5.8 * step); d.velocity.z *= Math.exp(-5.8 * step); }
       this._upWorld.set(0,1,0).applyQuaternion(obj.quaternion);
       const lean=Math.hypot(this._upWorld.x,this._upWorld.z);
       const unstableUpright=!!d.unstableStanding&&this._upWorld.y>.14&&lean<.94;
-      const tiltDamping=grounded?(unstableUpright?.35:5.4):1.1;
+      const tiltDamping=grounded?(unstableUpright?.48:7.2):1.25;
       d.angularVelocity.x *= Math.exp(-tiltDamping * step);
-      d.angularVelocity.y *= Math.exp(-(grounded ? 14.0 : 2.8) * step);
+      d.angularVelocity.y *= Math.exp(-(grounded ? 18.0 : 3.2) * step);
       d.angularVelocity.z *= Math.exp(-tiltDamping * step);
       if (grounded && unstableUpright && this.gravity>.05) {
         // Keep tall panels from sleeping while balanced on an edge. Gravity
@@ -297,9 +320,9 @@ export class PhysicsSystem {
       if (Math.abs(d.velocity.x) < 0.02) d.velocity.x = 0;
       if (Math.abs(d.velocity.y) < 0.025) d.velocity.y = 0;
       if (Math.abs(d.velocity.z) < 0.02) d.velocity.z = 0;
-      if (Math.abs(d.angularVelocity.x) < 0.008) d.angularVelocity.x = 0;
-      if (Math.abs(d.angularVelocity.y) < 0.008) d.angularVelocity.y = 0;
-      if (Math.abs(d.angularVelocity.z) < 0.008) d.angularVelocity.z = 0;
+      if (Math.abs(d.angularVelocity.x) < 0.012) d.angularVelocity.x = 0;
+      if (Math.abs(d.angularVelocity.y) < 0.012) d.angularVelocity.y = 0;
+      if (Math.abs(d.angularVelocity.z) < 0.012) d.angularVelocity.z = 0;
 
       const verticalSafe = Number.isFinite(obj.position.x + obj.position.y + obj.position.z) && obj.position.y >= -24;
       if (!verticalSafe) {
@@ -308,10 +331,10 @@ export class PhysicsSystem {
         d.angularVelocity.set(0, 0, 0);
         d.sleeping = true;
       }
-      const nearlyStill = d.velocity.lengthSq() < 0.0012 && d.angularVelocity.lengthSq() < 0.00045;
+      const nearlyStill = d.velocity.lengthSq() < 0.0025 && d.angularVelocity.lengthSq() < 0.0009;
       if (grounded && nearlyStill && !unstableUpright) {
         d._stableTimer = (d._stableTimer || 0) + step;
-        if (d._stableTimer > 0.75) {
+        if (d._stableTimer > 0.45) {
           d.velocity.set(0, 0, 0);
           d.angularVelocity.set(0, 0, 0);
           d.sleeping = true;

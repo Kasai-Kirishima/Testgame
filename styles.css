@@ -1358,3 +1358,121 @@ input[type=range]{touch-action:pan-x;cursor:pointer}
 #tool-rotate-up::before{content:'⤴'!important;}
 #tool-raise::before{content:'↑'!important;}
 #tool-lower::before{content:'↓'!important;}
+
+
+/* ZeroBrick v0.3.40 — anti-flicker rendering and collision-safe control layout. */
+/* Main menu: keep the product title immediately above a left-side 2x2 action grid. */
+#main-menu .brand-lockup{display:none!important;}
+#main-menu .topbar{justify-content:flex-end!important;align-items:flex-start!important;padding:18px 4vw!important;}
+#main-menu .account-editor{margin-left:auto!important;max-width:min(340px,38vw)!important;}
+#main-menu .menu-copy{
+  position:absolute!important;left:7vw!important;right:auto!important;top:24%!important;bottom:auto!important;
+  width:min(560px,48vw)!important;max-width:48vw!important;transform:none!important;text-align:left!important;z-index:4!important;
+}
+#main-menu .menu-copy h1{
+  margin:0!important;font-size:clamp(46px,6.6vw,88px)!important;line-height:.98!important;
+  letter-spacing:-.065em!important;white-space:nowrap!important;
+}
+#main-menu .main-actions{
+  position:absolute!important;left:7vw!important;right:auto!important;top:37%!important;bottom:auto!important;
+  width:min(560px,48vw)!important;max-width:48vw!important;max-height:none!important;
+  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-auto-flow:row!important;
+  align-content:start!important;gap:10px!important;z-index:5!important;
+}
+#main-menu .main-actions>button{
+  width:100%!important;min-width:0!important;min-height:54px!important;padding:9px 12px!important;
+  gap:9px!important;border-radius:12px!important;overflow:hidden!important;
+}
+#main-menu .main-actions .btn-symbol{width:28px!important;height:28px!important;flex:0 0 28px!important;}
+#main-menu .main-actions b{font-size:11px!important;line-height:1.2!important;}
+#main-menu .main-actions .btn-arrow{font-size:14px!important;flex:0 0 auto!important;}
+#main-menu #menu-fullscreen-btn.menu-fullscreen-fab{
+  position:absolute!important;left:auto!important;right:4vw!important;top:auto!important;bottom:42px!important;
+  z-index:8!important;min-height:38px!important;padding:6px 11px!important;white-space:nowrap!important;
+}
+#main-menu .menu-footer{left:4vw!important;right:4vw!important;bottom:15px!important;z-index:7!important;pointer-events:none!important;}
+
+/* Blueprint actions are a compact three-column cluster, never a tall one-button column. */
+#tool-dock.tool-dock:not(.hidden){
+  position:absolute!important;left:auto!important;right:14px!important;top:46%!important;bottom:auto!important;
+  transform:translateY(-50%)!important;width:max-content!important;max-width:calc(100vw - 28px)!important;
+  max-height:72vh!important;overflow:visible!important;display:grid!important;
+  grid-template-columns:repeat(3,42px)!important;grid-auto-rows:42px!important;gap:8px!important;
+  padding:0!important;background:transparent!important;border:0!important;border-radius:0!important;
+  box-shadow:none!important;pointer-events:auto!important;z-index:24!important;
+}
+#tool-dock .tool-dock-title{display:none!important;}
+#tool-dock .tool-icon-btn{
+  display:grid!important;place-items:center!important;width:42px!important;height:42px!important;
+  min-width:42px!important;min-height:42px!important;padding:0!important;border-radius:11px!important;
+  border:1px solid rgba(194,220,190,.62)!important;
+  background:linear-gradient(150deg,rgba(39,57,46,.98),rgba(12,21,17,.98))!important;
+  color:#f1f6ed!important;font-size:20px!important;line-height:1!important;
+  box-shadow:0 3px 10px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.1)!important;
+  text-shadow:0 1px 2px rgba(0,0,0,.65)!important;opacity:1!important;
+}
+#tool-dock .tool-icon-btn.hidden{display:none!important;}
+#tool-dock .tool-icon-btn.active{background:linear-gradient(145deg,#456f4a,#1d3a25)!important;border-color:#c4ed9c!important;}
+#tool-dock .tool-icon-btn[data-tool-action="delete"]{background:linear-gradient(145deg,#713b35,#321b19)!important;border-color:#d18479!important;color:#ffe8e2!important;}
+#tool-dock .tool-icon-btn[data-tool-action="duplicate"]{background:linear-gradient(145deg,#51457e,#24203c)!important;border-color:#a79adb!important;color:#f3efff!important;}
+#tool-dock .tool-icon-btn[data-tool-action="freeze"]{background:linear-gradient(145deg,#315b70,#172d38)!important;border-color:#82bfd0!important;color:#e8fbff!important;}
+#tool-dock .tool-icon-btn[data-tool-action="noclip"]{background:linear-gradient(145deg,#54477c,#28203f)!important;border-color:#a698d2!important;}
+#tool-dock .tool-icon-btn[data-tool-action="throw"]{background:linear-gradient(145deg,#7d532e,#362313)!important;border-color:#d9ad72!important;color:#fff4df!important;}
+
+/* Combat buttons and movement controls occupy different fixed zones. */
+.mobile-combat:not(.hidden){
+  position:absolute!important;left:auto!important;right:calc(env(safe-area-inset-right,0px) + 12px)!important;
+  top:auto!important;bottom:calc(env(safe-area-inset-bottom,0px) + 72px)!important;
+  display:grid!important;grid-template-columns:repeat(3,46px)!important;grid-template-rows:46px!important;
+  flex-direction:row!important;gap:8px!important;z-index:28!important;pointer-events:auto!important;
+}
+#mobile-combat .combat-btn{width:46px!important;height:46px!important;min-width:46px!important;min-height:46px!important;border-radius:13px!important;}
+.mobile-actions{right:calc(env(safe-area-inset-right,0px) + 12px)!important;bottom:calc(env(safe-area-inset-bottom,0px) + 12px)!important;z-index:27!important;}
+
+@media(max-width:760px),(pointer:coarse){
+  #main-menu .topbar{padding:8px 10px!important;}
+  #main-menu .account-editor{width:min(54vw,250px)!important;max-width:54vw!important;min-width:0!important;padding:5px!important;}
+  #main-menu .menu-copy{left:7vw!important;top:18%!important;width:86vw!important;max-width:86vw!important;text-align:left!important;}
+  #main-menu .menu-copy h1{font-size:clamp(38px,9.5vw,66px)!important;}
+  #main-menu .main-actions{
+    left:7vw!important;right:auto!important;top:29%!important;bottom:auto!important;
+    width:86vw!important;max-width:86vw!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    gap:7px!important;transform:none!important;
+  }
+  #main-menu .main-actions>button{min-height:46px!important;padding:7px 8px!important;gap:6px!important;}
+  #main-menu .main-actions .btn-symbol{width:24px!important;height:24px!important;flex-basis:24px!important;font-size:12px!important;}
+  #main-menu .main-actions b{font-size:10px!important;}
+  #main-menu .main-actions .btn-arrow{display:none!important;}
+  #main-menu .main-actions .work-chip{font-size:6px!important;padding:3px 4px!important;letter-spacing:.04em!important;}
+  #main-menu #menu-fullscreen-btn.menu-fullscreen-fab{right:10px!important;bottom:38px!important;min-height:34px!important;padding:5px 8px!important;font-size:9px!important;}
+  #main-menu .menu-footer{left:10px!important;right:10px!important;bottom:10px!important;}
+
+  #tool-dock.tool-dock:not(.hidden){
+    right:calc(env(safe-area-inset-right,0px) + 8px)!important;left:auto!important;
+    top:16%!important;bottom:auto!important;transform:none!important;
+    grid-template-columns:repeat(3,36px)!important;grid-auto-rows:36px!important;gap:6px!important;
+    max-height:42vh!important;overflow:visible!important;
+  }
+  #tool-dock .tool-icon-btn{width:36px!important;height:36px!important;min-width:36px!important;min-height:36px!important;border-radius:10px!important;font-size:17px!important;}
+  .mobile-combat:not(.hidden){right:calc(env(safe-area-inset-right,0px) + 8px)!important;bottom:calc(env(safe-area-inset-bottom,0px) + 62px)!important;grid-template-columns:repeat(3,40px)!important;grid-template-rows:40px!important;gap:6px!important;}
+  #mobile-combat .combat-btn{width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important;border-radius:12px!important;font-size:16px!important;}
+  .mobile-actions{right:calc(env(safe-area-inset-right,0px) + 8px)!important;bottom:calc(env(safe-area-inset-bottom,0px) + 8px)!important;grid-template-columns:repeat(3,40px)!important;grid-template-rows:40px!important;gap:5px!important;}
+  .mobile-actions .touch-btn.round-control{width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important;font-size:16px!important;}
+  #mobile-jump{width:40px!important;height:40px!important;min-height:40px!important;}
+}
+@media(max-width:360px){
+  #main-menu .main-actions{width:90vw!important;max-width:90vw!important;left:5vw!important;gap:5px!important;}
+  #main-menu .main-actions>button{padding:6px!important;gap:4px!important;min-height:43px!important;}
+  #main-menu .main-actions b{font-size:9px!important;}
+  #tool-dock.tool-dock:not(.hidden){grid-template-columns:repeat(2,36px)!important;}
+}
+@media(orientation:landscape) and (max-height:560px){
+  #main-menu .menu-copy{left:6vw!important;top:17%!important;width:44vw!important;max-width:44vw!important;}
+  #main-menu .menu-copy h1{font-size:clamp(34px,7vh,54px)!important;}
+  #main-menu .main-actions{left:6vw!important;right:auto!important;top:34%!important;width:min(520px,50vw)!important;max-width:50vw!important;gap:6px!important;}
+  #main-menu .main-actions>button{min-height:38px!important;padding:5px 8px!important;}
+  #main-menu #menu-fullscreen-btn.menu-fullscreen-fab{right:4vw!important;bottom:30px!important;min-height:30px!important;}
+  #tool-dock.tool-dock:not(.hidden){top:12%!important;max-height:70vh!important;grid-template-columns:repeat(3,34px)!important;grid-auto-rows:34px!important;gap:5px!important;}
+  #tool-dock .tool-icon-btn{width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important;}
+  .mobile-combat:not(.hidden){bottom:calc(env(safe-area-inset-bottom,0px) + 50px)!important;}
+}
