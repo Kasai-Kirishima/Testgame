@@ -282,6 +282,7 @@ export class WorldManager {
       physicsEnabled,frozen:options.frozen??false,velocity:new THREE.Vector3(),angularVelocity:new THREE.Vector3(),sleeping:false,
       halfX,halfZ,height:Math.max(.12,finalSize.y),bottomOffset:finalBox.min.y-root.position.y,
       mass,seat:!!meta.seat,seatType:meta.seatType||null,seatTopY:meta.seat?THREE.MathUtils.clamp(finalSize.y*(meta.seatTopRatio||.72),.35,1.25):null,
+      groupId:options.groupId||null,spawnConfig:options.spawnConfig||null,spawnSourceId:options.spawnSourceId||null,isSpawner:!!options.spawnConfig,spawnTimer:0,
       targetScale:target
     };
     const supportY=Math.max(0,safePosition.y,this.getSupportHeightForBox(root.position.x,root.position.z,halfX,halfZ,root,safePosition.y+.55));
@@ -453,8 +454,8 @@ export class WorldManager {
     const tier=settings.quality||'medium';
     // Mobile used to be hard-capped at 0.62 DPR, which made the entire scene visibly soft.
     // Keep normal quality at native CSS-pixel resolution; adaptive scaling is a small safety margin.
-    const cap=coarse?(tier==='high'?1.12:tier==='low'?.90:1.0):(tier==='high'?1.35:tier==='low'?.82:1.0);
-    const adaptive=THREE.MathUtils.clamp(Number(settings.resolutionScale)||1,coarse?.86:.70,1);
+    const cap=coarse?(tier==='high'?1.3:tier==='low'?.90:1.15):(tier==='high'?1.35:tier==='low'?.82:1.0);
+    const adaptive=THREE.MathUtils.clamp(Number(settings.resolutionScale)||1,coarse?.90:.70,1);
     const dpr=Math.min(cap*adaptive,window.devicePixelRatio||1);
     this.renderer.setPixelRatio(dpr);
     this.qualityHideClouds=coarse&&tier==='low';if(this.cloudGroup)this.cloudGroup.visible=this.mapKey!=='Moon'&&this.environment.clouds!==false&&!this.qualityHideClouds;
@@ -468,10 +469,10 @@ export class WorldManager {
   }
 
   async restoreObjects(items=[]) {
-    for(const item of items){if(item.kind==='nexbot')continue;try{await this.addProp(item.modelKey,{x:item.x,y:item.y,z:item.z},{id:item.id,rx:item.rx,ry:item.ry,rz:item.rz,scale:item.scale,physicsEnabled:item.physicsEnabled,frozen:item.frozen});}catch(e){console.warn('Skipped saved prop',item.modelKey,e);}}
+    for(const item of items){if(item.kind==='nexbot'||item.kind==='trigger')continue;try{await this.addProp(item.modelKey,{x:item.x,y:item.y,z:item.z},{id:item.id,rx:item.rx,ry:item.ry,rz:item.rz,scale:item.scale,physicsEnabled:item.physicsEnabled,frozen:item.frozen,groupId:item.groupId,spawnConfig:item.spawnConfig,spawnSourceId:item.spawnSourceId});}catch(e){console.warn('Skipped saved prop',item.modelKey,e);}}
   }
 
   serialize() {
-    return this.props.map(obj=>({kind:'prop',id:obj.userData.id,modelKey:obj.userData.modelKey,x:obj.position.x,y:obj.position.y,z:obj.position.z,rx:obj.rotation.x,ry:obj.rotation.y,rz:obj.rotation.z,physicsEnabled:obj.userData.physicsEnabled,frozen:obj.userData.frozen,scale:obj.userData.targetScale||1}));
+    return this.props.map(obj=>({kind:'prop',id:obj.userData.id,modelKey:obj.userData.modelKey,x:obj.position.x,y:obj.position.y,z:obj.position.z,rx:obj.rotation.x,ry:obj.rotation.y,rz:obj.rotation.z,physicsEnabled:obj.userData.physicsEnabled,frozen:obj.userData.frozen,scale:obj.userData.targetScale||1,groupId:obj.userData.groupId||null,spawnConfig:obj.userData.spawnConfig||null,spawnSourceId:obj.userData.spawnSourceId||null}));
   }
 }

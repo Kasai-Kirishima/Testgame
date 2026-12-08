@@ -25,7 +25,7 @@
     <section id="main-menu" class="screen active">
       <div class="menu-shade"></div>
       <header class="topbar">
-        <div class="brand-lockup"><div class="brand-mark">Z</div><div><div class="brand-name">ZeroBrick</div><div class="brand-sub" id="app-version">v0.3.28</div></div></div>
+        <div class="brand-lockup"><div class="brand-mark">Z</div><div><div class="brand-name">ZeroBrick</div><div class="brand-sub" id="app-version">v0.3.29</div></div></div>
         <div class="account-card account-editor">
           <label class="menu-avatar-picker" title="Выбрать аватар"><img id="account-avatar" class="avatar" alt="Аватар" src="./icons/avatar.svg"><input id="menu-avatar-upload" type="file" accept="image/*" aria-label="Выбрать аватар"></label>
           <div class="account-meta"><input id="menu-nickname-input" maxlength="22" placeholder="Никнейм" value="Игрок" aria-label="Никнейм"><small>ID <span id="account-id">00000000</span></small></div>
@@ -41,10 +41,10 @@
         <button id="single-game-btn" class="primary-btn"><span class="btn-symbol">▶</span><span><b>Одиночная игра</b></span><span class="btn-arrow">↗</span></button>
         <button id="multiplayer-btn" class="menu-btn"><span class="btn-symbol">◎</span><span><b>Мультиплеер</b></span><span class="work-chip">В РАБОТЕ</span></button>
         <button id="settings-btn" class="menu-btn"><span class="btn-symbol">⚙</span><span><b>Настройки</b></span></button>
-        <button id="menu-fullscreen-btn" class="menu-btn" type="button" title="Переключить полноэкранный режим"><span class="btn-symbol">⛶</span><span><b>На весь экран</b></span></button>
         <button id="exit-btn" class="menu-btn exit-btn"><span class="btn-symbol">⤴</span><span><b>Выход</b></span></button>
       </nav>
-      <footer class="menu-footer"><span>ZEROBRICK</span><span id="footer-version">v0.3.28</span></footer>
+      <button id="menu-fullscreen-btn" class="menu-fullscreen-fab" type="button" title="Переключить полноэкранный режим" aria-pressed="false"><span class="btn-symbol">⛶</span><b>На весь экран</b></button>
+      <footer class="menu-footer"><span>ZEROBRICK</span><span id="footer-version">v0.3.29</span></footer>
     </section>
 
     <section id="single-menu" class="screen">
@@ -140,7 +140,7 @@
       </div>
       <div id="spawn-panel" class="overlay-panel hidden">
         <div class="overlay-header"><div><div class="eyebrow">WORLD TOOLS</div><h3>Меню спавна</h3></div><button class="close-overlay" id="close-spawn-btn">×</button></div>
-        <div class="spawn-tabs"><button class="spawn-tab active" data-tab="props">Пропы</button><button class="spawn-tab" data-tab="weapons">Оружие</button><button class="spawn-tab" data-tab="nexbots">Нексботы</button><button class="spawn-tab" data-tab="tools">Инстр.</button><button class="spawn-tab" data-tab="world">Мир</button></div>
+        <div class="spawn-tabs"><button class="spawn-tab active" data-tab="props">Пропы</button><button class="spawn-tab" data-tab="weapons">Оружие</button><button class="spawn-tab" data-tab="nexbots">Нексботы</button><button class="spawn-tab" data-tab="tools">Инструменты</button><button class="spawn-tab" data-tab="world">Мир</button></div>
         <div id="spawn-content" class="spawn-content"></div>
       </div>
       <div id="pause-overlay" class="modal-backdrop hidden"><div class="modal-card pause-card"><div class="eyebrow">GAME PAUSED</div><h2>Пауза</h2><div id="pause-prop-count" class="pause-prop-count">Пропов на карте: 0</div><button id="resume-btn" class="primary-btn full-btn">Продолжить</button><button id="respawn-btn" class="outline-btn full-btn">Переродиться</button><button id="save-game-btn" class="outline-btn full-btn">Сохранить прогресс</button><button id="pause-settings-btn" class="outline-btn full-btn">Настройки</button><button id="return-maps-btn" class="text-btn full-btn">В меню одиночной игры</button></div></div>

@@ -7,9 +7,10 @@ const read=(p)=>readFile(new URL(p,import.meta.url),'utf8');
 test('mobile renderer keeps native-pixel clarity with gentle adaptive scaling',async()=>{
   const app=await read('../src/core/App.js');
   const world=await read('../src/world/WorldManager.js');
-  assert.match(app,/setPixelRatio\(Math\.min\(1\.0,window\.devicePixelRatio\|\|1\)\)/);
+  assert.match(app,/setPixelRatio\(Math\.min\(matchMedia\('\(pointer: coarse\)'\)\.matches\?1\.15:1\.0,window\.devicePixelRatio\|\|1\)\)/);
   assert.match(app,/this\.adaptiveScale=1/);
-  assert.match(world,/tier==='low'\?\.90:1\.0/);
+  assert.match(world,/tier==='high'\?1\.3:tier==='low'\?\.90:1\.15/);
+  assert.match(world,/coarse\?\.90:\.70/);
   assert.match(world,/shadows=!coarse/);
 });
 
@@ -102,8 +103,9 @@ test('idle physics sleeps and active physics reuses pooled bounding boxes',async
 
 test('service worker cache version is bumped for the new optimized runtime',async()=>{
   const sw=await read('../sw.js');
-  assert.match(sw,/zerobrick-static-v31/);
+  assert.match(sw,/zerobrick-static-v33/);
   assert.match(sw,/MoonSurface\.jpg/);
+  assert.match(sw,/src\/systems\/WorldLogicSystem\.js/);
 });
 
 
@@ -283,7 +285,7 @@ test('prop icons keep unique symbols and map thumbnails are square and compact',
 test('prop icon click immediately spawns without a 3D detail preview or create button',async()=>{
   const ui=await read('../src/ui/UIManager.js');
   const version=await read('../src/config.js');
-  assert.match(version,/version: '0\.3\.28'/);
+  assert.match(version,/version: '0\.3\.29'/);
   assert.match(ui,/b\.dataset\.spawnProp=p\.key/);
   assert.ok(ui.includes('b.title=`Создать: ${p.label}`'));
   assert.match(ui,/this\.callbacks\.onSpawnProp\?\.\(key\)/);

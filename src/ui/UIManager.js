@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { APP, PROP_LIBRARY } from '../config.js';
 
 export class UIManager {
-  constructor(saveSystem){this.saves=saveSystem;this.callbacks={};this.settings=this.saves.getSettings(APP.defaultSettings);if(!this.settings._fpsHudMigrated){this.settings.showFPS=true;this.settings._fpsHudMigrated=true;this.saves.saveSettings(this.settings);}this.profile=this.saves.getProfile();this.activeScreen='main-menu';this.spawnTab='props';this.spawnCategory='Все';this.selectedProp='Bocka';this.selectedMap='FlatGrass';this.avatarBusy=false;this.avatarLoadToken=0;this.toastTimer=null;this.hitMarkerTimer=null;this.previewRenderer=null;this.previewScene=null;this.previewCamera=null;this.previewGroup=null;this.previewSurface=null;this.previewRequest=0;this.bindBase();document.querySelectorAll('.health-widget').forEach((el,i)=>{if(i>0)el.remove();});this.syncProfile();this.syncSettings();this.setVersionLabel();this.setKeyBindings(this.settings.keyBindings||{});}
+  constructor(saveSystem){this.saves=saveSystem;this.callbacks={};this.settings=this.saves.getSettings(APP.defaultSettings);if(!this.settings._fpsHudMigrated){this.settings.showFPS=true;this.settings._fpsHudMigrated=true;this.saves.saveSettings(this.settings);}this.profile=this.saves.getProfile();this.activeScreen='main-menu';this.spawnTab='props';this.spawnCategory='Все';this.selectedProp='Bocka';this.selectedMap='FlatGrass';this.blueprintAction='move';this.blueprintSelectionCount=0;this.avatarBusy=false;this.avatarLoadToken=0;this.toastTimer=null;this.hitMarkerTimer=null;this.previewRenderer=null;this.previewScene=null;this.previewCamera=null;this.previewGroup=null;this.previewSurface=null;this.previewRequest=0;this.bindBase();document.querySelectorAll('.health-widget').forEach((el,i)=>{if(i>0)el.remove();});this.syncProfile();this.syncSettings();this.setVersionLabel();this.setKeyBindings(this.settings.keyBindings||{});}
   setCallbacks(callbacks){this.callbacks=callbacks;}
   byId(id){return document.getElementById(id);}
   showScreen(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));this.byId(id)?.classList.add('active');this.activeScreen=id;}
@@ -25,6 +25,7 @@ export class UIManager {
   hideModal(id){this.byId(id)?.classList.add('hidden');}
   toast(message){const el=this.byId('toast');el.textContent=message;el.classList.remove('hidden');clearTimeout(this.toastTimer);this.toastTimer=setTimeout(()=>el.classList.add('hidden'),2600);}
   setToolName(name){this.currentToolName=name;}
+  setBlueprintAction(action,count=this.blueprintSelectionCount){this.blueprintAction=action;this.blueprintSelectionCount=count;document.querySelectorAll('[data-blueprint-action]').forEach(button=>button.classList.toggle('active',button.dataset.blueprintAction===action));const badge=this.byId('blueprint-selection-count');if(badge)badge.textContent=`Выбрано: ${count}`;const status=this.byId('blueprint-tool-status');if(status){const labels={move:'Перемещение / заморозка',delete:'Удаление',duplicate:'Дублирование',group:'Группировка',ungroup:'Отделение объекта'};status.textContent=`Активно: ${labels[action]||action}`;}const commit=this.byId('blueprint-group-commit');if(commit)commit.disabled=count<2;}
   setToolDockVisible(v){this.toolDockEnabled=v;this.syncToolDock();}
   syncToolDock(){
     const spawnOpen=!this.byId('spawn-panel').classList.contains('hidden');
@@ -306,9 +307,44 @@ export class UIManager {
         <button class="primary-btn" data-add-nexbot="1">Добавить</button>
       </div>`;
     }else if(tab==='tools'){
-      root.innerHTML=`<div class="tool-list">
-        <button class="tool-card" data-tool-mode="blueprint"><span>▤</span><b>Чертёж</b></button>
-      </div>`;
+      const models=PROP_LIBRARY.filter(p=>!p.special&&p.key!=='vintar');
+      const modelOptions=models.map(p=>`<option value="${p.key}">${p.label}</option>`).join('');
+      root.innerHTML=`
+        <section class="tool-section"><div class="spawn-section-title">ИНСТРУМЕНТЫ ЧЕРТЕЖА</div>
+          <div class="tool-list blueprint-tool-list">
+            <button class="tool-card" data-blueprint-action="move"><span>✥</span><b>Перемещать / замораживать</b><small>Нажми на объект, чтобы взять; повторно — отпустить. Заморозка фиксирует объект на месте.</small></button>
+            <button class="tool-card" data-blueprint-action="delete"><span>×</span><b>Удалять</b><small>Удаляет объект или всю его группу.</small></button>
+            <button class="tool-card" data-blueprint-action="duplicate"><span>▣</span><b>Дублировать</b><small>Выбери объект, размести копию и подтверди нажатием.</small></button>
+            <button class="tool-card" data-blueprint-action="group"><span>▦</span><b>Группировать</b><small>Выбери несколько объектов, затем создай общую группу.</small></button>
+            <button class="tool-card" data-blueprint-action="ungroup"><span>↗</span><b>Отделить объект</b><small>Отсоединяет только выбранный объект, остальные остаются в группе.</small></button>
+          </div>
+          <div id="blueprint-tool-status" class="spawn-note">Активно: Перемещение / заморозка</div>
+          <div class="blueprint-group-actions"><span id="blueprint-selection-count">Выбрано: 0</span><button id="blueprint-group-commit" class="primary-btn" data-blueprint-commit="group" disabled>Создать группу</button><button class="outline-btn" data-blueprint-commit="clear">Снять выделение</button><button class="outline-btn" data-blueprint-freeze="1">Заморозить / включить физику</button></div>
+        </section>
+        <section class="tool-section"><div class="spawn-section-title">ТРИГГЕРНАЯ ЗОНА</div>
+          <div class="spawn-form">
+            <div class="logic-size-grid"><label>Ширина X, м<input id="trigger-width" type="number" min="0.5" max="60" step="0.5" value="4"></label><label>Высота Y, м<input id="trigger-height" type="number" min="0.5" max="40" step="0.5" value="3"></label><label>Глубина Z, м<input id="trigger-depth" type="number" min="0.5" max="60" step="0.5" value="4"></label></div>
+            <label>Реагирует на<select id="trigger-react"><option value="player">Игрока</option><option value="nexbots">Нексботов</option><option value="props">Предметы</option><option value="all">Всех</option></select></label>
+            <label>Тип зоны<select id="trigger-effect"><option value="damage">Постепенный урон</option><option value="kill">Зона уничтожения</option></select></label>
+            <label>Урон в секунду<input id="trigger-damage" type="number" min="1" max="250" step="1" value="12"></label>
+            <button class="primary-btn" data-create-trigger="1">Создать триггерную зону</button>
+          </div>
+          <div class="spawn-note">Зона появится перед игроком. Её размер и реакцию можно задать до создания.</div>
+        </section>
+        <section class="tool-section"><div class="spawn-section-title">СПАВНЕР ОБЪЕКТОВ</div>
+          <div class="spawn-form">
+            <div class="spawn-note">В качестве корпуса используется твой кубический деревянный ящик <b>kvadroIshik.glb</b>.</div>
+            <label>Что создавать<select id="spawner-type"><option value="prop">Предмет / проп</option><option value="nexbot">Нексбот</option></select></label>
+            <label class="spawner-prop-field">Предмет<select id="spawner-model">${modelOptions}</select></label>
+            <label class="spawner-nexbot-field hidden">Имя нексбота<input id="spawner-nexbot-name" type="text" maxlength="24" value="Нексбот"></label>
+            <label class="spawner-nexbot-field hidden">Поведение нексбота<select id="spawner-nexbot-mode"><option value="stand">Стоит</option><option value="wander">Блуждает</option><option value="follow">Следует за игроком</option></select></label>
+            <label>Интервал, секунд<input id="spawner-interval" type="number" min="1" max="120" step="1" value="5"></label>
+            <label>Максимум одновременно<input id="spawner-limit" type="number" min="1" max="50" step="1" value="5"></label>
+            <label>Дистанция появления<input id="spawner-offset" type="number" min="1" max="10" step="0.5" value="2.5"></label>
+            <button class="primary-btn" data-create-spawner="1">Поставить спавнер</button>
+          </div>
+        </section>`;
+      this.setBlueprintAction(this.blueprintAction||'move',this.blueprintSelectionCount||0);
     }else if(tab==='world'){
       root.innerHTML=`<div class="world-controls">
         <label class="check-row"><span>Автоматически менять время</span><input id="day-cycle" type="checkbox" checked></label>
@@ -392,11 +428,16 @@ export class UIManager {
     const prop=e.target.closest('[data-spawn-prop]');if(prop){const key=prop.dataset.spawnProp;if(key)this.callbacks.onSpawnProp?.(key);return;}
     if(e.target.closest('[data-equip-weapon]')){this.callbacks.onEquipWeapon?.();this.selectToolButton('vintar-btn');this.setSpawnOpen(false);return;}
     if(e.target.closest('[data-spawn-vintar-prop]')){this.callbacks.onSpawnProp?.('vintar');this.setSpawnOpen(false);return;}
-    const tool=e.target.closest('[data-tool-mode]');if(tool){this.callbacks.onToolMode?.('blueprint');this.setToolName('Чертёж');this.setSpawnOpen(false);return;}
+    const blueprint=e.target.closest('[data-blueprint-action]');if(blueprint){this.callbacks.onToolMode?.('blueprint');this.callbacks.onBlueprintAction?.(blueprint.dataset.blueprintAction);this.setToolName('Чертёж');this.setSpawnOpen(false);return;}
+    if(e.target.closest('[data-blueprint-commit=\"group\"]')){this.callbacks.onBlueprintCommit?.('group');return;}
+    if(e.target.closest('[data-blueprint-commit=\"clear\"]')){this.callbacks.onBlueprintCommit?.('clear');return;}
+    if(e.target.closest('[data-blueprint-freeze]')){this.callbacks.onToolAction?.('freeze');return;}
+    if(e.target.closest('[data-create-trigger]')){const values={width:Number(this.byId('trigger-width').value),height:Number(this.byId('trigger-height').value),depth:Number(this.byId('trigger-depth').value),reactTo:this.byId('trigger-react').value,effect:this.byId('trigger-effect').value,damagePerSecond:Number(this.byId('trigger-damage').value)};this.callbacks.onCreateTrigger?.(values);return;}
+    if(e.target.closest('[data-create-spawner]')){const values={type:this.byId('spawner-type').value,modelKey:this.byId('spawner-model').value,name:this.byId('spawner-nexbot-name').value,mode:this.byId('spawner-nexbot-mode').value,interval:Number(this.byId('spawner-interval').value),maxAlive:Number(this.byId('spawner-limit').value),offset:Number(this.byId('spawner-offset').value)};this.callbacks.onCreateSpawner?.(values);return;}
     if(e.target.closest('[data-add-nexbot]')){this.createNexbotFromForm();return;}
     if(e.target.closest('[data-world-apply]')){this.applyWorldSettings();return;}
   }
-  handleSpawnChange(e){if(e.target.id==='world-time')this.updateTimeLabel();if(e.target.id==='nexbot-hp'){const out=this.byId('nexbot-hp-value');if(out)out.textContent=`${e.target.value} HP`;}if(e.target.id==='nexbot-size'){const out=this.byId('nexbot-size-value');if(out)out.textContent=`${Number(e.target.value).toFixed(1)}×`;}if(e.target.id==='world-physics'){this.settings.physicsOnSpawn=e.target.checked;this.saves.saveSettings(this.settings);this.callbacks.onSettingsChange?.(this.settings);}}
+  handleSpawnChange(e){if(e.target.id==='spawner-type'){document.querySelectorAll('.spawner-prop-field').forEach(el=>el.classList.toggle('hidden',e.target.value!=='prop'));document.querySelectorAll('.spawner-nexbot-field').forEach(el=>el.classList.toggle('hidden',e.target.value!=='nexbot'));}if(e.target.id==='world-time')this.updateTimeLabel();if(e.target.id==='nexbot-hp'){const out=this.byId('nexbot-hp-value');if(out)out.textContent=`${e.target.value} HP`;}if(e.target.id==='nexbot-size'){const out=this.byId('nexbot-size-value');if(out)out.textContent=`${Number(e.target.value).toFixed(1)}×`;}if(e.target.id==='world-physics'){this.settings.physicsOnSpawn=e.target.checked;this.saves.saveSettings(this.settings);this.callbacks.onSettingsChange?.(this.settings);}}
   handleWorldInput(e){if(e.target.id==='world-time')this.updateTimeLabel();if(e.target.id==='nexbot-hp'){const out=this.byId('nexbot-hp-value');if(out)out.textContent=`${e.target.value} HP`;}if(e.target.id==='nexbot-size'){const out=this.byId('nexbot-size-value');if(out)out.textContent=`${Number(e.target.value).toFixed(1)}×`;}}
   applyWorldSettings(){const values={dayCycle:this.byId('day-cycle').checked,time:Number(this.byId('world-time').value),fog:this.byId('world-fog').checked,clouds:this.byId('world-clouds')?.checked??true,weatherMode:this.byId('world-weather')?.value||'auto'};this.settings.physicsOnSpawn=this.byId('world-physics').checked;this.saves.saveSettings(this.settings);this.callbacks.onWorldSettings?.(values);this.callbacks.onSettingsChange?.(this.settings);this.toast('Настройки мира применены');}
   async createNexbotFromForm(){const file=this.byId('nexbot-image')?.files?.[0];let imageData='';if(file){if(file.size>5_000_000){this.toast('Исходное изображение должно быть меньше 5 МБ');return;}imageData=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>{const img=new Image();img.onload=()=>{const canvas=document.createElement('canvas');const scale=Math.min(1,512/Math.max(img.width,img.height));canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);resolve(canvas.toDataURL('image/jpeg',.78));};img.onerror=()=>resolve('');img.src=reader.result;};reader.onerror=()=>resolve('');reader.readAsDataURL(file);});}this.callbacks.onAddNexbot?.({name:this.byId('nexbot-name')?.value||'Нексбот',imageData,mode:this.byId('nexbot-mode')?.value||'stand',hp:Number(this.byId('nexbot-hp')?.value||100),maxHp:Number(this.byId('nexbot-hp')?.value||100),size:Number(this.byId('nexbot-size')?.value||1)});}
