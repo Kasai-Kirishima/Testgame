@@ -4,15 +4,17 @@ export class NexbotSystem {
   constructor(world,player,ui){this.world=world;this.player=player;this.ui=ui;this.items=[];this._delta=new THREE.Vector3();}
   async add({name='Нексбот',imageData='',mode='stand',id=null,hp=100,maxHp=null,size=1,position=null,spawnSourceId=null,groupId=null}={}){
     if(this.items.length>=25){this.ui?.toast('Достигнут лимит персонажей для этой карты');return null;}
-    let texture;
-    if(imageData)texture=await new Promise((resolve,reject)=>new THREE.TextureLoader().load(imageData,resolve,undefined,reject));
-    else{
-      const canvas=document.createElement('canvas');canvas.width=256;canvas.height=256;const ctx=canvas.getContext('2d');
-      const grad=ctx.createRadialGradient(128,90,12,128,128,150);grad.addColorStop(0,'#d2f1a3');grad.addColorStop(1,'#284a2b');ctx.fillStyle=grad;ctx.fillRect(0,0,256,256);ctx.fillStyle='#122016';ctx.font='bold 112px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('Z',128,132);texture=new THREE.CanvasTexture(canvas);
+    let texture=null;
+    // Use only the image supplied for this Nexbot; otherwise use a plain material.
+    if(imageData){
+      texture=await new Promise((resolve,reject)=>new THREE.TextureLoader().load(imageData,resolve,undefined,reject));
+      texture.colorSpace=THREE.SRGBColorSpace;
     }
-    texture.colorSpace=THREE.SRGBColorSpace;
     const root=new THREE.Group();
-    const material=new THREE.MeshBasicMaterial({map:texture,transparent:true,side:THREE.DoubleSide,depthTest:true,depthWrite:true,alphaTest:.035});
+    const material=new THREE.MeshBasicMaterial({
+      ...(texture?{map:texture,transparent:true}:{color:0x6f8958}),
+      side:THREE.DoubleSide,depthTest:true,depthWrite:true,alphaTest:.035
+    });
     const sprite=new THREE.Mesh(new THREE.PlaneGeometry(1.2,1.65),material);sprite.position.y=.9;sprite.renderOrder=0;root.add(sprite);
     const botSize=THREE.MathUtils.clamp(Number(size)||1,.5,2.6);root.scale.setScalar(botSize);
     const forward=this.player.getForward(new THREE.Vector3());

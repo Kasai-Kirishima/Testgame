@@ -43,7 +43,7 @@ export class App {
     this.physics=new PhysicsSystem(this.world,this.settings);this.audio=new SoundSystem(this.settings);
     this.tools=new ToolSystem(this.world,this.camera,this.player,this.ui);
     this.nexbots=new NexbotSystem(this.world,this.player,this.ui);this.logic=new WorldLogicSystem(this.world,this.player,this.nexbots,this.ui,()=>this.settings);this.weapon=new WeaponSystem(this.world,this.camera,this.player,this.avatar,this.nexbots,this.ui,this.audio);
-    this.currentMap='FlatGrass';this.paused=false;this.gameReady=false;this.fpsFrames=0;this.fpsTimer=0;this.fps=0;this.lastFrame=performance.now();this.elapsed=0;this.lastSeatCheck=0;this.adaptiveScale=1;this.adaptiveTimer=0;this.adaptiveFrames=0;this.lastQualityApply=0;this.lastWorldRender=0;this.lastRenderAt=0;this.maxFps=300;
+    this.currentMap='FlatGrass';this.paused=false;this.gameReady=false;this.fpsFrames=0;this.fpsTimer=0;this.fps=0;this.lastFrame=performance.now();this.elapsed=0;this.lastSeatCheck=0;this.adaptiveScale=1;this.adaptiveTimer=0;this.adaptiveFrames=0;this.lastQualityApply=0;this.lastWorldRender=0;this.lastRenderAt=0;
     this.bindCallbacks();this.bindWorldInputs();this.applySettings();this.registerServiceWorker();
     this.world.start('FlatGrass').then(()=>{
       if(!this.gameReady && ['main-menu','single-menu'].includes(this.ui.activeScreen))return this.addMenuProps();
@@ -60,13 +60,14 @@ export class App {
       onRespawn:()=>this.respawnPlayer(),
       onReturnToMaps:()=>this.returnToMaps(),
       onSettingsChange:(s)=>this.updateSettings(s),
-      onWorldSettings:(e)=>this.world.setEnvironment(e),
+      onWorldSettings:(e)=>{this.world.setEnvironment(e);this.physics.setGravity(e.gravity);this.player.gravity=THREE.MathUtils.clamp(Number(e.gravity??9.81),0,30);},
       getEnvironment:()=>this.world.environment,
       onSpawnProp:(key)=>this.spawnProp(key),
       onPropPreview:(key)=>this.world.getModel(key),
       onAddNexbot:(data)=>this.nexbots.add(data),
       onCreateTrigger:(data)=>this.logic.createTrigger(data),
       onCreateSpawner:(data)=>this.createSpawner(data),
+      onWireStart:()=>{if(this.logic.beginWireMode())this.input.setPointerLockSuppressed(true);},
       onBlueprintAction:(action)=>this.tools.setBlueprintAction(action),
       onBlueprintCommit:(action)=>action==='group'?this.tools.commitGroup():this.tools.clearGroupSelection(),
       onEquipWeapon:()=>this.equipWeapon(),
@@ -78,12 +79,12 @@ export class App {
       onDuplicate:(action,axis)=>this.duplicateAction(action,axis),
       onResize:()=>this.resize(),
       onToggleSpawnMenu:()=>this.ui.setSpawnOpen(!this.ui.isSpawnOpen()),
-      onSpawnOpenChange:(open)=>{if(open){if(document.pointerLockElement)document.exitPointerLock?.();}else if(this.gameReady&&!this.paused&&!this.input.isTouchDevice()){try{const lock=this.renderer.domElement.requestPointerLock?.();lock?.catch?.(()=>{});}catch{}}},
+      onSpawnOpenChange:(open)=>{if(open){if(document.pointerLockElement)document.exitPointerLock?.();}else if(!this.logic.wireMode&&this.gameReady&&!this.paused&&!this.input.isTouchDevice()){try{const lock=this.renderer.domElement.requestPointerLock?.();lock?.catch?.(()=>{});}catch{}}},
       onRotateObject:(axis,amount)=>this.tools.rotateHeld(axis,amount),
       onMoveHeldVertical:(amount)=>this.tools.moveHeldVertically(amount)
     });
     this.input.onMenu=()=>this.ui.setSpawnOpen(!this.ui.isSpawnOpen());
-    this.input.onPause=()=>this.paused?this.resume():this.pause();
+    this.input.onPause=()=>{if(this.logic.wireMode){this.logic.cancelWireMode();this.input.setPointerLockSuppressed(false);}else this.paused?this.resume():this.pause();};
     this.input.onUse=()=>this.useAction();
     this.input.onSit=()=>this.toggleSit();
     this.input.onConfirm=()=>this.tools.confirmDuplicate();
@@ -103,20 +104,36 @@ export class App {
   bindWorldInputs(){
     window.addEventListener('wheel',e=>{if(!this.ui.isGameActive())return;e.preventDefault();this.tools.handleWheel(e.deltaY);},{passive:false});
     const gameSurface=document.getElementById('game-screen');
-    gameSurface.addEventListener('pointerdown',e=>{
-      if(!this.ui.isGameActive()||!shouldHandleWorldPointer(e))return;
-      // Touches outside the dedicated mobile FIRE button are never weapon input.
-      // This prevents scrolling, looking around, or tapping the world HUD from firing.
-      if(this.input.captureMouseBinding(e.button)){e.preventDefault();return;}
-      if(e.button===0&&this.weapon.equipped){e.preventDefault();this.weapon.setAiming(!this.weapon.aiming);return;}
-      if(e.button===0&&this.avatar?.activeItem==='blueprint'){e.preventDefault();this.tools.handlePointerAction();return;}
-      if(e.button===2&&this.weapon.equipped){e.preventDefault();this.weapon.shoot();return;}
-      if(this.input.matchesMouseBinding('interact',e.button)){e.preventDefault();this.useAction();return;}
-      if(e.button===2&&this.tools.held){e.preventDefault();this.tools.throwHeld();return;}
+    this.lastMouseButtonAt={0:0,1:0,2:0};
+    const handleMouseAction=e=>{
+      if(e.pointerType==='touch'||!this.ui.isGameActive()||!Number.isInteger(e.button))return;
+      const blocked='button,input,select,textarea,a,.overlay-panel,.modal-backdrop,.tool-dock,.dup-controls,.weapon-inventory,.weapon-hud,.health-widget,.mobile-controls,.mobile-combat,#open-spawn-btn';
+      if(e.target?.closest?.(blocked))return;
+      const locked=document.pointerLockElement===this.renderer.domElement;
+      const isWorldSurface=e.target===this.renderer.domElement||e.target===gameSurface||gameSurface.contains(e.target);
+      if(!locked&&!isWorldSurface)return;
+      if(this.input.captureMouseBinding(e.button)){e.preventDefault?.();return;}
+      const now=performance.now();
+      if(now-(this.lastMouseButtonAt[e.button]||0)<45)return;
+      this.lastMouseButtonAt[e.button]=now;
+      if(this.logic.wireMode){
+        if(e.button===0){e.preventDefault?.();e.stopPropagation?.();this.logic.handleWirePointer(e,this.camera,this.renderer.domElement);if(!this.logic.wireMode)this.input.setPointerLockSuppressed(false);}
+        else if(e.button===2){e.preventDefault?.();this.logic.cancelWireMode();this.input.setPointerLockSuppressed(false);}
+        return;
+      }
+      if(e.button===0&&this.weapon.equipped){e.preventDefault?.();this.weapon.setAiming(!this.weapon.aiming);return;}
+      if(e.button===0&&this.avatar?.activeItem==='blueprint'){e.preventDefault?.();this.tools.handlePointerAction();return;}
+      if(e.button===2&&this.weapon.equipped){e.preventDefault?.();this.weapon.triggerHeld=false;this.weapon.shoot();return;}
+      if(this.input.matchesMouseBinding('interact',e.button)){e.preventDefault?.();this.useAction();return;}
+      if(e.button===2&&this.tools.held){e.preventDefault?.();this.tools.throwHeld();return;}
       if(e.button===0&&this.tools.ghost)this.tools.confirmDuplicate();
-    });
-    // Aim is a toggle: releasing the right mouse button must not cancel it.
-    window.addEventListener('contextmenu',e=>{if(this.ui.isGameActive())e.preventDefault();});
+    };
+    // Pointer Events are preferred; mousedown remains a fallback for browsers
+    // that suppress pointer events under pointer lock. A short dedupe window avoids
+    // firing twice when both event families are emitted for one physical click.
+    if('PointerEvent' in window)document.addEventListener('pointerdown',handleMouseAction,true);
+    document.addEventListener('mousedown',e=>{if('PointerEvent' in window&&performance.now()-(this.lastMouseButtonAt[e.button]||0)<60)return;handleMouseAction(e);},true);
+    document.addEventListener('contextmenu',e=>{if(this.ui.isGameActive()&&e.target?.closest?.('#game-screen'))e.preventDefault();},true);
   }
 
   async addMenuProps(){
@@ -154,9 +171,9 @@ export class App {
     const save=this.saves.get(id);if(!save)return;
     this.stopPlayer();this.nexbots.removeAll();this.logic.clear();this.currentMap=save.mapKey;this.ui.showGame(this.currentMap);this.ui.toast('Загрузка сохранения…');
     const worldStarted=await this.world.start(this.currentMap);if(!worldStarted)return;
-    await this.world.restoreObjects(save.objects||[]);await this.nexbots.restore((save.objects||[]).filter(o=>o.kind==='nexbot'));this.logic.restore((save.objects||[]).filter(o=>o.kind==='trigger'));this.weapon.reset();this.tools.held=null;this.ui.setHeldState(false);this.tools.setMode('blueprint');this.ui.setToolDockVisible(false);this.ui.selectToolButton('hands-btn');
+    await this.world.restoreObjects(save.objects||[]);await this.nexbots.restore((save.objects||[]).filter(o=>o.kind==='nexbot'));this.logic.restore(save.objects||[]);this.weapon.reset();this.tools.held=null;this.ui.setHeldState(false);this.tools.setMode('blueprint');this.ui.setToolDockVisible(false);this.ui.selectToolButton('hands-btn');
     this.world.setSpawnPoint(save.spawnPoint||{x:0,z:12});
-    if(save.environment)this.world.setEnvironment(save.environment);
+    if(save.environment){this.world.setEnvironment(save.environment);this.physics.setGravity(save.environment.gravity??9.81);this.player.gravity=THREE.MathUtils.clamp(Number(save.environment.gravity??9.81),0,30);}
     if(save.player){const savedX=THREE.MathUtils.clamp(Number(save.player.x)||0,-this.world.worldHalf+2,this.world.worldHalf-2),savedZ=THREE.MathUtils.clamp(Number(save.player.z)||0,-this.world.worldHalf+2,this.world.worldHalf-2),rawY=Math.max(-3,Number(save.player.y)||0);const savedSupport=this.world.getGroundHeightAt(savedX,savedZ,this.player.radius,Infinity);const savedY=Math.max(savedSupport,rawY);const isOnSupport=rawY<=savedSupport+.45;this.player.position.set(savedX,isOnSupport?savedSupport:savedY,savedZ);this.player.velocityY=0;this.player.grounded=isOnSupport;this.player.fallPeakY=this.player.position.y;this.player.fallStartY=this.player.position.y;this.player.restoreHealth();this.player.yaw=save.player.yaw??0;this.player.pitch=save.player.pitch??0;this.player.setCameraMode('first');this.player.updateCamera();}else{this.player.reset(this.world.getSpawnPoint());this.player.setCameraMode('first');this.player.setCameraDistance(this.settings.cameraDistance||5.2);}
     this.player.setLookSensitivity(this.settings.cameraSensitivity||1.15);this.ui.setCameraMode('first');
     this.player.active=true;this.avatar.setVisible(true);this.avatar.setEmptyHands();this.ui.selectToolButton('hands-btn');this.ui.setToolName('Пустые руки');this.ui.setToolDockVisible(false);this.input.clear();this.input.setEnabled(true);this.paused=false;this.gameReady=true;this.player.updateCamera();this.resize();this.ui.setStats({objects:this.world.props.length,map:this.currentMap,nexbots:this.nexbots.items.length});this.ui.toast(`Загружено: ${save.name}`);
@@ -180,8 +197,8 @@ export class App {
       await this.world.getModel(key);
       if(!this.gameReady||this.paused||worldRequest!==this.world.startRequest)return;
       const forward=this.player.getForward(new THREE.Vector3());
-      const pos=this.player.position.clone().addScaledVector(forward,3.6);pos.y=this.player.position.y;
-      const object=await this.world.addProp(key,pos,{physicsEnabled:!!this.settings.physicsOnSpawn});
+      const pos=this.player.position.clone().addScaledVector(forward,3.6);pos.y=0;
+      const object=await this.world.addProp(key,pos,{physicsEnabled:!!this.settings.physicsOnSpawn,supportFromProps:false});
       if(!this.gameReady||this.paused||worldRequest!==this.world.startRequest){this.world.removeProp(object);return;}
       const data=object.userData;
       const getBox=()=>{object.updateMatrixWorld(true);return this.world.getPropBounds(object,new THREE.Box3());};
@@ -202,15 +219,14 @@ export class App {
           return box.intersectsBox(otherBox);
         });
       };
-      for(let attempt=0;attempt<10&&(overlapsPlayer()||overlapsProp());attempt++){
-        object.position.addScaledVector(forward,.48);object.updateMatrixWorld(true);
+      for(let attempt=0;attempt<18&&(overlapsPlayer()||overlapsProp());attempt++){
+        object.position.addScaledVector(forward,.52);object.updateMatrixWorld(true);
         object.position.x=THREE.MathUtils.clamp(object.position.x,-this.world.worldHalf+(data.halfX||.5),this.world.worldHalf-(data.halfX||.5));
         object.position.z=THREE.MathUtils.clamp(object.position.z,-this.world.worldHalf+(data.halfZ||.5),this.world.worldHalf-(data.halfZ||.5));
       }
       if(overlapsPlayer()||overlapsProp()){this.world.removeProp(object);this.ui.toast('Рядом нет свободного места для этого предмета');return;}
-      const bounds=this.world.getPropBounds(object,new THREE.Box3());
-      const supportY=this.world.getSupportHeightForBox(object.position.x,object.position.z,(bounds.max.x-bounds.min.x)*.5,(bounds.max.z-bounds.min.z)*.5,object,this.player.position.y+.55);
-      if(!data.physicsEnabled){object.position.y+=supportY-bounds.min.y;}
+      // Regular spawn placement starts at the ground and never auto-stacks a new
+      // prop on the nearest object. Physics-enabled props settle naturally.
       object.position.y=Math.max(0,object.position.y);
       object.updateMatrixWorld(true);
       this.audio.play('spawn');this.ui.setStats({objects:this.world.props.length,map:this.currentMap,nexbots:this.nexbots.items.length});this.ui.toast('Объект добавлен');
@@ -226,13 +242,13 @@ export class App {
     let block=null;
     try{
       // The user's cube GLB stays as the housing, but receives a distinct industrial metal skin.
-      block=await this.world.addProp('kvadroIshik',position,{physicsEnabled:false});
+      block=await this.world.addProp('kvadroIshik',position,{physicsEnabled:false,scale:.24});
       let spawnerTexture=null;
       try{spawnerTexture=await this.world.getTexture('maetal3.avif',.72);}catch(textureError){console.warn('Spawner texture fallback:',textureError);}
       block.traverse(node=>{if(!node.isMesh)return;const apply=source=>{const material=source?.clone?.()||new THREE.MeshStandardMaterial();material.map=spawnerTexture;material.color?.setHex(spawnerTexture?0xb7c1c4:0x59676b);material.metalness=.72;material.roughness=.54;material.emissive?.setHex(0x10242b);material.emissiveIntensity=.16;material.needsUpdate=true;return material;};node.material=Array.isArray(node.material)?node.material.map(apply):apply(node.material);});
       block.userData.spawnerSkin='industrial-metal';
       if(!this.gameReady||this.paused||worldRequest!==this.world.startRequest){this.world.removeProp(block);return null;}
-      block.userData.spawnConfig={type:config.type==='nexbot'?'nexbot':'prop',modelKey:config.modelKey||'kirpich',name:String(config.name||'Нексбот').slice(0,24),mode:['stand','wander','follow'].includes(config.mode)?config.mode:'stand',interval:THREE.MathUtils.clamp(Number(config.interval)||5,1,120),maxAlive:THREE.MathUtils.clamp(Math.floor(Number(config.maxAlive)||5),1,50),offset:THREE.MathUtils.clamp(Number(config.offset)||2.5,1,10),hp:100,size:1};
+      block.userData.spawnConfig={type:config.type==='nexbot'?'nexbot':'prop',modelKey:config.modelKey||'kirpich',name:String(config.name||'Нексбот').slice(0,24),mode:['stand','wander','follow'].includes(config.mode)?config.mode:'stand',interval:THREE.MathUtils.clamp(Number(config.interval)||5,1,120),maxAlive:THREE.MathUtils.clamp(Math.floor(Number(config.maxAlive)||5),1,50),offset:THREE.MathUtils.clamp(Number(config.offset)||2.5,1,10),activation:['timer','signal','both'].includes(config.activation)?config.activation:'timer',hp:100,size:1};
       block.userData.isSpawner=true;block.userData.spawnTimer=0;this.ui.setStats({objects:this.world.props.length,map:this.currentMap,nexbots:this.nexbots.items.length});this.ui.toast('Спавнер установлен на твоём кубике');return block;
     }catch(error){if(block)this.world.removeProp(block);console.error('Spawner creation failed:',error);this.ui.toast('Не удалось установить спавнер');return null;}
   }
@@ -340,11 +356,10 @@ export class App {
     if(this.ui.activeScreen==='main-menu'){
       const t=now*.00008;this.camera.position.set(Math.cos(t)*24,12,Math.sin(t)*24);this.camera.lookAt(0,.4,0);
     }
-    // Rendering is capped at 300 FPS. Simulation/input still update on requestAnimationFrame.
+    // Uncapped render loop: render once per requestAnimationFrame. The browser and
+    // display refresh rate determine the physical maximum; no artificial FPS gate.
     const hidden=document.visibilityState==='hidden';
-    const fpsCap=300;
-    const renderInterval=1000/fpsCap;
-    if(!hidden&&now-this.lastRenderAt>=renderInterval-.12){this.renderer.render(this.world.scene,this.camera);this.lastWorldRender=now;this.lastRenderAt=now;this.fpsFrames++;this.fpsTimer+=dt;if(this.gameReady&&!this.paused)this.adaptiveFrames++;}
+    if(!hidden){this.renderer.render(this.world.scene,this.camera);this.lastWorldRender=now;this.lastRenderAt=now;this.fpsFrames++;this.fpsTimer+=dt;if(this.gameReady&&!this.paused)this.adaptiveFrames++;}
     if(this.gameReady&&!this.paused&&!hidden)this.adaptiveTimer+=dt;
     if(this.isCoarseInput&&this.settings.adaptiveResolution!==false&&!hidden&&this.adaptiveTimer>=2.5){
       const observed=this.adaptiveFrames/this.adaptiveTimer;

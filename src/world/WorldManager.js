@@ -11,7 +11,7 @@ export class WorldManager {
     this.modelCache=new Map(); this.modelPromises=new Map(); this.sourceModelCache=new Map(); this.sourceModelPromises=new Map(); this.textureCache=new Map();
     this.props=[]; this.nexbots=[]; this.mapKey='FlatGrass'; this.startRequest=0;this._queryBox=new THREE.Box3();
     this.spawnPosition=new THREE.Vector3(0,0,12); this.spawnMarker=null;
-    this.environment={dayCycle:true,time:.35,dayLengthMinutes:25,sunIntensity:1,sunVisible:false,fog:true,fogDensity:.55,pointLights:0,clouds:true,weatherMode:'auto'};
+    this.environment={dayCycle:true,time:.35,dayLengthMinutes:25,sunIntensity:1,sunVisible:true,fog:true,fogDensity:.55,gravity:9.81,pointLights:0,clouds:true,weatherMode:'auto'};
     this.cloudGroup=null;this.weatherGroup=null;this.weatherGeometry=null;this.weatherPositions=null;this.weatherModeApplied='clear';this.weatherCount=260;this.qualityHideClouds=false;
     this.textureLoader=new THREE.TextureLoader(); this.skyMaterial=null; this.sunLight=null; this.sunDisc=null; this.hemiLight=null; this.ground=null; this.pointLightNodes=[];
     this.scene.fog=new THREE.Fog(0x9ab19a,95,235);
@@ -92,13 +92,13 @@ export class WorldManager {
     try {
       if(config.texture){
         mapTexture=await new Promise((resolve,reject)=>this.textureLoader.load(`${APP.assetRoot}textures/${config.texture}`,resolve,undefined,reject));
-        mapTexture.wrapS=mapTexture.wrapT=THREE.RepeatWrapping; mapTexture.repeat.set(this.mapKey==='Moon'?7:38,this.mapKey==='Moon'?7:38);
+        mapTexture.wrapS=mapTexture.wrapT=THREE.ClampToEdgeWrapping; mapTexture.repeat.set(1,1);
         mapTexture.colorSpace=THREE.SRGBColorSpace; mapTexture.anisotropy=Math.min(matchMedia('(pointer: coarse)').matches?2:8,this.renderer.capabilities.getMaxAnisotropy());
       }
     } catch(e){console.warn('Ground texture fallback:',config.texture,e);}
     if(requestId!==this.startRequest){mapTexture?.dispose?.();return false;}
     const groundMat=mapTexture?new THREE.MeshLambertMaterial({map:mapTexture}):new THREE.MeshLambertMaterial({color:config.fallback});
-    const floorGeometry=new THREE.PlaneGeometry(APP.worldSize,APP.worldSize,1,1); floorGeometry.rotateX(-Math.PI/2);
+    const floorGeometry=new THREE.PlaneGeometry(APP.worldSize,APP.worldSize,1,1); floorGeometry.rotateX(-Math.PI/2); floorGeometry.setAttribute('uv',new THREE.BufferAttribute(new Float32Array([0,0,1,0,0,1,1,1]),2));
     this.ground=new THREE.Mesh(floorGeometry,groundMat); this.ground.receiveShadow=true; this.ground.name='TiledGround'; this.scene.add(this.ground);
     this.fogColor=config.sky;
     this.scene.fog.color.setHex(config.sky); this.skyMaterial.uniforms.topColor.value.setHex(config.sky);
@@ -142,27 +142,28 @@ export class WorldManager {
     const cacheKey=`${file}:${repeat}`;
     if(this.textureCache.has(cacheKey))return this.textureCache.get(cacheKey);
     const texture=await new Promise((resolve,reject)=>this.textureLoader.load(`${APP.assetRoot}textures/${file}`,resolve,undefined,reject));
-    texture.wrapS=texture.wrapT=THREE.RepeatWrapping; texture.repeat.set(repeat,repeat);
+    texture.wrapS=texture.wrapT=THREE.ClampToEdgeWrapping; texture.repeat.set(1,1);
     texture.colorSpace=THREE.SRGBColorSpace; texture.anisotropy=Math.min(matchMedia('(pointer: coarse)').matches?2:4,this.renderer.capabilities.getMaxAnisotropy());
     this.textureCache.set(cacheKey,texture); return texture;
   }
 
-  createBoxProjectedUV(geometry,tileDensity=1.35) {
+  createBoxProjectedUV(geometry,tileDensity=1) {
     const pos=geometry.attributes.position;if(!pos)return;
     if(!geometry.attributes.normal)geometry.computeVertexNormals();
-    const normals=geometry.attributes.normal;
-    const uv=new Float32Array(pos.count*2);
-    // Project each face along its dominant normal axis. Coordinates are in model
-    // space, so texture scale stays consistent instead of stretching to 0..1 per mesh.
+    geometry.computeBoundingBox();
+    const box=geometry.boundingBox,size=box.getSize(new THREE.Vector3());
+    const normals=geometry.attributes.normal,uv=new Float32Array(pos.count*2);
+    // Project every face into one normalized 0..1 atlas per model. This avoids
+    // repeated texture tiles on walls, boards, slabs, sacks, bricks and furniture.
     for(let i=0;i<pos.count;i++){
       const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
       const nx=Math.abs(normals.getX(i)),ny=Math.abs(normals.getY(i)),nz=Math.abs(normals.getZ(i));
-      let u,v;
-      if(ny>=nx&&ny>=nz){u=x;v=z;}
-      else if(nx>=ny&&nx>=nz){u=z;v=y;}
-      else{u=x;v=y;}
-      uv[i*2]=u*tileDensity;
-      uv[i*2+1]=v*tileDensity;
+      let u,v,du,dv;
+      if(ny>=nx&&ny>=nz){u=x;v=z;du=size.x;dv=size.z;u-=box.min.x;v-=box.min.z;}
+      else if(nx>=ny&&nx>=nz){u=z;v=y;du=size.z;dv=size.y;u-=box.min.z;v-=box.min.y;}
+      else{u=x;v=y;du=size.x;dv=size.y;u-=box.min.x;v-=box.min.y;}
+      uv[i*2]=THREE.MathUtils.clamp(u/Math.max(du,1e-5),0,1);
+      uv[i*2+1]=THREE.MathUtils.clamp(v/Math.max(dv,1e-5),0,1);
     }
     geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));
   }
@@ -171,7 +172,7 @@ export class WorldManager {
     if(!meta.texture)return;
     const density=THREE.MathUtils.clamp(Number(meta.textureRepeat)||1.35,.35,4);
     let texture;
-    try{texture=await this.getTexture(meta.texture,1);}catch(e){console.warn('Prop texture fallback',key,e);return;}
+    try{texture=await this.getTexture(meta.texture,1);texture.wrapS=texture.wrapT=THREE.ClampToEdgeWrapping;texture.repeat.set(1,1);}catch(e){console.warn('Prop texture fallback',key,e);return;}
     object.traverse(node=>{
       if(!node.isMesh)return;
       const source=Array.isArray(node.material)?node.material:[node.material];
@@ -256,6 +257,41 @@ export class WorldManager {
     try{return (await promise).clone(true);}finally{this.modelPromises.delete(key);}
   }
 
+  computeMassProperties(root,fallbackBox=null) {
+    root.updateMatrixWorld(true);
+    const inverseRoot=root.matrixWorld.clone().invert();
+    const localMatrix=new THREE.Matrix4();
+    const localBox=new THREE.Box3();
+    const center=new THREE.Vector3();
+    const size=new THREE.Vector3();
+    const weightedCenter=new THREE.Vector3();
+    let totalVolume=0,massParts=0;
+    const parts=[];
+    root.traverse(node=>{
+      if(!node.isMesh||!node.geometry||node.visible===false)return;
+      const geometry=node.geometry;
+      if(!geometry.boundingBox)geometry.computeBoundingBox();
+      if(!geometry.boundingBox||geometry.boundingBox.isEmpty())return;
+      localMatrix.copy(inverseRoot).multiply(node.matrixWorld);
+      localBox.copy(geometry.boundingBox).applyMatrix4(localMatrix);
+      localBox.getSize(size);localBox.getCenter(center);
+      const volume=Math.max(1e-5,size.x*size.y*size.z);
+      parts.push({center:center.clone(),size:size.clone(),volume});
+      weightedCenter.addScaledVector(center,volume);
+      totalVolume+=volume;massParts++;
+    });
+    if(totalVolume>0)weightedCenter.multiplyScalar(1/totalVolume);
+    else if(fallbackBox&&!fallbackBox.isEmpty())weightedCenter.copy(root.worldToLocal(fallbackBox.getCenter(new THREE.Vector3())));
+    let ix=0,iy=0,iz=0;
+    for(const part of parts){
+      const w=part.volume/Math.max(totalVolume,1e-6),dx=part.center.x-weightedCenter.x,dy=part.center.y-weightedCenter.y,dz=part.center.z-weightedCenter.z;
+      ix+=w*((part.size.y**2+part.size.z**2)/12+dy*dy+dz*dz);
+      iy+=w*((part.size.x**2+part.size.z**2)/12+dx*dx+dz*dz);
+      iz+=w*((part.size.x**2+part.size.y**2)/12+dx*dx+dy*dy);
+    }
+    return {centerOfMassLocal:weightedCenter,inertiaLocal:new THREE.Vector3(Math.max(.12,ix),Math.max(.12,iy),Math.max(.12,iz)),massParts,massDistribution:parts.map(part=>({center:part.center.clone(),massShare:part.volume/Math.max(totalVolume,1e-6)})),supportHalfX:parts.reduce((v,a)=>Math.max(v,Math.abs(a.center.x)+a.size.x*.5),.08),supportHalfZ:parts.reduce((v,a)=>Math.max(v,Math.abs(a.center.z)+a.size.z*.5),.08)};
+  }
+
   async addProp(key,position,options={}) {
     const meta=PROP_LIBRARY.find(p=>p.key===key);
     if(!meta)throw new Error(`Unknown model: ${key}`);
@@ -277,21 +313,41 @@ export class WorldManager {
     if(finalBox.min.y<0&&!allowUnderGround){root.position.y-=finalBox.min.y;root.updateMatrixWorld(true);finalBox.setFromObject(root);}
     let finalSize=finalBox.getSize(new THREE.Vector3());
     if(!Number.isFinite(finalSize.x+finalSize.y+finalSize.z)||Math.max(finalSize.x,finalSize.y,finalSize.z)>18)throw new Error(`Модель ${key} слишком большая или имеет некорректные размеры`);
+    const physicsEnabled=options.physicsEnabled??false;
+    const minHorizontal=Math.max(.06,Math.min(finalSize.x,finalSize.z));
+    const unstableStanding=finalSize.y/minHorizontal>2.4;
+    let tipAxis=finalSize.x>=finalSize.z?'x':'z';
+    let tipSign=(Math.sin((safePosition.x*12.9898)+(safePosition.z*78.233)+(key.length*4.12))>=0)?1:-1;
+    const currentUp=new THREE.Vector3(0,1,0).applyQuaternion(root.quaternion);
+    const currentLean=Math.hypot(currentUp.x,currentUp.z);
+    if(physicsEnabled&&unstableStanding&&currentLean<.12){
+      // An exactly upright wall is a mathematical equilibrium, not a stable
+      // real-world placement. Add a tiny deterministic lean so gravity can tip it.
+      root.rotation[tipAxis]+=tipSign*.10;
+      root.updateMatrixWorld(true);finalBox.setFromObject(root);
+      if(finalBox.min.y<0&&!allowUnderGround){root.position.y-=finalBox.min.y;root.updateMatrixWorld(true);finalBox.setFromObject(root);}
+      finalSize=finalBox.getSize(new THREE.Vector3());
+    }
     const halfX=Math.max(.08,finalSize.x*.5),halfZ=Math.max(.08,finalSize.z*.5);
     root.position.x=THREE.MathUtils.clamp(root.position.x,-this.worldHalf+halfX+.2,this.worldHalf-halfX-.2);
     root.position.z=THREE.MathUtils.clamp(root.position.z,-this.worldHalf+halfZ+.2,this.worldHalf-halfZ-.2);
     root.updateMatrixWorld(true);finalBox.setFromObject(root);finalSize=finalBox.getSize(new THREE.Vector3());
-    const physicsEnabled=options.physicsEnabled??false;
-    const mass=THREE.MathUtils.clamp(Number(meta.mass)||Math.max(.2,finalSize.x*finalSize.y*finalSize.z*12),.2,500);
+    const properties=this.computeMassProperties(root,finalBox);
+    const mass=THREE.MathUtils.clamp(Number(meta.mass)||Math.max(.5,finalSize.x*finalSize.y*finalSize.z*12),.5,500);
+    const inertiaLocal=properties.inertiaLocal.multiplyScalar(mass);
+    const initialAngular=new THREE.Vector3();
+    if(physicsEnabled&&unstableStanding&&currentLean<.12)initialAngular[tipAxis]=tipSign*.16;
     root.userData={
       id:options.id||crypto.randomUUID?.()||`${Date.now()}_${Math.random()}`,kind:'prop',modelKey:key,label:meta.label,
-      physicsEnabled,frozen:options.frozen??false,velocity:new THREE.Vector3(),angularVelocity:new THREE.Vector3(),sleeping:false,
+      physicsEnabled,frozen:options.frozen??false,velocity:new THREE.Vector3(),angularVelocity:initialAngular,sleeping:false,
       halfX,halfZ,height:Math.max(.12,finalSize.y),bottomOffset:finalBox.min.y-root.position.y,
-      mass,seat:!!meta.seat,seatType:meta.seatType||null,seatTopY:meta.seat?THREE.MathUtils.clamp(finalSize.y*(meta.seatTopRatio||.72),.35,1.25):null,
+      mass,centerOfMassLocal:properties.centerOfMassLocal,inertiaLocal,massParts:properties.massParts,massDistribution:properties.massDistribution,
+      supportHalfX:properties.supportHalfX,supportHalfZ:properties.supportHalfZ,unstableStanding,
+      seat:!!meta.seat,seatType:meta.seatType||null,seatTopY:meta.seat?THREE.MathUtils.clamp(finalSize.y*(meta.seatTopRatio||.72),.35,1.25):null,
       groupId:options.groupId||null,spawnConfig:options.spawnConfig||null,spawnSourceId:options.spawnSourceId||null,isSpawner:!!options.spawnConfig,spawnTimer:0,
       targetScale:target,allowUnderGround
     };
-    const supportY=allowUnderGround?safePosition.y:Math.max(0,safePosition.y,this.getSupportHeightForBox(root.position.x,root.position.z,halfX,halfZ,root,safePosition.y+.55));
+    const supportY=allowUnderGround?safePosition.y:(options.supportFromProps===false?Math.max(0,safePosition.y):Math.max(0,safePosition.y,this.getSupportHeightForBox(root.position.x,root.position.z,halfX,halfZ,root,safePosition.y+.55)));
     root.position.y=supportY-(root.userData.bottomOffset||0)+(physicsEnabled&&!allowUnderGround ? .06 : 0);
     root.updateMatrixWorld(true);
     this.scene.add(root);this.props.push(root);return root;
@@ -300,9 +356,14 @@ export class WorldManager {
   registerClone(clone,key,options={}) {
     const id=crypto.randomUUID?.()||`${Date.now()}_${Math.random()}`;
     clone.updateMatrixWorld(true);const box=new THREE.Box3().setFromObject(clone);const size=box.getSize(new THREE.Vector3());
+    const properties=this.computeMassProperties(clone,box);
+    const cloneMass=THREE.MathUtils.clamp(Number(options.mass)||10,.5,500);
+    const cloneInertia=options.inertiaLocal??properties.inertiaLocal.multiplyScalar(cloneMass);
     clone.userData={...options,id,kind:'prop',modelKey:key,label:options.label||key,velocity:new THREE.Vector3(),angularVelocity:new THREE.Vector3(),sleeping:false,
       physicsEnabled:!!options.physicsEnabled,frozen:!!options.frozen,
-      halfX:options.halfX??Math.max(.08,size.x*.5),halfZ:options.halfZ??Math.max(.08,size.z*.5),height:options.height??Math.max(.12,size.y),bottomOffset:options.bottomOffset??(box.min.y-clone.position.y)};
+      halfX:options.halfX??Math.max(.08,size.x*.5),halfZ:options.halfZ??Math.max(.08,size.z*.5),height:options.height??Math.max(.12,size.y),
+      centerOfMassLocal:options.centerOfMassLocal??properties.centerOfMassLocal,inertiaLocal:cloneInertia,mass:cloneMass,massParts:options.massParts??properties.massParts,massDistribution:options.massDistribution??properties.massDistribution,
+      supportHalfX:options.supportHalfX??properties.supportHalfX,supportHalfZ:options.supportHalfZ??properties.supportHalfZ,unstableStanding:options.unstableStanding??(size.y/Math.max(.06,Math.min(size.x,size.z))>2.4),bottomOffset:options.bottomOffset??(box.min.y-clone.position.y)};
     this.scene.add(clone);this.props.push(clone);return clone;
   }
 
@@ -311,12 +372,14 @@ export class WorldManager {
 
   getPropBounds(obj,target=new THREE.Box3()) {
     obj.updateMatrixWorld(true);
-    const data=obj.userData||{},elements=obj.matrixWorld.elements,previous=data._boundsMatrix;
-    let changed=!previous;
-    if(previous){for(let i=0;i<16;i++){if(Math.abs(elements[i]-previous[i])>1e-6){changed=true;break;}}}
+    const data=obj.userData||{},elements=obj.matrixWorld.elements;
+    let previous=data._boundsMatrix,changed=!previous;
+    if(!previous){previous=data._boundsMatrix=new Float64Array(16);}
+    else {for(let i=0;i<16;i++){if(Math.abs(elements[i]-previous[i])>1e-6){changed=true;break;}}}
     if(changed||!data._boundsBox){
-      data._boundsBox=new THREE.Box3().setFromObject(obj);
-      data._boundsMatrix=Array.from(elements);
+      data._boundsBox||(data._boundsBox=new THREE.Box3());
+      data._boundsBox.setFromObject(obj);
+      for(let i=0;i<16;i++)previous[i]=elements[i];
     }
     return target.copy(data._boundsBox);
   }
@@ -351,6 +414,19 @@ export class WorldManager {
     return Math.max(0,support);
   }
 
+  getGroundSupportAt(x,z,radius=.34,maxTop=Infinity) {
+    let best=null,bestY=0;
+    for(const obj of this.props){
+      const d=obj.userData;if(!d||d.kind!=='prop'||d.held||d.ghost)continue;
+      const box=this.getPropBounds(obj,this._queryBox);
+      const cx=THREE.MathUtils.clamp(x,box.min.x,box.max.x),cz=THREE.MathUtils.clamp(z,box.min.z,box.max.z);
+      const dx=x-cx,dz=z-cz;
+      if(dx*dx+dz*dz>radius*radius*1.8)continue;
+      if(box.max.y<=maxTop+.08&&box.max.y>bestY){best=obj;bestY=box.max.y;}
+    }
+    return best;
+  }
+
   getCeilingHeightAt(x,z,radius,headMin,headMax) {
     let ceiling=Infinity;
     for(const obj of this.props){
@@ -371,7 +447,15 @@ export class WorldManager {
       if(obj===exclude)continue;
       const d=obj.userData;if(!d||d.kind!=='prop'||d.held||d.ghost)continue;
       const box=this.getPropBounds(obj,this._queryBox);
-      if(x+halfX<=box.min.x||x-halfX>=box.max.x||z+halfZ<=box.min.z||z-halfZ>=box.max.z)continue;
+      const overlapX=Math.max(0,Math.min(x+halfX,box.max.x)-Math.max(x-halfX,box.min.x));
+      const overlapZ=Math.max(0,Math.min(z+halfZ,box.max.z)-Math.max(z-halfZ,box.min.z));
+      const footprint=Math.max(.001,4*halfX*halfZ);
+      const coverage=(overlapX*overlapZ)/footprint;
+      // Ignore point/corner support: a prop needs a broad enough support patch.
+      // A plank on two separated supports still passes because each support is tested.
+      if(coverage<.24)continue;
+      const centerSupported=(x>=box.min.x-halfX*.12&&x<=box.max.x+halfX*.12&&z>=box.min.z-halfZ*.12&&z<=box.max.z+halfZ*.12);
+      if(!centerSupported)continue;
       if(box.max.y<=maxSupportY+.18&&box.max.y>support)support=box.max.y;
     }
     return support;
@@ -418,7 +502,7 @@ export class WorldManager {
   }
 
   setEnvironment(values={}) {
-    this.environment={...this.environment,...values};
+    this.environment={...this.environment,...values,pointLights:0,gravity:THREE.MathUtils.clamp(Number(values.gravity??this.environment.gravity??9.81),0,30)};
     const t=THREE.MathUtils.clamp(Number(this.environment.time??.35),0,1);
     const angle=t*Math.PI*2-Math.PI/2;
     const daylight=THREE.MathUtils.clamp(Math.sin(angle)*.85+.15,0,1);
@@ -430,22 +514,15 @@ export class WorldManager {
     this.sunLight.castShadow=!!this.renderer.shadowMap.enabled&&(this.environment.shadows??true);
     if(this.sunDisc){this.sunDisc.visible=!!this.environment.sunVisible&&this.mapKey!=='Moon';this.sunDisc.position.copy(this.sunLight.position).normalize().multiplyScalar(470);this.sunDisc.lookAt(this.camera.position);}
     if(this.environment.fog===false)this.scene.fog=null;else {const density=THREE.MathUtils.clamp(Number(this.environment.fogDensity??.55),0,1);const rain=this.weatherModeApplied==='rain';const near=Math.max(8,18+density*(rain?26:104));const far=Math.max(near+28,(rain?390:640)-density*(rain?230:420));if(!this.scene.fog)this.scene.fog=new THREE.Fog(this.fogColor,near,far);else{this.scene.fog.color.setHex(this.fogColor);this.scene.fog.near=near;this.scene.fog.far=far;}}
-    this.setPointLightCount(this.environment.pointLights??0);
+    this.setPointLightCount(0);
     if(this.cloudGroup)this.cloudGroup.visible=this.mapKey!=='Moon'&&this.environment.clouds!==false&&!this.qualityHideClouds;
     this.setWeather(this.environment.weatherMode||'auto');
   }
 
-  setPointLightCount(requested=0){
-    const coarse=matchMedia('(pointer: coarse)').matches;
-    const count=THREE.MathUtils.clamp(Math.floor(Number(requested)||0),0,coarse?8:32);
-    while(this.pointLightNodes.length<count){
-      const index=this.pointLightNodes.length;
-      const color=index%3===0?0xffc58b:index%3===1?0x9ed9ff:0xd6f0a7;
-      const light=new THREE.PointLight(color,1.15,34,2);light.position.set(((index%4)-1.5)*34,4.5,((Math.floor(index/4)%4)-1.5)*34);this.scene.add(light);
-      const bulb=new THREE.Mesh(new THREE.SphereGeometry(.13,8,6),new THREE.MeshBasicMaterial({color,toneMapped:false}));bulb.position.copy(light.position);this.scene.add(bulb);
-      this.pointLightNodes.push({light,bulb});
-    }
-    while(this.pointLightNodes.length>count){const node=this.pointLightNodes.pop();this.scene.remove(node.light,node.bulb);node.bulb.geometry.dispose();node.bulb.material.dispose();}
+  setPointLightCount(){
+    // Point fixtures/bulbs were removed: only the sun disc is visible in the sky.
+    while(this.pointLightNodes.length){const node=this.pointLightNodes.pop();this.scene.remove(node.light,node.bulb);node.bulb.geometry?.dispose?.();node.bulb.material?.dispose?.();node.light.dispose?.();}
+    this.environment.pointLights=0;
   }
 
   update(dt) {
@@ -491,7 +568,7 @@ export class WorldManager {
   }
 
   async restoreObjects(items=[]) {
-    for(const item of items){if(item.kind==='nexbot'||item.kind==='trigger')continue;try{await this.addProp(item.modelKey,{x:item.x,y:item.y,z:item.z},{id:item.id,rx:item.rx,ry:item.ry,rz:item.rz,scale:item.scale,physicsEnabled:item.physicsEnabled,frozen:item.frozen,groupId:item.groupId,spawnConfig:item.spawnConfig,spawnSourceId:item.spawnSourceId,allowUnderGround:item.allowUnderGround});}catch(e){console.warn('Skipped saved prop',item.modelKey,e);}}
+    for(const item of items){if(item.kind==='nexbot'||item.kind==='trigger'||item.kind==='logic-wire')continue;try{await this.addProp(item.modelKey,{x:item.x,y:item.y,z:item.z},{id:item.id,rx:item.rx,ry:item.ry,rz:item.rz,scale:item.scale,physicsEnabled:item.physicsEnabled,frozen:item.frozen,groupId:item.groupId,spawnConfig:item.spawnConfig,spawnSourceId:item.spawnSourceId,allowUnderGround:item.allowUnderGround,supportFromProps:false});}catch(e){console.warn('Skipped saved prop',item.modelKey,e);}}
   }
 
   serialize() {

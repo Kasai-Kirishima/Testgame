@@ -6,7 +6,7 @@ export const DEFAULT_BINDINGS = Object.freeze({
 
 
 export function shouldHandleWorldPointer(event){
-  if(!event||event.pointerType!=='mouse')return false;
+  if(!event||(event.pointerType&&event.pointerType!=='mouse')||!Number.isInteger(event.button))return false;
   const blocked='button,input,select,textarea,a,.overlay-panel,.modal-backdrop,.tool-dock,.dup-controls,.weapon-inventory,.weapon-hud,.health-widget,.stamina-widget,.mobile-controls,.mobile-combat,#open-spawn-btn';
   return !event.target?.closest?.(blocked);
 }
@@ -16,7 +16,7 @@ export class InputController {
     this.canvas=canvas; this.ui=ui; this.keys=new Set(); this.bindings={...DEFAULT_BINDINGS};
     this.moveX=0; this.moveZ=0; this.lookDX=0; this.lookDY=0;
     this.jumpQueued=false; this.crouch=false; this.sprint=false;
-    this.enabled=false; this.pointerLocked=false; this.joyPointer=null;this.crouchToggle=false;this.crouchToggled=false;
+    this.enabled=false; this.pointerLocked=false;this.pointerLockSuppressed=false; this.joyPointer=null;this.crouchToggle=false;this.crouchToggled=false;
     this.lookPointer=null; this.lookLast=null; this.rebindAction=null;
     this.onMenu=null; this.onPause=null; this.onUse=null; this.onConfirm=null;
     this.onFireStart=null; this.onFireStop=null; this.onAim=null; this.onAimToggle=null; this.onReload=null; this.onEquipWeapon=null; this.onEquipHands=null; this.onBlueprint=null;
@@ -75,7 +75,7 @@ export class InputController {
     document.addEventListener('pointerlockchange',()=>{this.pointerLocked=document.pointerLockElement===this.canvas;});
     const surface=document.getElementById('game-screen')||this.canvas;
     surface.addEventListener('click',e=>{
-      if(!this.enabled||this.isTouchDevice()||this.pointerLocked||!this.ui?.isGameActive())return;
+      if(!this.enabled||this.isTouchDevice()||this.pointerLocked||this.pointerLockSuppressed||!this.ui?.isGameActive())return;
       if(e.target.closest('button,input,select,.overlay-panel,.modal-backdrop,.tool-dock,.dup-controls'))return;
       this.canvas.requestPointerLock?.();
     });
@@ -130,6 +130,7 @@ export class InputController {
     const len=Math.hypot(x,z);
     return {x:len>1?x/len:x,z:len>1?z/len:z,sprint:this.sprint||this.keys.has(this.bindings.sprint),crouch:this.crouch||this.crouchToggled||(!this.crouchToggle&&this.keys.has(this.bindings.crouch))};
   }
+  setPointerLockSuppressed(value){this.pointerLockSuppressed=!!value;if(value&&document.pointerLockElement)document.exitPointerLock?.();}
   setEnabled(value){this.enabled=!!value;if(!this.enabled){if(document.pointerLockElement)document.exitPointerLock?.();this.clear();return;}try{this.canvas?.focus({preventScroll:true});}catch{try{this.canvas?.focus();}catch{}}}
   isTouchDevice(){return matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0;}
   clear(){this.keys.clear();this.moveX=this.moveZ=0;this.crouch=this.sprint=false;this.crouchToggled=false;this.byId('mobile-crouch')?.classList.toggle('active',false);this.jumpQueued=false;this.onFireStop?.();this.onAim?.(false);}

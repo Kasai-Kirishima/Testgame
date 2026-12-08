@@ -8,7 +8,7 @@ export class PlayerController {
     this.radius=.34;this.height=1.72;this.grounded=true;this.mass=78; // kg: player mass participates in pushing props
     this.walkSpeed=5.2;this.runSpeed=8.1;this.crouchSpeed=2.5;this.jumpPower=6.45;this.gravity=9.81;
     this.active=false;this.cameraDistance=5.2;this.cameraMode='first';this.lookSensitivity=1.15;
-    this.sitting=false;this.currentSeat=null;this.sitUp=new THREE.Vector3(0,1,0);this.sitForward=new THREE.Vector3(0,0,-1);this.aiming=false;this.defaultFov=camera.fov||75;this.recoilKick=0;
+    this.sitting=false;this.currentSeat=null;this.sitUp=new THREE.Vector3(0,1,0);this.sitForward=new THREE.Vector3(0,0,-1);this.seatBaseYaw=0;this.seatYawOffset=0;this.seatPitch=0;this.aiming=false;this.defaultFov=camera.fov||75;this.recoilKick=0;
     this.maxHealth=100;this.health=this.maxHealth;this.maxStamina=100;this.stamina=this.maxStamina;this.staminaDrain=30;this.staminaRegen=22;this.isSprinting=false;this.onStaminaChange=null;this._lastStaminaBucket=100;this.downed=false;this.fallPeakY=0;this.fallStartY=0;this.onHealthChange=null;this.onVoidRecovery=null;this.voidRecoveryCooldown=0;
     this.cameraTarget=new THREE.Vector3();this.cameraDirection=new THREE.Vector3();this.updateCamera();
   }
@@ -70,7 +70,13 @@ export class PlayerController {
       // Positive pitch points upward in this controller; recoil lifts the view.
       if(this.recoilKick>0){this.pitch+=this.recoilKick;this.recoilKick*=Math.exp(-dt*15);if(this.recoilKick<.0005)this.recoilKick=0;}
       this.pitch=THREE.MathUtils.clamp(this.pitch,-1.22,1.22);
-    }else{this.recoilKick=0;}
+    }else{
+      this.recoilKick=0;
+      const seatSensitivity=(this.input.isTouchDevice()?.0042:.00235)*this.lookSensitivity;
+      this.seatYawOffset=THREE.MathUtils.euclideanModulo(this.seatYawOffset-look.x*seatSensitivity+Math.PI,Math.PI*2)-Math.PI;
+      this.seatPitch=THREE.MathUtils.clamp(this.seatPitch-look.y*seatSensitivity,-.58,.58);
+      this.yaw=this.seatBaseYaw+this.seatYawOffset;
+    }
 
     if(!this.sitting){
       const movement=resolveMovementState(move,this.stamina,{walk:this.walkSpeed,run:this.runSpeed,crouch:this.crouchSpeed});
@@ -85,9 +91,11 @@ export class PlayerController {
       this.tryHorizontal(delta);
 
       const support=this.world.getGroundHeightAt(this.position.x,this.position.z,this.radius,this.position.y+.72);
+      const supportObject=this.world.getGroundSupportAt?.(this.position.x,this.position.z,this.radius,this.position.y+.72);
       if(this.grounded){
         if(support>=this.position.y-.56){
           this.position.y=support;
+          if(supportObject)this.applyStandingLoad(supportObject,dt);
           if(this.input.consumeJump()&&!move.crouch){this.velocityY=this.jumpPower;this.grounded=false;this.fallStartY=this.position.y;this.fallPeakY=this.position.y;}
         }else{
           this.grounded=false;this.fallStartY=this.position.y;this.fallPeakY=this.position.y;this.velocityY=0;
@@ -130,27 +138,56 @@ export class PlayerController {
       const blocker=this.world.getBlockingProp(candidate,this.radius,this.height);
       if(!blocker){this.position.copy(candidate);if(stepped){this.grounded=true;this.velocityY=0;this.fallStartY=candidate.y;this.fallPeakY=candidate.y;}return;}
       const data=blocker.userData;
-      // Dynamic props can be nudged by the player; frozen props remain solid.
+      // Player contact applies a bounded linear impulse and a small torque around
+      // the model's computed centre of mass. No arbitrary spin impulse is added.
       if(!data.frozen&&!data.held){
         data.physicsEnabled=true;data.velocity ||= new THREE.Vector3();data.angularVelocity ||= new THREE.Vector3();
-        const mass=Math.max(.2,data.mass||10),playerMass=this.mass||78;const impulseRatio=playerMass/(playerMass+mass);const push=Math.min(5.8,Math.abs(amount)*38*impulseRatio);
-        data.velocity[axis]+=Math.sign(amount)*push;data.sleeping=false;data._stableTimer=0;
-        const offX=this.position.x-blocker.position.x,offZ=this.position.z-blocker.position.z;
-        const tilt=Math.min(3.2,push*.72);
-        if(axis==='x')data.angularVelocity.z+=Math.sign(amount)*tilt*(offZ>=0?1:-1);
-        else data.angularVelocity.x-=Math.sign(amount)*tilt*(offX>=0?1:-1);
+        const mass=Math.max(.5,data.mass||10),playerMass=this.mass||78;
+        const impulse=Math.min(.46,Math.abs(amount)*5.2*(playerMass/(playerMass+mass)));
+        data.velocity[axis]+=Math.sign(amount)*impulse;data.velocity.clampLength?.(0,3.8);data.sleeping=false;data._stableTimer=0;
+        const comLocal=data.centerOfMassLocal?.clone?.()||new THREE.Vector3(0,(data.height||1)*.5,0);
+        const comWorld=blocker.localToWorld(comLocal);
+        const contact=new THREE.Vector3(this.position.x,this.position.y+.78,this.position.z);
+        const lever=contact.sub(comWorld);
+        const pushVector=new THREE.Vector3(axis==='x'?Math.sign(amount)*impulse*mass:0,0,axis==='z'?Math.sign(amount)*impulse*mass:0);
+        const torque=lever.cross(pushVector);
+        const inertia=data.inertiaLocal||new THREE.Vector3(mass,mass,mass);
+        const localTorque=torque.clone().applyQuaternion(blocker.quaternion.clone().invert());
+        const localDelta=new THREE.Vector3(localTorque.x/Math.max(.12,inertia.x),localTorque.y/Math.max(.12,inertia.y),localTorque.z/Math.max(.12,inertia.z)).multiplyScalar(.035).applyQuaternion(blocker.quaternion);
+        data.angularVelocity.add(localDelta).clampLength?.(0,.72);
       }
     };
     tryAxis('x',delta.x);
     tryAxis('z',delta.z);
   }
+  applyStandingLoad(object,dt){
+    const d=object?.userData;
+    if(!d?.physicsEnabled||d.frozen||d.held||d.sleeping===undefined)return;
+    const local=d.centerOfMassLocal?.clone?.()||new THREE.Vector3(0,(d.height||1)*.5,0);
+    const center=object.localToWorld(local);
+    const bounds=this.world.getPropBounds(object,new THREE.Box3());
+    const contact=new THREE.Vector3(this.position.x,bounds.max.y,this.position.z);
+    const lever=contact.sub(center);
+    const force=new THREE.Vector3(0,-this.mass*this.gravity*.20,0);
+    const torque=lever.cross(force);
+    const inertia=d.inertiaLocal||new THREE.Vector3(d.mass||10,d.mass||10,d.mass||10);
+    const localTorque=torque.applyQuaternion(object.quaternion.clone().invert());
+    const delta=new THREE.Vector3(localTorque.x/Math.max(.12,inertia.x),localTorque.y/Math.max(.12,inertia.y),localTorque.z/Math.max(.12,inertia.z)).multiplyScalar(dt).applyQuaternion(object.quaternion);
+    d.angularVelocity ||= new THREE.Vector3();
+    d.angularVelocity.add(delta).clampLength?.(0,.95);
+    d.sleeping=false;d._stableTimer=0;
+  }
+
   updateCamera(){
     if(this.sitting&&this.currentSeat){
       this.applySeatedPose();
       const eye=this.cameraTarget.copy(this.position).addScaledVector(this.sitUp,1.08);
       this.camera.position.copy(eye);
       this.camera.up.copy(this.sitUp);
-      this.camera.lookAt(eye.clone().addScaledVector(this.sitForward,12));
+      const seatedDirection=this.sitForward.clone().applyAxisAngle(this.sitUp,this.seatYawOffset);
+      const seatedRight=new THREE.Vector3().crossVectors(seatedDirection,this.sitUp).normalize();
+      seatedDirection.applyAxisAngle(seatedRight,this.seatPitch).normalize();
+      this.camera.lookAt(eye.clone().addScaledVector(seatedDirection,12));
     }else{
       const eyeHeight=this.height<1.3?1.08:1.58;
       const eye=this.cameraTarget.set(this.position.x,this.position.y+eyeHeight,this.position.z);
@@ -182,7 +219,7 @@ export class PlayerController {
     if(!frame){this.sitting=false;this.currentSeat=null;return false;}
     this.sitUp.copy(frame.normal);this.sitForward.copy(frame.forward);
     this.position.copy(frame.point).addScaledVector(frame.normal,-.34);
-    this.yaw=Math.atan2(-frame.forward.x,-frame.forward.z);this.pitch=0;this.recoilKick=0;this.aiming=false;
+    this.yaw=Math.atan2(-frame.forward.x,-frame.forward.z);this.seatBaseYaw=this.yaw;this.seatYawOffset=0;this.seatPitch=0;this.pitch=0;this.recoilKick=0;this.aiming=false;
     this.velocityY=0;this.grounded=true;this.updateCamera();return true;
   }
   stand(){

@@ -21,14 +21,14 @@ export class PlayerAvatar {
     // Arms are built as continuous sleeves from the lower screen edge to the item grip.
     // The elbow ends remain below the camera frame so no detached sleeve caps are visible.
     const sleeve=this.material(0x66765a),skin=this.material(0xc39a7a);
-    for(const mat of [sleeve,skin]){mat.depthTest=true;mat.depthWrite=true;mat.transparent=false;mat.opacity=1;mat.side=THREE.DoubleSide;mat.toneMapped=false;}
-    this.fpRig.position.set(0,0,0);this.fpRig.frustumCulled=false;this.fpRig.renderOrder=0;
+    for(const mat of [sleeve,skin]){mat.depthTest=false;mat.depthWrite=false;mat.transparent=false;mat.opacity=1;mat.side=THREE.DoubleSide;mat.toneMapped=false;}
+    this.fpRig.position.set(0,0,0);this.fpRig.frustumCulled=false;this.fpRig.renderOrder=3000;
     const makeArm=(name)=>{
       const group=new THREE.Group();group.name=name;this.fpRig.add(group);
       const forearm=new THREE.Mesh(new THREE.CylinderGeometry(.132,.142,1,16,1,false),sleeve);
-      forearm.castShadow=false;forearm.receiveShadow=false;forearm.frustumCulled=false;forearm.renderOrder=0;group.add(forearm);
-      const hand=new THREE.Mesh(new THREE.SphereGeometry(.122,16,12),skin);hand.scale.set(1,.82,1.18);hand.castShadow=false;hand.frustumCulled=false;hand.renderOrder=0;group.add(hand);
-      const thumb=new THREE.Mesh(new THREE.CapsuleGeometry(.031,.075,3,7),skin);thumb.position.set(.038,-.005,-.018);thumb.rotation.z=-.72;thumb.frustumCulled=false;thumb.renderOrder=0;group.add(thumb);
+      forearm.castShadow=false;forearm.receiveShadow=false;forearm.frustumCulled=false;forearm.renderOrder=3000;group.add(forearm);
+      const hand=new THREE.Mesh(new THREE.SphereGeometry(.122,16,12),skin);hand.scale.set(1,.82,1.18);hand.castShadow=false;hand.frustumCulled=false;hand.renderOrder=3000;group.add(hand);
+      const thumb=new THREE.Mesh(new THREE.CapsuleGeometry(.031,.075,3,7),skin);thumb.position.set(.038,-.005,-.018);thumb.rotation.z=-.72;thumb.frustumCulled=false;thumb.renderOrder=3000;group.add(thumb);
       group.userData.parts={forearm,hand,thumb};
       return group;
     };
@@ -72,7 +72,7 @@ export class PlayerAvatar {
     const size=box.getSize(new THREE.Vector3());const center=box.getCenter(new THREE.Vector3());
     model.position.sub(center);item.add(model);
     const max=Math.max(size.x,size.y,size.z,.001);item.scale.setScalar(maxSize/max);
-    item.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;o.frustumCulled=false;o.renderOrder=0;o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();const mats=Array.isArray(o.material)?o.material:[o.material];for(const mat of mats){mat.depthTest=true;mat.depthWrite=true;mat.transparent=false;mat.opacity=1;mat.alphaTest=0;mat.toneMapped=false;if(mat.map)mat.map.colorSpace=THREE.SRGBColorSpace;}}});
+    item.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;o.frustumCulled=false;o.renderOrder=3000;o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();const mats=Array.isArray(o.material)?o.material:[o.material];for(const mat of mats){mat.depthTest=false;mat.depthWrite=false;mat.transparent=false;mat.opacity=1;mat.alphaTest=0;mat.toneMapped=false;if(mat.map)mat.map.colorSpace=THREE.SRGBColorSpace;}}});
     return item;
   }
   async loadHeldItems(){

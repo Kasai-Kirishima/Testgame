@@ -8,7 +8,7 @@ export class ToolSystem {
     this.world=world;this.camera=camera;this.player=player;this.ui=ui;this.raycaster=new THREE.Raycaster();this.center=new THREE.Vector2(0,0);
     this.mode='blueprint';this.activeBlueprintAction='move';this.groupSelection=new Set();this.selectionHelpers=new Map();
     this.held=null;this.heldMembers=[];this.heldPhysicsState=null;this.holdDistance=3.2;this.heldRotationOffset=new THREE.Vector3();this.heldVerticalOffset=0;
-    this.ghost=null;this.ghosts=[];this.duplicateSource=null;this.duplicateSources=[];this.duplicateDistance=3.5;this.duplicateAxis='free';this.lastDuplicateOffset=null;this.duplicateRelative=false;
+    this.ghost=null;this.ghosts=[];this.duplicateSource=null;this.duplicateSources=[];this.duplicateDistance=1.6;this.duplicateAxis='free';this.lastDuplicateOffset=null;this.duplicateRelative=false;
     this.lastTarget=null;this.maxCarryMass=320;this.handCarryMass=40;this.handMaxDimension=1.35;this.lastHeldPosition=null;this.noclipMode=false;this._heldBox=new THREE.Box3();this._otherBox=new THREE.Box3();
   }
   setMode(){this.mode='blueprint';this.ui?.setToolName('Чертёж');this.ui?.setNoclipState(this.noclipMode);this.ui?.setToolDockVisible(true);this.setBlueprintAction(this.activeBlueprintAction);}
@@ -95,7 +95,7 @@ export class ToolSystem {
   throwHeld(){
     if(!this.held){this.ui?.toast('Сначала возьми предмет');return false;}
     const direction=this.camera.getWorldDirection(new THREE.Vector3()).normalize();
-    for(const item of this.heldMembers){const data=item.object.userData;data.held=false;data.physicsEnabled=true;data.frozen=false;data.sleeping=false;data.velocity||=new THREE.Vector3();data.angularVelocity||=new THREE.Vector3();data.velocity.copy(direction).multiplyScalar(8.2);data.velocity.y+=2.1;data.angularVelocity.set((Math.random()-.5)*3.2,(Math.random()-.5)*2.2,(Math.random()-.5)*3.2);}
+    for(const item of this.heldMembers){const data=item.object.userData;data.held=false;data.physicsEnabled=true;data.frozen=false;data.sleeping=false;data.velocity||=new THREE.Vector3();data.angularVelocity||=new THREE.Vector3();data.velocity.copy(direction).multiplyScalar(2.25);data.velocity.y+=.12;data.velocity.clampLength(0,3.6);data.angularVelocity.set((Math.random()-.5)*.16,0,(Math.random()-.5)*.16);data.angularVelocity.clampLength(0,.16);}
     this.held=null;this.heldMembers=[];this.heldPhysicsState=null;this.lastHeldPosition=null;this.heldRotationOffset.set(0,0,0);this.heldVerticalOffset=0;this.ui?.setHeldState(false);this.ui?.updateToolDockState(true);return true;
   }
   togglePhysics(){
@@ -107,7 +107,7 @@ export class ToolSystem {
   remove(){const target=this.getTarget();if(!target){this.ui?.toast('Объект не выбран');return;}this.removeTargetGroup(target.root);}
   startDuplicate(source=null,automatic=false){
     if(this.ghost)this.cancelDuplicate();const target=source||this.getTarget()?.root;if(!target){this.ui?.toast('Наведись на объект для копирования');return false;}
-    this.duplicateSources=this.getGroupMembers(target);this.duplicateSource=target;this.duplicateDistance=this.duplicateDistance||3.5;this.duplicateAxis='free';this.duplicateRelative=!!(automatic&&this.lastDuplicateOffset);this.ghosts=[];
+    this.duplicateSources=this.getGroupMembers(target);this.duplicateSource=target;this.duplicateDistance=this.duplicateDistance||1.6;this.duplicateAxis='free';this.duplicateRelative=!!(automatic&&this.lastDuplicateOffset);this.ghosts=[];
     const anchor=target.position;
     for(const original of this.duplicateSources){const ghost=this.makeGhost(original);ghost.position.copy(anchor).add(original.position.clone().sub(anchor));if(this.duplicateRelative&&this.lastDuplicateOffset)ghost.position.add(this.lastDuplicateOffset);this.world.scene.add(ghost);this.ghosts.push(ghost);}
     this.ghost=this.ghosts[0]||null;this.ui?.setDuplicateControls(true);this.ui?.setDuplicateDistance(this.duplicateDistance);this.ui?.toast(automatic?'Копия создана. Можно ставить следующую':'Выбери положение копии');return true;
@@ -117,11 +117,11 @@ export class ToolSystem {
     ghost.traverse(node=>{if(!node.isMesh)return;const ghostMat=()=>new THREE.MeshStandardMaterial({color:0x9bd65e,emissive:0x365b19,emissiveIntensity:.22,transparent:true,opacity:.34,depthWrite:false,roughness:.65,metalness:.05,side:THREE.DoubleSide});node.material=Array.isArray(node.material)?node.material.map(ghostMat):ghostMat();node.castShadow=false;node.receiveShadow=false;});return ghost;
   }
   setDuplicateAxis(axis){this.duplicateAxis=axis;this.ui?.setDuplicateAxis(axis);}
-  setDuplicateDistance(value){this.duplicateDistance=THREE.MathUtils.clamp(Number(value)||3.5,1,18);if(this.duplicateRelative&&this.lastDuplicateOffset)this.lastDuplicateOffset.normalize().multiplyScalar(this.duplicateDistance);this.ui?.setDuplicateDistance(this.duplicateDistance);}
-  updateDuplicateDistance(delta){this.duplicateDistance=THREE.MathUtils.clamp(this.duplicateDistance+delta,1,18);}
+  setDuplicateDistance(value){this.duplicateDistance=THREE.MathUtils.clamp(Number(value)||1.6,.4,10);if(this.duplicateRelative&&this.lastDuplicateOffset)this.lastDuplicateOffset.normalize().multiplyScalar(this.duplicateDistance);this.ui?.setDuplicateDistance(this.duplicateDistance);}
+  updateDuplicateDistance(delta){this.duplicateDistance=THREE.MathUtils.clamp(this.duplicateDistance+delta,.4,10);}
   confirmDuplicate(){
     if(!this.ghosts.length||!this.duplicateSources.length)return false;
-    const source=this.duplicateSource,anchorPos=source.position.clone(),position=this.ghost.position.clone();this.lastDuplicateOffset=position.clone().sub(anchorPos);this.duplicateDistance=Math.max(1,this.lastDuplicateOffset.length());
+    const source=this.duplicateSource,anchorPos=source.position.clone(),position=this.ghost.position.clone();this.lastDuplicateOffset=position.clone().sub(anchorPos);this.duplicateDistance=THREE.MathUtils.clamp(this.lastDuplicateOffset.length(),.4,10);
     const groupId=this.duplicateSources.length>1?(globalThis.crypto?.randomUUID?.()||`group_${Date.now()}`):null;const created=[];
     this.duplicateSources.forEach((original,index)=>{
       const offset=original.position.clone().sub(anchorPos),clone=original.clone(true),newPos=position.clone().add(offset);clone.position.copy(newPos);clone.rotation.copy(original.rotation);
@@ -160,6 +160,6 @@ export class ToolSystem {
     if(this.ghosts.length&&this.duplicateSource){const sourcePos=this.duplicateSource.position;let desired;if(this.duplicateRelative&&this.lastDuplicateOffset)desired=sourcePos.clone().add(this.lastDuplicateOffset);else{desired=this.camera.position.clone().addScaledVector(forward,this.duplicateDistance);desired.y=Math.max(0,desired.y-(this.ghost.userData.height||1)*.5);}if(this.duplicateAxis==='x'){desired.y=sourcePos.y;desired.z=sourcePos.z;}if(this.duplicateAxis==='y'){desired.x=sourcePos.x;desired.z=sourcePos.z;}if(this.duplicateAxis==='z'){desired.x=sourcePos.x;desired.y=sourcePos.y;}desired.y=Math.max(0,desired.y);const delta=desired.clone().sub(this.ghost.position);this.ghost.position.lerp(desired,.45);for(let i=1;i<this.ghosts.length;i++)this.ghosts[i].position.lerp(this.ghost.position.clone().add(this.duplicateSources[i].position.clone().sub(sourcePos)),.45);}
     for(const [root,helper] of this.selectionHelpers)if(root.parent)helper.update();
   }
-  handleWheel(delta){if(this.held)this.holdDistance=THREE.MathUtils.clamp(this.holdDistance-delta*.002,1.3,9);else if(this.ghosts.length){if(this.duplicateRelative&&this.lastDuplicateOffset){const length=THREE.MathUtils.clamp(this.lastDuplicateOffset.length()-delta*.006,1,18);this.lastDuplicateOffset.normalize().multiplyScalar(length);this.duplicateDistance=length;}else this.updateDuplicateDistance(-delta*.006);}}
+  handleWheel(delta){if(this.held)this.holdDistance=THREE.MathUtils.clamp(this.holdDistance-delta*.002,1.3,9);else if(this.ghosts.length){if(this.duplicateRelative&&this.lastDuplicateOffset){const length=THREE.MathUtils.clamp(this.lastDuplicateOffset.length()-delta*.004,.4,10);this.lastDuplicateOffset.normalize().multiplyScalar(length);this.duplicateDistance=length;}else this.updateDuplicateDistance(-delta*.004);}}
   getTargetInfo(){const t=this.getTarget();return t?{label:t.root.userData.label,key:t.root.userData.modelKey,physicsEnabled:t.root.userData.physicsEnabled}:null;}
 }

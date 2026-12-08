@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { APP, PROP_LIBRARY } from '../config.js';
 
 export class UIManager {
-  constructor(saveSystem){this.saves=saveSystem;this.callbacks={};this.settings=this.saves.getSettings(APP.defaultSettings);if(!this.settings._fpsHudMigrated){this.settings.showFPS=true;this.settings._fpsHudMigrated=true;this.saves.saveSettings(this.settings);}this.profile=this.saves.getProfile();this.activeScreen='main-menu';this.spawnTab='props';this.spawnCategory='Все';this.activeToolPanel='blueprint';this.selectedProp='Bocka';this.selectedMap='FlatGrass';this.blueprintAction='move';this.blueprintSelectionCount=0;this.avatarBusy=false;this.avatarLoadToken=0;this.toastTimer=null;this.hitMarkerTimer=null;this.previewRenderer=null;this.previewScene=null;this.previewCamera=null;this.previewGroup=null;this.previewSurface=null;this.previewRequest=0;this.previewQueue=[];this.previewPending=new Map();this.previewBusy=false;this.previewImageCache=new Map();this.propPreviewObserver=null;this.bindBase();document.querySelectorAll('.health-widget').forEach((el,i)=>{if(i>0)el.remove();});this.syncProfile();this.syncSettings();this.setVersionLabel();this.setKeyBindings(this.settings.keyBindings||{});}
+  constructor(saveSystem){this.saves=saveSystem;this.callbacks={};this.settings=this.saves.getSettings(APP.defaultSettings);if(!this.settings._physicsSpawnMigrated){this.settings.physicsOnSpawn=true;this.settings._physicsSpawnMigrated=true;this.saves.saveSettings(this.settings);}if(!this.settings._fpsHudMigrated){this.settings.showFPS=true;this.settings._fpsHudMigrated=true;this.saves.saveSettings(this.settings);}this.profile=this.saves.getProfile();this.activeScreen='main-menu';this.spawnTab='props';this.spawnCategory='Все';this.activeToolPanel='blueprint';this.selectedProp='Bocka';this.selectedMap='FlatGrass';this.blueprintAction='move';this.blueprintSelectionCount=0;this.avatarBusy=false;this.avatarLoadToken=0;this.toastTimer=null;this.hitMarkerTimer=null;this.previewRenderer=null;this.previewScene=null;this.previewCamera=null;this.previewGroup=null;this.previewSurface=null;this.previewRequest=0;this.previewQueue=[];this.previewPending=new Map();this.previewBusy=false;this.previewImageCache=new Map();this.propPreviewObserver=null;this.bindBase();document.querySelectorAll('.health-widget').forEach((el,i)=>{if(i>0)el.remove();});this.syncProfile();this.syncSettings();this.setVersionLabel();this.setKeyBindings(this.settings.keyBindings||{});}
   setCallbacks(callbacks){this.callbacks=callbacks;}
   byId(id){return document.getElementById(id);}
   showScreen(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));this.byId(id)?.classList.add('active');this.activeScreen=id;}
@@ -43,7 +43,7 @@ export class UIManager {
     this.byId('tool-dock').classList.toggle('hidden',!this.toolDockEnabled||spawnOpen||pauseOpen);
   }
   setDuplicateControls(v){this.byId('dup-controls').classList.toggle('hidden',!v);this.syncToolDock();}
-  setDuplicateDistance(value){this.byId('dup-distance').value=String(value);this.byId('dup-distance-value').textContent=`${Number(value).toFixed(1)} м`;}
+  setDuplicateDistance(value){this.byId('dup-distance').value=String(value);this.byId('dup-distance-value').textContent=`${Number(value).toFixed(2)} м`;}
   setDuplicateAxis(axis){this.byId('dup-controls').querySelectorAll('[data-axis]').forEach(b=>b.classList.toggle('active',b.dataset.axis===axis));}
   updateToolDockState(physicsEnabled){const button=this.byId('tool-freeze');if(!button)return;const label=physicsEnabled?'Заморозить':'Включить физику';button.title=label;button.setAttribute('aria-label',label);button.classList.toggle('active',!!physicsEnabled);}
   setNoclipState(value){const button=this.byId('tool-noclip');if(!button)return;button.classList.toggle('active',!!value);button.setAttribute('aria-pressed',String(!!value));button.title=value?'Выключить режим без коллизии':'Включить режим без коллизии';button.setAttribute('aria-label',button.title);}
@@ -78,7 +78,7 @@ export class UIManager {
   isAimActive(){return !this.byId('aim-overlay')?.classList.contains('hidden');}
   showHitMarker(){const cross=this.byId('crosshair');if(!cross)return;cross.classList.add('hit');clearTimeout(this.hitMarkerTimer);this.hitMarkerTimer=setTimeout(()=>cross.classList.remove('hit'),130);}
 
-  setFps(fps){this.byId('fps-readout').textContent=`FPS: ${fps} / 300`;this.byId('fps-readout').classList.toggle('hidden',!this.settings.showFPS);}
+  setFps(fps){this.byId('fps-readout').textContent=`FPS: ${fps}`;this.byId('fps-readout').classList.toggle('hidden',!this.settings.showFPS);}
   setStats({objects=0,map='FlatGrass',nexbots=0}){this.byId('stats-readout').innerHTML=`Объекты: ${objects}<br>Персонажи: ${nexbots}`;this.byId('stats-readout').classList.toggle('hidden',!this.settings.showStats);}
 
   bindBase(){
@@ -326,9 +326,9 @@ export class UIManager {
     }else if(tab==='tools'){
       root.innerHTML=`<div class="tools-layout">
         <nav class="tools-rail" aria-label="Инструменты">
-          <button data-tool-panel="blueprint" class="${this.activeToolPanel==='blueprint'?'active':''}">▤<span>Чертёж</span></button>
-          <button data-tool-panel="spawner" class="${this.activeToolPanel==='spawner'?'active':''}">▦<span>Спавнер</span></button>
-          <button data-tool-panel="trigger" class="${this.activeToolPanel==='trigger'?'active':''}">◎<span>Триггер</span></button>
+          <button data-tool-panel="blueprint" class="${this.activeToolPanel==='blueprint'?'active':''}"><i class="tool-rail-icon blueprint-icon">▤</i><span>Чертёж</span></button>
+          <button data-tool-panel="spawner" class="${this.activeToolPanel==='spawner'?'active':''}"><i class="tool-rail-icon spawner-icon">▦</i><span>Спавнер</span></button>
+          <button data-tool-panel="trigger" class="${this.activeToolPanel==='trigger'?'active':''}"><i class="tool-rail-icon trigger-icon">◎</i><span>Триггер</span></button>
         </nav>
         <div id="tool-config" class="tool-config"></div>
       </div>`;
@@ -339,7 +339,8 @@ export class UIManager {
         <label>Время суток <output id="time-label">08:30</output><input id="world-time" type="range" min="0" max="24" step="0.05" value="8.5"></label>
         <label>Длительность суток <output id="day-length-value">25 мин</output><input id="day-length" type="range" min="5" max="120" step="5" value="25"></label>
         <label class="check-row"><span>Показывать солнце</span><input id="world-sun" type="checkbox"></label>
-        <label>Количество точечных источников света <output id="world-points-value">0</output><input id="world-points" type="range" min="0" max="32" step="1" value="0"></label>
+        <label>Сила притяжения <output id="world-gravity-value">9.8 м/с²</output><input id="world-gravity" type="range" min="0" max="30" step="0.1" value="9.8"></label>
+        
         <label class="check-row"><span>Туман</span><input id="world-fog" type="checkbox" checked></label>
         <label>Плотность тумана <output id="fog-density-value">55%</output><input id="fog-density" type="range" min="0" max="100" step="1" value="55"></label>
         <label class="check-row"><span>Облака</span><input id="world-clouds" type="checkbox" checked></label>
@@ -348,9 +349,8 @@ export class UIManager {
         <button class="outline-btn" data-world-apply="1">Применить</button>
       </div>`;
       const env=this.callbacks.getEnvironment?.()||{};
-      const pointsSlider=this.byId('world-points');if(pointsSlider&&matchMedia('(pointer: coarse)').matches)pointsSlider.max='8';
       this.byId('day-cycle').checked=env.dayCycle??true;this.byId('world-time').value=String((env.time??.35)*24);this.byId('day-length').value=String(env.dayLengthMinutes??25);this.byId('day-length-value').textContent=`${env.dayLengthMinutes??25} мин`;
-      this.byId('world-sun').checked=!!env.sunVisible;this.byId('world-points').value=String(env.pointLights??0);
+      this.byId('world-sun').checked=!!env.sunVisible;if(this.byId('world-gravity'))this.byId('world-gravity').value=String(env.gravity??9.81);if(this.byId('world-gravity-value'))this.byId('world-gravity-value').textContent=`${Number(env.gravity??9.81).toFixed(1)} м/с²`;
       this.byId('world-fog').checked=env.fog??true;this.byId('fog-density').value=String(Math.round((env.fogDensity??.55)*100));
       this.byId('world-physics').checked=!!this.settings.physicsOnSpawn;this.byId('world-clouds').checked=env.clouds??true;this.byId('world-weather').value=env.weatherMode||'auto';this.updateTimeLabel();
     }
@@ -377,10 +377,14 @@ export class UIManager {
       target.innerHTML=`<section class="tool-section"><div class="spawn-section-title">ТРИГГЕРНАЯ ЗОНА</div><div class="spawn-form">
         <div class="logic-size-grid"><label>Ширина X, м<input id="trigger-width" type="number" min="0.5" max="60" step="0.5" value="4"></label><label>Высота Y, м<input id="trigger-height" type="number" min="0.5" max="40" step="0.5" value="3"></label><label>Глубина Z, м<input id="trigger-depth" type="number" min="0.5" max="60" step="0.5" value="4"></label></div>
         <label>Реагирует на<select id="trigger-react"><option value="player">Игрока</option><option value="nexbots">Нексботов</option><option value="props">Предметы</option><option value="all">Всех</option></select></label>
-        <label>Тип зоны<select id="trigger-effect"><option value="damage">Постепенный урон</option><option value="kill">Зона уничтожения</option></select></label>
-        <label>Урон в секунду<input id="trigger-damage" type="number" min="1" max="250" step="1" value="12"></label>
+        <label>Тип зоны<select id="trigger-effect"><option value="damage">Постепенный урон</option><option value="kill">Зона уничтожения</option><option value="signal">Только сигнал · без урона</option></select></label>
+        <label id="trigger-damage-row">Урон в секунду<input id="trigger-damage" type="number" min="1" max="250" step="1" value="12"></label>
+        <label class="check-label">Выход сигнала<input id="trigger-signal" type="checkbox" checked></label>
+        <label>Сигнал<select id="trigger-signal-mode"><option value="onEnter">Один импульс при входе</option><option value="whileInside">Пока объект внутри</option></select></label>
+        <label>Интервал сигнала, сек<input id="trigger-signal-interval" type="number" min="0.25" max="10" step="0.25" value="1"></label>
         <button class="primary-btn" data-create-trigger="1">Создать триггерную зону</button>
-      </div><div class="spawn-note">Зона создаётся перед игроком. Её можно настроить до размещения.</div></section>`;
+        <button class="outline-btn" data-start-wire="1">⌁ Соединить с спавнером</button>
+      </div><div class="spawn-note">Сигнал можно отправлять одновременно с уроном или зоной уничтожения. Создай триггер, создай спавнер, затем нажми «Соединить»: в мире выбери зону и спавнер. Световой импульс по проводу запускает спавнер.</div></section>`;
     }else{
       target.innerHTML=`<section class="tool-section"><div class="spawn-section-title">СПАВНЕР ОБЪЕКТОВ</div><div class="spawn-form">
         <div class="spawn-note">Новый металлический корпус с сигнальным свечением и маркировкой — не деревянный ящик.</div>
@@ -388,6 +392,7 @@ export class UIManager {
         <label class="spawner-prop-field">Предмет<select id="spawner-model">${modelOptions}</select></label>
         <label class="spawner-nexbot-field hidden">Имя нексбота<input id="spawner-nexbot-name" type="text" maxlength="24" value="Нексбот"></label>
         <label class="spawner-nexbot-field hidden">Поведение нексбота<select id="spawner-nexbot-mode"><option value="stand">Стоит</option><option value="wander">Блуждает</option><option value="follow">Следует за игроком</option></select></label>
+        <label>Запуск<select id="spawner-activation"><option value="timer">По таймеру</option><option value="signal">По сигналу провода</option><option value="both">Таймер + сигнал</option></select></label>
         <label>Интервал, секунд<input id="spawner-interval" type="number" min="1" max="120" step="1" value="5"></label>
         <label>Максимум одновременно<input id="spawner-limit" type="number" min="1" max="50" step="1" value="5"></label>
         <label>Дистанция появления<input id="spawner-offset" type="number" min="1" max="10" step="0.5" value="2.5"></label>
@@ -518,15 +523,17 @@ export class UIManager {
     if(e.target.closest('[data-blueprint-commit=\"group\"]')){this.callbacks.onBlueprintCommit?.('group');return;}
     if(e.target.closest('[data-blueprint-commit=\"clear\"]')){this.callbacks.onBlueprintCommit?.('clear');return;}
     if(e.target.closest('[data-blueprint-freeze]')){this.callbacks.onToolAction?.('freeze');return;}
-    if(e.target.closest('[data-create-trigger]')){const values={width:Number(this.byId('trigger-width').value),height:Number(this.byId('trigger-height').value),depth:Number(this.byId('trigger-depth').value),reactTo:this.byId('trigger-react').value,effect:this.byId('trigger-effect').value,damagePerSecond:Number(this.byId('trigger-damage').value)};this.callbacks.onCreateTrigger?.(values);return;}
-    if(e.target.closest('[data-create-spawner]')){const values={type:this.byId('spawner-type').value,modelKey:this.byId('spawner-model').value,name:this.byId('spawner-nexbot-name').value,mode:this.byId('spawner-nexbot-mode').value,interval:Number(this.byId('spawner-interval').value),maxAlive:Number(this.byId('spawner-limit').value),offset:Number(this.byId('spawner-offset').value)};this.callbacks.onCreateSpawner?.(values);return;}
+    if(e.target.closest('[data-start-wire]')){this.callbacks.onWireStart?.();this.setSpawnOpen(false);return;}
+    if(e.target.closest('[data-create-trigger]')){const values={width:Number(this.byId('trigger-width').value),height:Number(this.byId('trigger-height').value),depth:Number(this.byId('trigger-depth').value),reactTo:this.byId('trigger-react').value,effect:this.byId('trigger-effect').value,damagePerSecond:Number(this.byId('trigger-damage').value),signalEnabled:this.byId('trigger-signal').checked,signalMode:this.byId('trigger-signal-mode').value,signalInterval:Number(this.byId('trigger-signal-interval').value)};this.callbacks.onCreateTrigger?.(values);return;}
+    if(e.target.closest('[data-create-spawner]')){const values={type:this.byId('spawner-type').value,modelKey:this.byId('spawner-model').value,name:this.byId('spawner-nexbot-name').value,mode:this.byId('spawner-nexbot-mode').value,interval:Number(this.byId('spawner-interval').value),maxAlive:Number(this.byId('spawner-limit').value),offset:Number(this.byId('spawner-offset').value),activation:this.byId('spawner-activation').value};this.callbacks.onCreateSpawner?.(values);return;}
     if(e.target.closest('[data-add-nexbot]')){this.createNexbotFromForm();return;}
     if(e.target.closest('[data-world-apply]')){this.applyWorldSettings();return;}
   }
   handleSpawnChange(e){
     if(e.target.id==='spawner-type'){document.querySelectorAll('.spawner-prop-field').forEach(el=>el.classList.toggle('hidden',e.target.value!=='prop'));document.querySelectorAll('.spawner-nexbot-field').forEach(el=>el.classList.toggle('hidden',e.target.value!=='nexbot'));}
+    if(e.target.id==='trigger-effect'){const row=this.byId('trigger-damage-row');if(row)row.classList.toggle('hidden',e.target.value!=='damage');const signal=this.byId('trigger-signal');if(signal&&e.target.value==='signal'){signal.checked=true;signal.disabled=true;}else if(signal){signal.disabled=false;}}
     if(e.target.id==='world-time')this.updateTimeLabel();
-    if(e.target.id==='world-points'){const out=this.byId('world-points-value');if(out)out.textContent=e.target.value;}
+    if(e.target.id==='world-gravity'){const out=this.byId('world-gravity-value');if(out)out.textContent=`${Number(e.target.value).toFixed(1)} м/с²`;}
     if(e.target.id==='day-length'){const out=this.byId('day-length-value');if(out)out.textContent=`${e.target.value} мин`;}
     if(e.target.id==='fog-density'){const out=this.byId('fog-density-value');if(out)out.textContent=`${e.target.value}%`;}
     if(e.target.id==='nexbot-hp'){const out=this.byId('nexbot-hp-value');if(out)out.textContent=`${e.target.value} HP`;}
@@ -535,14 +542,14 @@ export class UIManager {
   }
   handleWorldInput(e){
     if(e.target.id==='world-time')this.updateTimeLabel();
-    if(e.target.id==='world-points'){const out=this.byId('world-points-value');if(out)out.textContent=e.target.value;}
+    if(e.target.id==='world-gravity'){const out=this.byId('world-gravity-value');if(out)out.textContent=`${Number(e.target.value).toFixed(1)} м/с²`;}
     if(e.target.id==='day-length'){const out=this.byId('day-length-value');if(out)out.textContent=`${e.target.value} мин`;}
     if(e.target.id==='fog-density'){const out=this.byId('fog-density-value');if(out)out.textContent=`${e.target.value}%`;}
     if(e.target.id==='nexbot-hp'){const out=this.byId('nexbot-hp-value');if(out)out.textContent=`${e.target.value} HP`;}
     if(e.target.id==='nexbot-size'){const out=this.byId('nexbot-size-value');if(out)out.textContent=`${Number(e.target.value).toFixed(1)}×`;}
   }
   applyWorldSettings(){
-    const values={dayCycle:this.byId('day-cycle').checked,time:Number(this.byId('world-time').value)/24,dayLengthMinutes:Number(this.byId('day-length').value),sunVisible:this.byId('world-sun').checked,pointLights:Number(this.byId('world-points').value),fog:this.byId('world-fog').checked,fogDensity:Number(this.byId('fog-density').value)/100,clouds:this.byId('world-clouds')?.checked??true,weatherMode:this.byId('world-weather')?.value||'auto'};
+    const values={dayCycle:this.byId('day-cycle').checked,time:Number(this.byId('world-time').value)/24,dayLengthMinutes:Number(this.byId('day-length').value),sunVisible:this.byId('world-sun').checked,pointLights:0,gravity:Number(this.byId('world-gravity')?.value??9.81),fog:this.byId('world-fog').checked,fogDensity:Number(this.byId('fog-density').value)/100,clouds:this.byId('world-clouds')?.checked??true,weatherMode:this.byId('world-weather')?.value||'auto'};
     this.settings.physicsOnSpawn=this.byId('world-physics').checked;this.saves.saveSettings(this.settings);this.callbacks.onWorldSettings?.(values);this.callbacks.onSettingsChange?.(this.settings);this.toast('Настройки мира применены');
   }
   async createNexbotFromForm(){const file=this.byId('nexbot-image')?.files?.[0];let imageData='';if(file){if(file.size>5_000_000){this.toast('Исходное изображение должно быть меньше 5 МБ');return;}imageData=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>{const img=new Image();img.onload=()=>{const canvas=document.createElement('canvas');const scale=Math.min(1,512/Math.max(img.width,img.height));canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);resolve(canvas.toDataURL('image/jpeg',.78));};img.onerror=()=>resolve('');img.src=reader.result;};reader.onerror=()=>resolve('');reader.readAsDataURL(file);});}this.callbacks.onAddNexbot?.({name:this.byId('nexbot-name')?.value||'Нексбот',imageData,mode:this.byId('nexbot-mode')?.value||'stand',hp:Number(this.byId('nexbot-hp')?.value||100),maxHp:Number(this.byId('nexbot-hp')?.value||100),size:Number(this.byId('nexbot-size')?.value||1)});}

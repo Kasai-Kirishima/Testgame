@@ -1173,3 +1173,59 @@ input[type=range]{touch-action:pan-x;cursor:pointer}
   #spawn-panel.overlay-panel{width:min(94vw,1000px)!important;height:94dvh!important;}
   #tool-dock.tool-dock:not(.hidden){left:8px!important;right:auto!important;top:calc(env(safe-area-inset-top,0px) + 64px)!important;bottom:auto!important;transform:none!important;max-height:calc(100dvh - 90px)!important;}
 }
+
+
+/* ZeroBrick v0.3.32: legible blueprint tool buttons, distinct from the world HUD. */
+#tool-dock.tool-dock:not(.hidden){
+  background:rgba(8,13,18,.94)!important;
+  border:1px solid rgba(165,190,208,.52)!important;
+  box-shadow:0 10px 28px rgba(0,0,0,.48)!important;
+}
+#tool-dock .tool-icon-btn{
+  color:#eef5fa!important;
+  background:linear-gradient(180deg,#344554,#1c2a35)!important;
+  border:1px solid #718596!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 2px 5px rgba(0,0,0,.32)!important;
+  font-weight:800!important;text-shadow:0 1px 2px rgba(0,0,0,.75)!important;
+}
+#tool-dock .tool-icon-btn:hover,#tool-dock .tool-icon-btn:focus-visible{
+  background:linear-gradient(180deg,#4b6474,#283b4b)!important;border-color:#c4d8e6!important;outline:2px solid rgba(151,202,255,.35)!important;
+}
+#tool-dock .tool-icon-btn.active{background:linear-gradient(180deg,#2d78a8,#164766)!important;border-color:#80caff!important;color:#fff!important;}
+#tool-dock .tool-icon-btn[data-tool-action="delete"]{background:linear-gradient(180deg,#873f40,#4c2224)!important;border-color:#d87979!important;color:#ffe4e4!important;}
+#tool-dock .tool-icon-btn[data-tool-action="freeze"]{background:linear-gradient(180deg,#34778a,#214554)!important;border-color:#82d6e8!important;color:#e6fbff!important;}
+#tool-dock .tool-icon-btn[data-tool-action="noclip"]{background:linear-gradient(180deg,#6852a0,#392d62)!important;border-color:#b3a2f2!important;color:#f1edff!important;}
+#tool-dock .tool-icon-btn[data-tool-action="duplicate"]{background:linear-gradient(180deg,#6750a0,#3a2b68)!important;border-color:#b3a0f4!important;color:#f5f0ff!important;}
+#tool-dock .tool-icon-btn[data-tool-action="throw"]{background:linear-gradient(180deg,#a66b32,#644019)!important;border-color:#e7b16c!important;color:#fff1dc!important;}
+#tool-dock .tool-icon-btn[data-tool-action="raise"]{background:linear-gradient(180deg,#46794c,#29482d)!important;border-color:#9bd59f!important;color:#eaffea!important;}
+#tool-dock .tool-icon-btn[data-tool-action="lower"]{background:linear-gradient(180deg,#8b6736,#56401f)!important;border-color:#dfb87b!important;color:#fff0d6!important;}
+.map-picker-heading{display:flex;flex-direction:column;gap:4px;margin:20px 5vw 0;color:#e9f1e6;}
+.map-picker-heading strong{font:600 14px Orbitron,sans-serif;}
+.map-picker-heading small{font-size:10px;color:#aab7aa;}
+@media(max-width:760px),(pointer:coarse){.map-picker-heading{margin:12px 4vw 0;}.map-picker-heading strong{font-size:12px;}}
+
+/* v0.3.33: high-contrast tool rail; no default white-on-white buttons. */
+.tools-layout{display:grid!important;grid-template-columns:104px minmax(0,1fr)!important;align-items:stretch;gap:10px!important;min-height:0;width:100%;}
+.tools-rail{display:flex!important;flex-direction:column!important;gap:8px!important;min-width:0;padding:4px!important;background:rgba(8,15,12,.46)!important;border:1px solid rgba(177,206,165,.18)!important;border-radius:12px!important;}
+.tools-rail button{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:6px!important;width:100%!important;min-height:74px!important;padding:8px 5px!important;border-radius:10px!important;border:1px solid rgba(150,185,164,.28)!important;background:linear-gradient(145deg,#24372e,#111d19)!important;color:#eaf1e9!important;box-shadow:0 3px 10px rgba(0,0,0,.3)!important;font-size:11px!important;font-weight:750!important;line-height:1.1!important;white-space:normal!important;opacity:1!important;}
+.tools-rail button span{display:block!important;color:#eaf1e9!important;font-size:10px!important;text-shadow:0 1px 2px #000!important;}
+.tool-rail-icon{display:grid!important;place-items:center!important;width:38px;height:38px;border-radius:9px;font-style:normal!important;font-size:23px!important;font-weight:900!important;text-shadow:0 1px 3px rgba(0,0,0,.8)!important;border:1px solid rgba(255,255,255,.16)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.13),0 2px 5px rgba(0,0,0,.35)!important;}
+.blueprint-icon{background:linear-gradient(145deg,#315a8b,#182f50)!important;color:#9bcaff!important;}
+.spawner-icon{background:linear-gradient(145deg,#92672a,#4a3214)!important;color:#ffd27c!important;}
+.trigger-icon{background:linear-gradient(145deg,#8a3b36,#4a1d1b)!important;color:#ffaaa1!important;}
+.tools-rail button.active{background:linear-gradient(145deg,#354d3d,#1a2b20)!important;border-color:#a6d67b!important;box-shadow:0 0 0 1px rgba(166,214,123,.25),0 4px 12px rgba(0,0,0,.38)!important;}
+.tools-rail button.active span{color:#ffffff!important;}
+.tool-config{min-width:0!important;max-height:min(68vh,620px)!important;overflow:auto!important;scrollbar-width:thin!important;}
+#tool-dock .tool-icon-btn{background:linear-gradient(145deg,#263d33,#0c1713)!important;color:#f1f6ee!important;border:1px solid #8ba88c!important;}
+#tool-dock [data-tool-action="delete"]{background:linear-gradient(145deg,#612b28,#2b1415)!important;color:#ffb4ab!important;border-color:#bd625b!important;}
+#tool-dock [data-tool-action="duplicate"]{background:linear-gradient(145deg,#3b315c,#1d1835)!important;color:#d8c5ff!important;border-color:#8672c7!important;}
+#tool-dock [data-tool-action="freeze"]{background:linear-gradient(145deg,#274a66,#122738)!important;color:#b6e3ff!important;border-color:#6eaed5!important;}
+#tool-dock [data-tool-action="grab"],#tool-dock [data-tool-action^="rotate"],#tool-dock [data-tool-action="raise"],#tool-dock [data-tool-action="lower"]{background:linear-gradient(145deg,#315b38,#182b1d)!important;color:#c7ef9a!important;border-color:#86b66b!important;}
+@media(max-width:760px){
+  .tools-layout{grid-template-columns:82px minmax(0,1fr)!important;gap:6px!important;}
+  .tools-rail{gap:5px!important;padding:3px!important;}
+  .tools-rail button{min-height:66px!important;padding:5px 3px!important;gap:4px!important;}
+  .tool-rail-icon{width:32px;height:32px;font-size:20px!important;}
+  .tools-rail button span{font-size:9px!important;}
+  .tool-config{max-height:64dvh!important;}
+}

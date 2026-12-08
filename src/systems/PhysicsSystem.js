@@ -1,114 +1,331 @@
 import * as THREE from 'three';
 
-// Fixed-step arcade prop physics with a spatial hash broadphase.
-// This keeps collision work local as worlds grow toward future online sessions.
+// Bounded fixed-step prop physics. Collision response is deliberately inelastic:
+// contact removes inward velocity rather than adding energy. Model mass properties
+// are supplied by WorldManager from every mesh part, not a single root point.
 export class PhysicsSystem {
-  constructor(world,settings){this.world=world;this.settings=settings;this.gravity=9.81;this.mobile=matchMedia('(pointer: coarse)').matches;this.maxObjectsPerStep=this.mobile?80:120;this.stepSize=this.mobile?1/60:1/90;this.maxSubsteps=this.mobile?8:12;this.accumulator=0;this.cellSize=6;this.scanTimer=.016;this.hasAwakeDynamic=false;this.boxPool=[];}
-  update(dt){
-    const frameDt=Math.min(Math.max(dt,0),.12);
-    this.scanTimer+=frameDt;
-    if(this.scanTimer>=.016){
-      this.scanTimer=0;
-      this.hasAwakeDynamic=this.world.props.some(o=>{const d=o.userData;return d?.physicsEnabled&&!d.frozen&&!d.held&&!d.ghost&&!d.sleeping;});
-    }
-    if(!this.hasAwakeDynamic){this.accumulator=0;return;}
-    this.accumulator=Math.min(this.accumulator+frameDt,.20);
-    let steps=0;
-    while(this.accumulator>=this.stepSize&&steps<this.maxSubsteps){this.step(this.stepSize);this.accumulator-=this.stepSize;steps++;}
-    // Keep only a small remainder when a tab resumes after a long stall. Rendering
-    // remains requestAnimationFrame-driven and is not capped by this physics clock.
-    if(steps===this.maxSubsteps)this.accumulator=Math.min(this.accumulator,this.stepSize*.5);
+  constructor(world, settings = {}) {
+    this.world = world;
+    this.settings = settings;
+    this.gravity = THREE.MathUtils.clamp(Number.isFinite(Number(settings.gravity)) ? Number(settings.gravity) : 9.81, 0, 30);
+    this.mobile = matchMedia('(pointer: coarse)').matches;
+    this.stepSize = this.mobile ? 1 / 60 : 1 / 90;
+    this.maxSubsteps = this.mobile ? 8 : 12;
+    this.accumulator = 0;
+    this.scanTimer = 0;
+    this.cellSize = 5;
+    this.hasAwakeDynamic = false;
+    this.boxPool = [];
+    this.maxLinearSpeed = 3.8;
+    this.maxAngularSpeed = 0.72;
+    this.maxWorldHeight = 10;
+    this._axis = new THREE.Vector3();
+    this._comOffset = new THREE.Vector3();
+    this._worldTorque = new THREE.Vector3();
+    this._localTorque = new THREE.Vector3();
+    this._localDelta = new THREE.Vector3();
+    this._impulse = new THREE.Vector3();
+    this._contact = new THREE.Vector3();
+    this._otherCenter = new THREE.Vector3();
+    this._qInv = new THREE.Quaternion();
+    this._rotationStep = new THREE.Quaternion();
+    this._comWorld = new THREE.Vector3();
+    this._otherComWorld = new THREE.Vector3();
+    this._contactPoint = new THREE.Vector3();
+    this._lever = new THREE.Vector3();
+    this._otherLever = new THREE.Vector3();
+    this._otherImpulse = new THREE.Vector3();
+    this._upWorld = new THREE.Vector3();
+    this._origin = new THREE.Vector3();
+    this.dynamicScratch = [];
+    this.boxLookup = new Map();
+    this.gridLookup = new Map();
+    this.candidateScratch = new Set();
   }
-  step(step){
-    const props=this.world.props;
-    const dynamic=props.filter(o=>{const d=o.userData;return d?.physicsEnabled&&!d.frozen&&!d.held&&!d.ghost&&!d.sleeping;});
-    if(!dynamic.length)return;
-    const boxes=new Map(),grid=new Map();
-    const cell=(v)=>Math.floor(v/this.cellSize),key=(x,z)=>`${x},${z}`;
-    // Reuse Box3 instances per physics step and cache each object's bounds/matrix.
-    // Static props therefore avoid both mesh traversal and per-frame Box3 allocations.
-    let poolIndex=0;
-    for(const obj of props){
-      const d=obj.userData;if(!d||d.ghost||d.held)continue;
+
+  setGravity(value) {
+    const n = Number(value);
+    this.gravity = THREE.MathUtils.clamp(Number.isFinite(n) ? n : 9.81, 0, 30);
+    this.wakeAll();
+  }
+
+  wakeAll() {
+    for (const obj of this.world.props) {
+      const d = obj.userData;
+      if (d?.physicsEnabled && !d.frozen) { d.sleeping = false; d._stableTimer = 0; }
+    }
+    this.hasAwakeDynamic = true;
+  }
+
+  update(dt) {
+    const frameDt = THREE.MathUtils.clamp(Number(dt) || 0, 0, 0.1);
+    this.scanTimer += frameDt;
+    if (this.scanTimer >= 0.025) {
+      this.scanTimer = 0;
+      this.hasAwakeDynamic = this.world.props.some(obj => {
+        const d = obj.userData;
+        return d?.physicsEnabled && !d.frozen && !d.held && !d.ghost && !d.sleeping;
+      });
+    }
+    if (!this.hasAwakeDynamic) { this.accumulator = 0; return; }
+    this.accumulator = Math.min(this.accumulator + frameDt, this.stepSize * this.maxSubsteps);
+    let steps = 0;
+    while (this.accumulator >= this.stepSize && steps < this.maxSubsteps) {
+      this.step(this.stepSize);
+      this.accumulator -= this.stepSize;
+      steps++;
+    }
+    if (steps === this.maxSubsteps) this.accumulator = Math.min(this.accumulator, this.stepSize * 0.25);
+  }
+
+  getBox(obj, poolIndex) {
+    const box = this.boxPool[poolIndex] || (this.boxPool[poolIndex] = new THREE.Box3());
+    obj.updateMatrixWorld(true);
+    box.setFromObject(obj);
+    return box;
+  }
+
+  applyTorque(obj, torque, scale = 1) {
+    const d = obj.userData;
+    const inertia = d.inertiaLocal;
+    if (!inertia) return;
+    this._qInv.copy(obj.quaternion).invert();
+    this._localTorque.copy(torque).applyQuaternion(this._qInv);
+    this._localDelta.set(
+      this._localTorque.x / Math.max(0.12, inertia.x),
+      this._localTorque.y / Math.max(0.12, inertia.y),
+      this._localTorque.z / Math.max(0.12, inertia.z)
+    ).multiplyScalar(scale).applyQuaternion(obj.quaternion);
+    d.angularVelocity.add(this._localDelta).clampLength(0, this.maxAngularSpeed);
+  }
+
+  step(step) {
+    const props = this.world.props;
+    const dynamic = this.dynamicScratch;dynamic.length=0;
+    const boxes = this.boxLookup;boxes.clear();
+    const grid = this.gridLookup;grid.clear();
+    const cell = n => Math.floor(n / this.cellSize);
+    const key = (x, z) => `${x},${z}`;
+    let poolIndex = 0;
+
+    // Build one broadphase snapshot for this fixed step. It is refreshed again
+    // for moving neighbours immediately before narrow-phase intersection.
+    for (const obj of props) {
+      const d = obj.userData;
+      if (!d || d.ghost || d.held) continue;
+      const box = this.getBox(obj, poolIndex++);
+      boxes.set(obj, box);
+      if (d.physicsEnabled && !d.frozen && !d.sleeping) dynamic.push(obj);
+      const minX = cell(box.min.x), maxX = cell(box.max.x);
+      const minZ = cell(box.min.z), maxZ = cell(box.max.z);
+      for (let x = minX; x <= maxX; x++) for (let z = minZ; z <= maxZ; z++) {
+        const bucketKey = key(x, z);
+        let bucket = grid.get(bucketKey);
+        if (!bucket) grid.set(bucketKey, bucket = []);
+        bucket.push(obj);
+      }
+    }
+    if (!dynamic.length) { this.hasAwakeDynamic = false; return; }
+
+    const worldHalf = this.world.worldHalf;
+    for (const obj of dynamic) {
+      const d = obj.userData;
+      if (!d.physicsEnabled || d.frozen || d.held || d.ghost || d.sleeping) continue;
+      let box = boxes.get(obj);
+      if (!box) continue;
+      if (!(d.velocity instanceof THREE.Vector3)) d.velocity = new THREE.Vector3();
+      if (!(d.angularVelocity instanceof THREE.Vector3)) d.angularVelocity = new THREE.Vector3();
+      const mass = THREE.MathUtils.clamp(Number(d.mass) || 10, 0.5, 500);
+      d.velocity.clampLength(0, this.maxLinearSpeed);
+      d.angularVelocity.clampLength(0, this.maxAngularSpeed);
+
+      d.velocity.y -= this.gravity * step;
+      obj.position.addScaledVector(d.velocity, step);
+
+      // Angular velocity represents a world-space axis. It is tightly bounded;
+      // ground friction quickly kills yaw spin so chairs cannot rotate forever.
+      const angularSpeed = d.angularVelocity.length();
+      if (angularSpeed > 1e-5) {
+        this._axis.copy(d.angularVelocity).multiplyScalar(1 / angularSpeed);
+        this._rotationStep.setFromAxisAngle(this._axis, angularSpeed * step);
+        obj.quaternion.premultiply(this._rotationStep);
+      }
       obj.updateMatrixWorld(true);
-      const matrix=obj.matrixWorld.elements;
-      if(!d._physicsMatrix||d._physicsMatrix.length!==16)d._physicsMatrix=new Float32Array(16);
-      if(!d._physicsBox)d._physicsBox=new THREE.Box3();
-      let changed=false;
-      for(let mi=0;mi<16;mi++){if(Math.abs(matrix[mi]-d._physicsMatrix[mi])>1e-6){changed=true;break;}}
-      const box=this.boxPool[poolIndex]||(this.boxPool[poolIndex]=new THREE.Box3());poolIndex++;
-      if(changed||d._physicsBox.isEmpty()){
-        box.setFromObject(obj);d._physicsBox.copy(box);
-        for(let mi=0;mi<16;mi++)d._physicsMatrix[mi]=matrix[mi];
-      }else box.copy(d._physicsBox);
-      boxes.set(obj,box);
-      const minX=cell(box.min.x),maxX=cell(box.max.x),minZ=cell(box.min.z),maxZ=cell(box.max.z);
-      for(let x=minX;x<=maxX;x++)for(let z=minZ;z<=maxZ;z++){const k=key(x,z);let bucket=grid.get(k);if(!bucket)grid.set(k,bucket=[]);bucket.push(obj);}
-    }
-    for(const obj of dynamic){
-      const d=obj.userData;let box=boxes.get(obj);if(!box)continue;
-      if(!(d.velocity instanceof THREE.Vector3))d.velocity=new THREE.Vector3();
-      if(!(d.angularVelocity instanceof THREE.Vector3))d.angularVelocity=new THREE.Vector3();
-      const mass=THREE.MathUtils.clamp(Number(d.mass)||10,.2,500);
-      d.angularVelocity.x=THREE.MathUtils.clamp(d.angularVelocity.x,-3.4,3.4);
-      d.angularVelocity.y=THREE.MathUtils.clamp(d.angularVelocity.y,-4.2,4.2);
-      d.angularVelocity.z=THREE.MathUtils.clamp(d.angularVelocity.z,-3.4,3.4);
-      const previousBottom=box.min.y,previousTop=box.max.y;
-      d.velocity.y-=this.gravity*step;obj.position.addScaledVector(d.velocity,step);
-      // Rotation is deliberately unrestricted so long walls and panels can be tipped fully over.
-      obj.rotation.x+=d.angularVelocity.x*step;
-      obj.rotation.y+=d.angularVelocity.y*step;
-      obj.rotation.z+=d.angularVelocity.z*step;
-      obj.updateMatrixWorld(true);box.setFromObject(obj);let grounded=false;
-      if(box.min.y<0&&!d.allowUnderGround){obj.position.y-=box.min.y;obj.updateMatrixWorld(true);box.setFromObject(obj);grounded=true;if(d.velocity.y<-.7)d.velocity.y=-d.velocity.y*THREE.MathUtils.clamp(1.45/mass,.025,.18);else d.velocity.y=0;d.velocity.x*=Math.exp(-3.8*step);d.velocity.z*=Math.exp(-3.8*step);d.angularVelocity.multiplyScalar(Math.exp(-.48*step));}
-      const half=this.world.worldHalf;
-      if(box.min.x < -half){obj.position.x+=-half-box.min.x;d.velocity.x=Math.max(0,d.velocity.x)*.12;}
-      if(box.max.x > half){obj.position.x-=box.max.x-half;d.velocity.x=Math.min(0,d.velocity.x)*.12;}
-      if(box.min.z < -half){obj.position.z+=-half-box.min.z;d.velocity.z=Math.max(0,d.velocity.z)*.12;}
-      if(box.max.z > half){obj.position.z-=box.max.z-half;d.velocity.z=Math.min(0,d.velocity.z)*.12;}
-      obj.updateMatrixWorld(true);box.setFromObject(obj);
-      const candidates=new Set();
-      const minX=cell(box.min.x),maxX=cell(box.max.x),minZ=cell(box.min.z),maxZ=cell(box.max.z);
-      for(let x=minX;x<=maxX;x++)for(let z=minZ;z<=maxZ;z++)for(const other of (grid.get(key(x,z))||[]))if(other!==obj)candidates.add(other);
-      let contacts=0;
-      for(const other of candidates){
-        if(contacts>=this.maxObjectsPerStep)break;
-        const od=other.userData;if(!od||od.ghost||od.held)continue;
-        const ob=boxes.get(other);if(!ob)continue;
-        if(!box.intersectsBox(ob))continue;
-        const px=Math.min(box.max.x-ob.min.x,ob.max.x-box.min.x),py=Math.min(box.max.y-ob.min.y,ob.max.y-box.min.y),pz=Math.min(box.max.z-ob.min.z,ob.max.z-box.min.z);
-        const movingOther=!!od.physicsEnabled&&!od.frozen&&!od.held;
-        if(py<=px&&py<=pz&&obj.position.y>=other.position.y){
-          obj.position.y+=py+.003;grounded=true;
-          if(d.velocity.y < -1.1)d.velocity.y=-d.velocity.y*THREE.MathUtils.clamp(1.0/mass,.02,.13);else d.velocity.y=0;
-          d.velocity.x*=.88;d.velocity.z*=.88;d.angularVelocity.multiplyScalar(.94);
-          if(movingOther){od.velocity||=new THREE.Vector3();od.angularVelocity||=new THREE.Vector3();od.sleeping=false;od.velocity.y-=Math.min(1.8,Math.abs(d.velocity.y)*.15);}
-        }else{
-          const axis=px<=pz?'x':'z',dir=Math.sign(obj.position[axis]-other.position[axis])||1,penetration=axis==='x'?px:pz;
-          obj.position[axis]+=dir*(penetration+.003);
-          if(d.velocity[axis]*dir<0){const restitution=THREE.MathUtils.clamp(2.6/mass,.035,.25);d.velocity[axis]=-d.velocity[axis]*restitution;}
-          const spin=Math.min(2.6,Math.abs(d.velocity[axis])*.22);
-          d.angularVelocity[axis==='x'?'z':'x']+=dir*spin;
-          if(movingOther){od.velocity||=new THREE.Vector3();od.angularVelocity||=new THREE.Vector3();od.sleeping=false;const otherMass=Math.max(.2,Number(od.mass)||10);const impulse=Math.min(5,Math.abs(d.velocity[axis])*(mass/(mass+otherMass)));od.velocity[axis]-=dir*impulse*.48;od.angularVelocity[axis==='x'?'z':'x']-=dir*impulse*.11;}
+      box.setFromObject(obj);
+
+      let grounded = false;
+      if (!d.allowUnderGround && box.min.y < 0) {
+        obj.position.y -= box.min.y;
+        if (d.velocity.y < 0) d.velocity.y = 0;
+        d.velocity.x *= Math.exp(-5.5 * step);
+        d.velocity.z *= Math.exp(-5.5 * step);
+        d.angularVelocity.x *= Math.exp(-5.2 * step);
+        d.angularVelocity.y *= Math.exp(-14.0 * step);
+        d.angularVelocity.z *= Math.exp(-5.2 * step);
+        grounded = true;
+        obj.updateMatrixWorld(true);
+        box.setFromObject(obj);
+      }
+
+      // Hard world envelope prevents impulse accumulation from ever sending
+      // a prop into orbit or beyond the playable arena.
+      if (box.min.x < -worldHalf) { obj.position.x += -worldHalf - box.min.x; d.velocity.x = Math.max(0, d.velocity.x) * 0.02; }
+      if (box.max.x > worldHalf) { obj.position.x -= box.max.x - worldHalf; d.velocity.x = Math.min(0, d.velocity.x) * 0.02; }
+      if (box.min.z < -worldHalf) { obj.position.z += -worldHalf - box.min.z; d.velocity.z = Math.max(0, d.velocity.z) * 0.02; }
+      if (box.max.z > worldHalf) { obj.position.z -= box.max.z - worldHalf; d.velocity.z = Math.min(0, d.velocity.z) * 0.02; }
+      if (obj.position.y > this.maxWorldHeight) {
+        obj.position.y = this.maxWorldHeight;
+        d.velocity.y = Math.min(0, d.velocity.y) * 0.08;
+        d.velocity.x *= 0.35;d.velocity.z *= 0.35;
+        d.angularVelocity.multiplyScalar(0.2);
+      }
+      obj.updateMatrixWorld(true);
+      box.setFromObject(obj);
+
+      const candidates = this.candidateScratch;candidates.clear();
+      const minX = cell(box.min.x), maxX = cell(box.max.x);
+      const minZ = cell(box.min.z), maxZ = cell(box.max.z);
+      for (let x = minX; x <= maxX; x++) for (let z = minZ; z <= maxZ; z++) {
+        for (const other of (grid.get(key(x, z)) || [])) if (other !== obj) candidates.add(other);
+      }
+
+      let contactCount = 0;
+      for (const other of candidates) {
+        if (contactCount >= 48) break;
+        const od = other.userData;
+        if (!od || od.ghost || od.held) continue;
+        let otherBox = boxes.get(other);
+        if (!otherBox) continue;
+        if (od.physicsEnabled && !od.frozen) {
+          other.updateMatrixWorld(true);
+          otherBox.setFromObject(other);
         }
-        contacts++;obj.updateMatrixWorld(true);box.setFromObject(obj);
+        if (!box.intersectsBox(otherBox)) continue;
+
+        const px = Math.min(box.max.x - otherBox.min.x, otherBox.max.x - box.min.x);
+        const py = Math.min(box.max.y - otherBox.min.y, otherBox.max.y - box.min.y);
+        const pz = Math.min(box.max.z - otherBox.min.z, otherBox.max.z - box.min.z);
+        if (px <= 0 || py <= 0 || pz <= 0) continue;
+
+        const otherCanMove = !!od.physicsEnabled && !od.frozen && !od.held;
+        const otherMass = otherCanMove ? THREE.MathUtils.clamp(Number(od.mass) || 10, 0.5, 500) : Infinity;
+        const invA = 1 / mass;
+        const invB = otherCanMove ? 1 / otherMass : 0;
+        const invTotal = invA + invB;
+        const centerA = box.getCenter(this._contact);
+        const centerB = otherBox.getCenter(this._otherCenter);
+        let axis = 'y';
+        if (px < py && px <= pz) axis = 'x';
+        else if (pz < py && pz < px) axis = 'z';
+        const sign = Math.sign(centerA[axis] - centerB[axis]) || 1;
+        const penetration = axis === 'x' ? px : axis === 'y' ? py : pz;
+        const correction = Math.max(0, penetration - 0.001);
+        if (correction > 0) {
+          obj.position[axis] += sign * correction * (invA / invTotal);
+          if (otherCanMove) {
+            other.position[axis] -= sign * correction * (invB / invTotal);
+            od.sleeping = false;
+            od._stableTimer = 0;
+            other.updateMatrixWorld(true);
+            otherBox.setFromObject(other);
+            other.updateMatrixWorld(true);
+            otherBox.setFromObject(other);
+          }
+        }
+
+        const otherVelocity = od.velocity instanceof THREE.Vector3 ? od.velocity[axis] : 0;
+        const relative = (d.velocity[axis] - otherVelocity) * sign;
+        // Zero restitution: collision cannot add kinetic energy or make props hop.
+        if (relative < 0) {
+          const impulse = Math.min(mass * 1.8, -relative / invTotal);
+          d.velocity[axis] += sign * impulse * invA;
+          if (otherCanMove) {
+            od.velocity ||= new THREE.Vector3();
+            od.velocity[axis] -= sign * impulse * invB;
+          }
+          // Apply the impulse at the centre of the actual overlap, not at the
+          // object's origin. Off-centre contact produces a bounded tipping torque.
+          const overlapMinX=Math.max(box.min.x,otherBox.min.x),overlapMaxX=Math.min(box.max.x,otherBox.max.x);
+          const overlapMinY=Math.max(box.min.y,otherBox.min.y),overlapMaxY=Math.min(box.max.y,otherBox.max.y);
+          const overlapMinZ=Math.max(box.min.z,otherBox.min.z),overlapMaxZ=Math.min(box.max.z,otherBox.max.z);
+          this._contactPoint.set((overlapMinX+overlapMaxX)*.5,
+            THREE.MathUtils.clamp(centerB.y,overlapMinY,overlapMaxY),
+            (overlapMinZ+overlapMaxZ)*.5);
+          this._impulse.set(0,0,0);this._impulse[axis]=sign*impulse;
+          if(d.centerOfMassLocal){this._comWorld.copy(d.centerOfMassLocal).applyMatrix4(obj.matrixWorld);}else this._comWorld.copy(obj.position);
+          this._lever.subVectors(this._contactPoint,this._comWorld);
+          this._worldTorque.crossVectors(this._lever,this._impulse);
+          this.applyTorque(obj,this._worldTorque,.42);
+          if(otherCanMove){
+            if(od.centerOfMassLocal)this._otherComWorld.copy(od.centerOfMassLocal).applyMatrix4(other.matrixWorld);else this._otherComWorld.copy(other.position);
+            this._otherLever.subVectors(this._contactPoint,this._otherComWorld);
+            this._otherImpulse.copy(this._impulse).negate();
+            this._worldTorque.crossVectors(this._otherLever,this._otherImpulse);
+            this.applyTorque(other,this._worldTorque,.42);
+          }
+        }
+        if (axis === 'y' && sign > 0) grounded = true;
+        d.velocity.x *= 0.94;
+        d.velocity.z *= 0.94;
+        if (otherCanMove && od.velocity instanceof THREE.Vector3) od.velocity.clampLength(0, this.maxLinearSpeed);
+        contactCount++;
+        obj.updateMatrixWorld(true);
+        box.setFromObject(obj);
       }
-      d.velocity.x*=Math.exp(-1.05*step);d.velocity.z*=Math.exp(-1.05*step);d.velocity.y*=Math.exp(-.015*step);d.angularVelocity.multiplyScalar(Math.exp(-.34*step));
-      if(Math.abs(d.velocity.x)<.012)d.velocity.x=0;if(Math.abs(d.velocity.y)<.018)d.velocity.y=0;if(Math.abs(d.velocity.z)<.012)d.velocity.z=0;
-      // Tall, narrow panels should not become perfectly balanced on an edge. Gravity
-      // creates a small instability torque while they are tilted and touching ground.
-      const w=Math.max(.08,Math.min((d.halfX||.5)*2,(d.halfZ||.5)*2)),h=Math.max(.12,d.height||1);
-      const uprightness=Math.abs(Math.cos(obj.rotation.x)*Math.cos(obj.rotation.z));
-      if(grounded&&!d.allowUnderGround&&h/w>1.35&&uprightness>.06&&uprightness<.995){
-        const lever=THREE.MathUtils.clamp(this.gravity/Math.max(h*.5,.35),.5,7);
-        const tx=Math.sin(obj.rotation.x),tz=Math.sin(obj.rotation.z);
-        if(Math.abs(tx)>.008)d.angularVelocity.x+=tx*lever*.72*step;
-        if(Math.abs(tz)>.008)d.angularVelocity.z+=tz*lever*.72*step;
+
+      // Restore stable resting contact; no bounce and no synthetic yaw torque.
+      d.velocity.multiplyScalar(Math.exp(-(grounded ? 1.6 : 0.22) * step));
+      this._upWorld.set(0,1,0).applyQuaternion(obj.quaternion);
+      const lean=Math.hypot(this._upWorld.x,this._upWorld.z);
+      const unstableUpright=!!d.unstableStanding&&this._upWorld.y>.14&&lean<.94;
+      const tiltDamping=grounded?(unstableUpright?.35:5.4):1.1;
+      d.angularVelocity.x *= Math.exp(-tiltDamping * step);
+      d.angularVelocity.y *= Math.exp(-(grounded ? 14.0 : 2.8) * step);
+      d.angularVelocity.z *= Math.exp(-tiltDamping * step);
+      if (grounded && unstableUpright && this.gravity>.05) {
+        // Keep tall panels from sleeping while balanced on an edge. Gravity
+        // continuously increases their existing lean until the centre of mass
+        // passes the support edge; lying panels then settle normally.
+        const tipAccel=Math.min(2.4,this.gravity*.24);
+        d.angularVelocity.x+=this._upWorld.z*tipAccel*step;
+        d.angularVelocity.z-=this._upWorld.x*tipAccel*step;
+        d._stableTimer=0;
+        d.sleeping=false;
       }
-      if(grounded&&d.velocity.lengthSq()<.0009&&d.angularVelocity.lengthSq()<.0004){d._stableTimer=(d._stableTimer||0)+step;if(d._stableTimer>1.55){d.velocity.set(0,0,0);d.angularVelocity.set(0,0,0);d.sleeping=true;}}else d._stableTimer=0;
-      if(!Number.isFinite(obj.position.x+obj.position.y+obj.position.z)||(!d.allowUnderGround&&obj.position.y < -20)){obj.updateMatrixWorld(true);const resetBox=new THREE.Box3().setFromObject(obj);obj.position.y-=resetBox.min.y;d.velocity.set(0,0,0);d.angularVelocity.set(0,0,0);d.sleeping=true;}
-      obj.updateMatrixWorld(true);const matrix=obj.matrixWorld.elements;for(let mi=0;mi<16;mi++)d._physicsMatrix[mi]=matrix[mi];d._physicsBox.copy(box);
+      d.velocity.clampLength(0, this.maxLinearSpeed);
+      d.angularVelocity.clampLength(0, this.maxAngularSpeed);
+      if (Math.abs(d.velocity.x) < 0.02) d.velocity.x = 0;
+      if (Math.abs(d.velocity.y) < 0.025) d.velocity.y = 0;
+      if (Math.abs(d.velocity.z) < 0.02) d.velocity.z = 0;
+      if (Math.abs(d.angularVelocity.x) < 0.008) d.angularVelocity.x = 0;
+      if (Math.abs(d.angularVelocity.y) < 0.008) d.angularVelocity.y = 0;
+      if (Math.abs(d.angularVelocity.z) < 0.008) d.angularVelocity.z = 0;
+
+      const verticalSafe = Number.isFinite(obj.position.x + obj.position.y + obj.position.z) && obj.position.y >= -24;
+      if (!verticalSafe) {
+        obj.position.y = Math.max(0, Number.isFinite(obj.position.y) ? obj.position.y : 0);
+        d.velocity.set(0, 0, 0);
+        d.angularVelocity.set(0, 0, 0);
+        d.sleeping = true;
+      }
+      const nearlyStill = d.velocity.lengthSq() < 0.0012 && d.angularVelocity.lengthSq() < 0.00045;
+      if (grounded && nearlyStill && !unstableUpright) {
+        d._stableTimer = (d._stableTimer || 0) + step;
+        if (d._stableTimer > 0.75) {
+          d.velocity.set(0, 0, 0);
+          d.angularVelocity.set(0, 0, 0);
+          d.sleeping = true;
+        }
+      } else {
+        d._stableTimer = 0;
+        d.sleeping = false;
+      }
+      obj.updateMatrixWorld(true);
     }
   }
-  setSettings(settings){this.settings=settings;}
+
+  setSettings(settings) {
+    this.settings = settings;
+    if (Number.isFinite(Number(settings?.gravity))) this.setGravity(settings.gravity);
+  }
 }

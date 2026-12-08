@@ -1,4 +1,4 @@
-const CACHE='zerobrick-static-v36';
+const CACHE='zerobrick-static-v43';
 const CORE=[
   './','./index.html','./styles.css','./manifest.webmanifest',
   './src/main.js','./src/config.js','./src/core/App.js','./src/world/WorldManager.js',
@@ -7,7 +7,7 @@ const CORE=[
   './src/systems/SaveSystem.js','./src/systems/SoundSystem.js','./src/systems/WeaponSystem.js','./src/ui/UIManager.js',
   './icons/icon-192.png','./icons/icon-512.png','./icons/icon.svg','./icons/avatar.svg',
   './assets/maps/FlatGrass.jpg','./assets/maps/FlatSand.jpg','./assets/maps/FlatSnow.jpg','./assets/models/vintar.glb','./assets/models/Doska.glb','./assets/models/podon.glb','./assets/models/protochel.glb','./assets/models/zagrasdienei.glb','./assets/models/chertesh.glb',
-  './assets/textures/trava.jpg','./assets/textures/send.jpg','./assets/textures/sneg.avif',
+  './assets/textures/trava.jpg','./assets/textures/send.jpg','./assets/textures/sneg.avif','./assets/textures/bocka.jpg','./assets/textures/zelplastik.jpg',
   './assets/maps/Moon.jpg',
   './assets/models/stena.glb',
   './assets/models/platforma.glb','./assets/models/plita.glb',
