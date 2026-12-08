@@ -8,9 +8,8 @@ export class PlayerAvatar {
     this.body=new THREE.Group();this.root.add(this.body); // third-person body is intentionally not added to the scene
     this.rightHand=null;this.weaponThird=null;this.blueprintThird=null;this.muzzle=null;
     this.fpRig=new THREE.Group();this.fpRig.name='FirstPersonHands';
-    this.viewRaycaster=new THREE.Raycaster();this.viewOrigin=new THREE.Vector3();this.viewDirection=new THREE.Vector3();this.viewRetraction=0;this.viewBounds=new THREE.Box3();this.viewHit=new THREE.Vector3();this.viewProbes=[new THREE.Vector3(-.42,-.69,-.72),new THREE.Vector3(-.30,-.42,-1.02),new THREE.Vector3(-.08,-.41,-.98),new THREE.Vector3(.08,-.41,-.98),new THREE.Vector3(.30,-.40,-.96),new THREE.Vector3(.42,-.67,-.72),new THREE.Vector3(0,-.22,-1.58)];
+    this.fpScene=new THREE.Scene();this.fpScene.name='FirstPersonOverlayScene';this.fpScene.add(new THREE.AmbientLight(0xffffff,1.35));const fpKeyLight=new THREE.DirectionalLight(0xffffff,1.1);fpKeyLight.position.set(-.45,.9,1);this.fpScene.add(fpKeyLight);this.fpAnchor=new THREE.Group();this.fpAnchor.name='FirstPersonCameraAnchor';this.fpScene.add(this.fpAnchor);this.fpAnchor.add(this.fpRig);
     this.world.scene.add(this.player.camera);
-    this.player.camera.add(this.fpRig);
     this.buildFirstPersonArms();
     this.fpRig.visible=false;this.root.visible=false;
     this.loadHeldItems();
@@ -21,8 +20,8 @@ export class PlayerAvatar {
     // Arms are built as continuous sleeves from the lower screen edge to the item grip.
     // The elbow ends remain below the camera frame so no detached sleeve caps are visible.
     const sleeve=this.material(0x66765a),skin=this.material(0xc39a7a);
-    for(const mat of [sleeve,skin]){mat.depthTest=false;mat.depthWrite=false;mat.transparent=false;mat.opacity=1;mat.side=THREE.DoubleSide;mat.toneMapped=false;}
-    this.fpRig.position.set(0,0,0);this.fpRig.frustumCulled=false;this.fpRig.renderOrder=3000;
+    for(const mat of [sleeve,skin]){mat.depthTest=true;mat.depthWrite=true;mat.transparent=false;mat.opacity=1;mat.side=THREE.DoubleSide;mat.toneMapped=false;}
+    this.fpRig.position.set(0,0,0);this.fpRig.frustumCulled=false;this.fpRig.renderOrder=0;
     const makeArm=(name)=>{
       const group=new THREE.Group();group.name=name;this.fpRig.add(group);
       const forearm=new THREE.Mesh(new THREE.CylinderGeometry(.132,.142,1,16,1,false),sleeve);
@@ -72,7 +71,7 @@ export class PlayerAvatar {
     const size=box.getSize(new THREE.Vector3());const center=box.getCenter(new THREE.Vector3());
     model.position.sub(center);item.add(model);
     const max=Math.max(size.x,size.y,size.z,.001);item.scale.setScalar(maxSize/max);
-    item.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;o.frustumCulled=false;o.renderOrder=3000;o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();const mats=Array.isArray(o.material)?o.material:[o.material];for(const mat of mats){mat.depthTest=false;mat.depthWrite=false;mat.transparent=false;mat.opacity=1;mat.alphaTest=0;mat.toneMapped=false;if(mat.map)mat.map.colorSpace=THREE.SRGBColorSpace;}}});
+    item.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;o.frustumCulled=false;o.renderOrder=3000;o.material=Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();const mats=Array.isArray(o.material)?o.material:[o.material];for(const mat of mats){mat.depthTest=true;mat.depthWrite=true;mat.transparent=false;mat.opacity=1;mat.alphaTest=0;mat.toneMapped=false;if(mat.map)mat.map.colorSpace=THREE.SRGBColorSpace;}}});
     return item;
   }
   async loadHeldItems(){
@@ -150,46 +149,25 @@ export class PlayerAvatar {
     if(this.muzzle){this.player.camera.updateMatrixWorld(true);return this.muzzle.getWorldPosition(out);}
     return out.copy(this.player.position).add(new THREE.Vector3(0,1.35,0));
   }
+  syncOverlayCamera(){
+    // The overlay camera anchor follows the real camera, but the viewmodel is
+    // rendered in a separate scene after the world pass. This lets hands and
+    // weapon remain visible when the camera is inside a wall while still using
+    // normal depth inside the viewmodel itself. World decals are already drawn.
+    const camera=this.player.camera;
+    camera.updateMatrixWorld(true);
+    camera.getWorldPosition(this.fpAnchor.position);
+    camera.getWorldQuaternion(this.fpAnchor.quaternion);
+    camera.getWorldScale(this.fpAnchor.scale);
+    this.fpAnchor.updateMatrixWorld(true);
+  }
+
   update(dt=0,player=this.player){
-    // A first-person weapon/hand rig is hidden while seated so the vintar does
-    // not intersect the chair back or appear to float through the player's lap.
+    // No wall retraction: the overlay pass deliberately draws the hands and
+    // held object above the world. Decals and world geometry remain behind them.
     this.fpRig.visible=this.visible&&!player?.sitting;
     if(!this.fpRig.visible)return;
-    this.world.scene.updateMatrixWorld(true);
-    this.player.camera.updateMatrixWorld(true);
-    this.player.camera.getWorldPosition(this.viewOrigin);
-    const propColliders=this.world.props.filter(p=>p.visible!==false&&!p.userData?.ghost&&!p.userData?.held);
-    const colliders=this.world.ground?[this.world.ground,...propColliders]:propColliders;
-    let target=0;
-    // Seven probes cover both forearms, both wrists, the centre of the grip and
-    // the rifle muzzle. A single centre ray misses wall edges and door frames.
-    for(const probe of this.viewProbes){
-      const endpoint=probe.clone().applyMatrix4(this.player.camera.matrixWorld);
-      this.viewDirection.copy(endpoint).sub(this.viewOrigin);
-      const reach=this.viewDirection.length();
-      if(reach<.05)continue;
-      this.viewDirection.normalize();
-      this.viewRaycaster.set(this.viewOrigin,this.viewDirection);
-      this.viewRaycaster.near=.045;this.viewRaycaster.far=reach;
-      let hitDistance=Infinity;
-      const intersections=this.viewRaycaster.intersectObjects(colliders,true);
-      const meshHit=intersections.find(item=>item.distance>.06);
-      if(meshHit)hitDistance=meshHit.distance;
-      // Imported meshes can have gaps or one-sided faces. Use cached world AABBs
-      // as a conservative fallback so a hand/rifle cannot slip through a thin wall.
-      if(hitDistance===Infinity){
-        for(const root of propColliders){
-          const bounds=this.world.getPropBounds(root,this.viewBounds);
-          const point=this.viewRaycaster.ray.intersectBox(bounds,this.viewHit);
-          if(!point)continue;
-          const distance=point.distanceTo(this.viewOrigin);
-          if(distance>.06&&distance<hitDistance)hitDistance=distance;
-        }
-      }
-      if(hitDistance<reach-.025)target=Math.max(target,THREE.MathUtils.clamp(reach-hitDistance+.18,0,1.8));
-    }
-    // Ease the entire viewmodel backward before either hand or the rifle muzzle can enter a wall.
-    this.viewRetraction+=(target-this.viewRetraction)*Math.min(1,Math.max(0,dt)*20);
-    this.fpRig.position.set(0,0,this.viewRetraction);
+    this.fpRig.position.set(0,0,0);
+    this.syncOverlayCamera();
   }
 }

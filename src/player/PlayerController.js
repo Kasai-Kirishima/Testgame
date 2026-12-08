@@ -143,8 +143,8 @@ export class PlayerController {
       if(!data.frozen&&!data.held){
         data.physicsEnabled=true;data.velocity ||= new THREE.Vector3();data.angularVelocity ||= new THREE.Vector3();
         const mass=Math.max(.5,data.mass||10),playerMass=this.mass||78;
-        const impulse=Math.min(.46,Math.abs(amount)*5.2*(playerMass/(playerMass+mass)));
-        data.velocity[axis]+=Math.sign(amount)*impulse;data.velocity.clampLength?.(0,3.8);data.sleeping=false;data._stableTimer=0;
+        const impulse=Math.min(1.15,Math.abs(amount)*7.0*(playerMass/(playerMass+mass)));
+        data.velocity[axis]+=Math.sign(amount)*impulse;data.velocity.clampLength?.(0,18);data.sleeping=false;data._stableTimer=0;
         const comLocal=data.centerOfMassLocal?.clone?.()||new THREE.Vector3(0,(data.height||1)*.5,0);
         const comWorld=blocker.localToWorld(comLocal);
         const contact=new THREE.Vector3(this.position.x,this.position.y+.78,this.position.z);
@@ -154,7 +154,7 @@ export class PlayerController {
         const inertia=data.inertiaLocal||new THREE.Vector3(mass,mass,mass);
         const localTorque=torque.clone().applyQuaternion(blocker.quaternion.clone().invert());
         const localDelta=new THREE.Vector3(localTorque.x/Math.max(.12,inertia.x),localTorque.y/Math.max(.12,inertia.y),localTorque.z/Math.max(.12,inertia.z)).multiplyScalar(.035).applyQuaternion(blocker.quaternion);
-        data.angularVelocity.add(localDelta).clampLength?.(0,.72);
+        data.angularVelocity.add(localDelta).clampLength?.(0,2.4);
       }
     };
     tryAxis('x',delta.x);
@@ -168,13 +168,13 @@ export class PlayerController {
     const bounds=this.world.getPropBounds(object,new THREE.Box3());
     const contact=new THREE.Vector3(this.position.x,bounds.max.y,this.position.z);
     const lever=contact.sub(center);
-    const force=new THREE.Vector3(0,-this.mass*this.gravity*.20,0);
+    const force=new THREE.Vector3(0,-this.mass*this.gravity*.82,0);
     const torque=lever.cross(force);
     const inertia=d.inertiaLocal||new THREE.Vector3(d.mass||10,d.mass||10,d.mass||10);
     const localTorque=torque.applyQuaternion(object.quaternion.clone().invert());
     const delta=new THREE.Vector3(localTorque.x/Math.max(.12,inertia.x),localTorque.y/Math.max(.12,inertia.y),localTorque.z/Math.max(.12,inertia.z)).multiplyScalar(dt).applyQuaternion(object.quaternion);
     d.angularVelocity ||= new THREE.Vector3();
-    d.angularVelocity.add(delta).clampLength?.(0,.95);
+    d.angularVelocity.add(delta).clampLength?.(0,2.4);
     d.sleeping=false;d._stableTimer=0;
   }
 

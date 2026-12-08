@@ -16,9 +16,9 @@ export class PhysicsSystem {
     this.cellSize = 5;
     this.hasAwakeDynamic = false;
     this.boxPool = [];
-    this.maxLinearSpeed = 3.8;
-    this.maxAngularSpeed = 0.72;
-    this.maxWorldHeight = 10;
+    this.maxLinearSpeed = 18;
+    this.maxAngularSpeed = 2.4;
+    this.maxWorldHeight = 32;
     this._axis = new THREE.Vector3();
     this._comOffset = new THREE.Vector3();
     this._worldTorque = new THREE.Vector3();
@@ -237,7 +237,7 @@ export class PhysicsSystem {
         const relative = (d.velocity[axis] - otherVelocity) * sign;
         // Zero restitution: collision cannot add kinetic energy or make props hop.
         if (relative < 0) {
-          const impulse = Math.min(mass * 1.8, -relative / invTotal);
+          const impulse = -relative / invTotal;
           d.velocity[axis] += sign * impulse * invA;
           if (otherCanMove) {
             od.velocity ||= new THREE.Vector3();

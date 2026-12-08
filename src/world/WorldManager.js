@@ -92,7 +92,7 @@ export class WorldManager {
     try {
       if(config.texture){
         mapTexture=await new Promise((resolve,reject)=>this.textureLoader.load(`${APP.assetRoot}textures/${config.texture}`,resolve,undefined,reject));
-        mapTexture.wrapS=mapTexture.wrapT=THREE.ClampToEdgeWrapping; mapTexture.repeat.set(1,1);
+        mapTexture.wrapS=mapTexture.wrapT=THREE.RepeatWrapping; mapTexture.repeat.set(config.textureRepeat||32,config.textureRepeat||32);
         mapTexture.colorSpace=THREE.SRGBColorSpace; mapTexture.anisotropy=Math.min(matchMedia('(pointer: coarse)').matches?2:8,this.renderer.capabilities.getMaxAnisotropy());
       }
     } catch(e){console.warn('Ground texture fallback:',config.texture,e);}

@@ -22,6 +22,7 @@ export class App {
     this.renderer=new THREE.WebGLRenderer({antialias:this.antialiasApplied,alpha:false,powerPreference:'high-performance'});
     this.renderer.setPixelRatio(Math.min(matchMedia('(pointer: coarse)').matches?1.15:1.0,window.devicePixelRatio||1));this.renderer.info.autoReset=true;
     this.renderer.setSize(window.innerWidth,window.innerHeight,false);
+    this.renderer.autoClear=false;
     this.renderer.outputColorSpace=THREE.SRGBColorSpace;
     this.renderer.toneMapping=THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure=1.0;
@@ -123,7 +124,7 @@ export class App {
       }
       if(e.button===0&&this.weapon.equipped){e.preventDefault?.();this.weapon.setAiming(!this.weapon.aiming);return;}
       if(e.button===0&&this.avatar?.activeItem==='blueprint'){e.preventDefault?.();this.tools.handlePointerAction();return;}
-      if(e.button===2&&this.weapon.equipped){e.preventDefault?.();this.weapon.triggerHeld=false;this.weapon.shoot();return;}
+      if(e.button===2&&this.weapon.equipped){e.preventDefault?.();e.stopPropagation?.();this.weapon.triggerHeld=false;this.weapon.shoot();return;}
       if(this.input.matchesMouseBinding('interact',e.button)){e.preventDefault?.();this.useAction();return;}
       if(e.button===2&&this.tools.held){e.preventDefault?.();this.tools.throwHeld();return;}
       if(e.button===0&&this.tools.ghost)this.tools.confirmDuplicate();
@@ -359,7 +360,7 @@ export class App {
     // Uncapped render loop: render once per requestAnimationFrame. The browser and
     // display refresh rate determine the physical maximum; no artificial FPS gate.
     const hidden=document.visibilityState==='hidden';
-    if(!hidden){this.renderer.render(this.world.scene,this.camera);this.lastWorldRender=now;this.lastRenderAt=now;this.fpsFrames++;this.fpsTimer+=dt;if(this.gameReady&&!this.paused)this.adaptiveFrames++;}
+    if(!hidden){this.renderer.clear();this.renderer.render(this.world.scene,this.camera);if(this.gameReady&&this.avatar?.visible&&!this.paused){this.avatar.syncOverlayCamera();this.renderer.clearDepth();this.renderer.render(this.avatar.fpScene,this.camera);}this.lastWorldRender=now;this.lastRenderAt=now;this.fpsFrames++;this.fpsTimer+=dt;if(this.gameReady&&!this.paused)this.adaptiveFrames++;}
     if(this.gameReady&&!this.paused&&!hidden)this.adaptiveTimer+=dt;
     if(this.isCoarseInput&&this.settings.adaptiveResolution!==false&&!hidden&&this.adaptiveTimer>=2.5){
       const observed=this.adaptiveFrames/this.adaptiveTimer;
