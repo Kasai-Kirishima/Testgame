@@ -242,14 +242,14 @@ export class UIManager {
     this.syncProfile();this.hideModal('profile-overlay');
   }
   readSettings(){return {
-    quality:this.byId('graphics-quality').value,shadows:this.byId('shadows-toggle').checked,antialias:this.byId('antialias-toggle').checked,adaptiveResolution:this.byId('adaptive-resolution-toggle')?.checked??true,
+    quality:this.byId('graphics-quality').value,shadows:false,antialias:this.byId('antialias-toggle').checked,adaptiveResolution:this.byId('adaptive-resolution-toggle')?.checked??true,
     limitObjects:this.byId('object-limit-toggle').checked,objectLimit:Number(this.byId('object-limit').value),
     sound:this.byId('sound-toggle').checked,volume:Number(this.byId('sound-volume').value),
     showFPS:this.byId('fps-toggle').checked,showStats:this.byId('stats-toggle').checked,showCrosshair:this.byId('crosshair-toggle')?.checked??true,
     cameraSensitivity:Number(this.byId('camera-sensitivity')?.value||1.15),fov:Number(this.byId('fov-range')?.value||78),crouchToggle:Boolean(this.byId('crouch-toggle')?.checked ?? false),physicsOnSpawn:this.settings.physicsOnSpawn??false
   };}
   syncSettings(){
-    this.byId('graphics-quality').value=this.settings.quality;this.byId('shadows-toggle').checked=this.settings.shadows;this.byId('antialias-toggle').checked=this.settings.antialias;if(this.byId('adaptive-resolution-toggle'))this.byId('adaptive-resolution-toggle').checked=this.settings.adaptiveResolution!==false;
+    this.byId('graphics-quality').value=this.settings.quality;this.byId('shadows-toggle').checked=false;this.byId('shadows-toggle').disabled=true;this.byId('antialias-toggle').checked=this.settings.antialias;if(this.byId('adaptive-resolution-toggle'))this.byId('adaptive-resolution-toggle').checked=this.settings.adaptiveResolution!==false;
     this.byId('object-limit-toggle').checked=this.settings.limitObjects;this.byId('object-limit').value=String(this.settings.objectLimit);
     this.byId('sound-toggle').checked=this.settings.sound;this.byId('sound-volume').value=this.settings.volume;
     this.byId('fps-toggle').checked=this.settings.showFPS;this.byId('stats-toggle').checked=this.settings.showStats;if(this.byId('crosshair-toggle'))this.byId('crosshair-toggle').checked=this.settings.showCrosshair??true;if(this.byId('crouch-toggle'))this.byId('crouch-toggle').checked=this.settings.crouchToggle===true;if(this.byId('quick-crouch-toggle'))this.byId('quick-crouch-toggle').checked=this.settings.crouchToggle===true;
@@ -259,7 +259,7 @@ export class UIManager {
     if(this.byId('quick-fov'))this.byId('quick-fov').value=String(this.settings.fov??78);
     if(this.byId('quick-fov-value'))this.byId('quick-fov-value').textContent=`${this.settings.fov??78}°`;
     this.byId('object-limit-row').style.opacity=this.settings.limitObjects?'1':'.4';
-    this.byId('quick-quality').value=this.settings.quality;this.byId('quick-shadows').checked=this.settings.shadows;this.byId('quick-antialias').checked=this.settings.antialias;if(this.byId('quick-adaptive-resolution'))this.byId('quick-adaptive-resolution').checked=this.settings.adaptiveResolution!==false;
+    this.byId('quick-quality').value=this.settings.quality;this.byId('quick-shadows').checked=false;this.byId('quick-shadows').disabled=true;this.byId('quick-antialias').checked=this.settings.antialias;if(this.byId('quick-adaptive-resolution'))this.byId('quick-adaptive-resolution').checked=this.settings.adaptiveResolution!==false;
     this.byId('quick-sound').checked=this.settings.sound;this.byId('quick-volume').value=this.settings.volume;
     this.byId('quick-limit-enabled').checked=this.settings.limitObjects;this.byId('quick-object-limit').value=String(this.settings.objectLimit);
     this.byId('quick-fps').checked=this.settings.showFPS;this.byId('quick-stats').checked=this.settings.showStats;
@@ -270,7 +270,7 @@ export class UIManager {
     this.byId('fps-readout').classList.toggle('hidden',!this.settings.showFPS);this.byId('stats-readout').classList.toggle('hidden',!this.settings.showStats);this.setCrosshairVisible(this.settings.showCrosshair??true);
   }
   updateSettingsFromForm(){this.settings={...this.settings,...this.readSettings()};this.saves.saveSettings(this.settings);this.syncSettings();this.callbacks.onSettingsChange?.(this.settings);}
-  updateQuickSettings(){this.settings={...this.settings,quality:this.byId('quick-quality').value,shadows:this.byId('quick-shadows').checked,antialias:this.byId('quick-antialias').checked,adaptiveResolution:this.byId('quick-adaptive-resolution')?.checked??true,sound:this.byId('quick-sound').checked,volume:Number(this.byId('quick-volume').value),limitObjects:this.byId('quick-limit-enabled').checked,objectLimit:Number(this.byId('quick-object-limit').value),showFPS:this.byId('quick-fps').checked,showStats:this.byId('quick-stats').checked,showCrosshair:this.settings.showCrosshair??true,crouchToggle:Boolean(this.byId('quick-crouch-toggle')?.checked ?? this.settings.crouchToggle ?? false),fov:Number(this.byId('quick-fov')?.value||78)};this.saves.saveSettings(this.settings);this.syncSettings();this.callbacks.onSettingsChange?.(this.settings);}
+  updateQuickSettings(){this.settings={...this.settings,quality:this.byId('quick-quality').value,shadows:false,antialias:this.byId('quick-antialias').checked,adaptiveResolution:this.byId('quick-adaptive-resolution')?.checked??true,sound:this.byId('quick-sound').checked,volume:Number(this.byId('quick-volume').value),limitObjects:this.byId('quick-limit-enabled').checked,objectLimit:Number(this.byId('quick-object-limit').value),showFPS:this.byId('quick-fps').checked,showStats:this.byId('quick-stats').checked,showCrosshair:this.settings.showCrosshair??true,crouchToggle:Boolean(this.byId('quick-crouch-toggle')?.checked ?? this.settings.crouchToggle ?? false),fov:Number(this.byId('quick-fov')?.value||78)};this.saves.saveSettings(this.settings);this.syncSettings();this.callbacks.onSettingsChange?.(this.settings);}
 
   renderSaves(){
     const list=this.saves.list();const root=this.byId('saves-list');root.innerHTML='';
@@ -409,13 +409,13 @@ export class UIManager {
       this.previewRenderer.setPixelRatio(1);
       this.previewRenderer.outputColorSpace=THREE.SRGBColorSpace;
       this.previewRenderer.toneMapping=THREE.ACESFilmicToneMapping;
-      this.previewRenderer.toneMappingExposure=1.08;
+      this.previewRenderer.toneMappingExposure=1.0;
       this.previewScene=new THREE.Scene();this.previewScene.background=null;
       this.previewRenderer.setClearColor(0x000000,0);
-      this.previewScene.add(new THREE.HemisphereLight(0xe9f1e6,0x354536,2.15));
-      const keyLight=new THREE.DirectionalLight(0xfff0d8,2.65);keyLight.position.set(3.5,5,4);this.previewScene.add(keyLight);
-      const fill=new THREE.DirectionalLight(0xa8c9e8,1.15);fill.position.set(-4,2,-3);this.previewScene.add(fill);
-      const rim=new THREE.DirectionalLight(0xffffff,.75);rim.position.set(0,3,-5);this.previewScene.add(rim);
+      this.previewScene.add(new THREE.HemisphereLight(0xe9f1e6,0x354536,.82));
+      const keyLight=new THREE.DirectionalLight(0xfff0d8,1.45);keyLight.position.set(3.5,5,4);this.previewScene.add(keyLight);
+      const fill=new THREE.DirectionalLight(0xa8c9e8,.34);fill.position.set(-4,2,-3);this.previewScene.add(fill);
+      const rim=new THREE.DirectionalLight(0xffffff,.16);rim.position.set(0,3,-5);this.previewScene.add(rim);
       this.previewCamera=new THREE.PerspectiveCamera(34,width/height,.01,300);
     }
     if(this.previewSurface.width!==width||this.previewSurface.height!==height)this.previewRenderer.setSize(width,height,false);
@@ -464,13 +464,14 @@ export class UIManager {
       while(this.previewQueue.length){
         const queueKey=this.previewQueue.shift(),job=this.previewPending.get(queueKey);if(!job)continue;
         const {key,width,height,cacheKey,targets}=job;
+        const previewMaterials=[];
         if(!targets.some(target=>target?.isConnected)){this.previewPending.delete(queueKey);continue;}
         try{
           const object=await this.callbacks.onPropPreview?.(key);
           if(!object)throw new Error(`Модель ${key} не загружена`);
           this.ensurePreviewRenderer(width,height);
           if(this.previewGroup){this.previewScene.remove(this.previewGroup);this.previewGroup=null;}
-          const group=new THREE.Group();group.add(object);this.previewGroup=group;this.previewScene.add(group);
+          const group=new THREE.Group();object.traverse(node=>{if(node.isMesh&&node.material){const cloneMaterial=material=>{if(!material)return material;const clone=material.clone?.()||material;if(clone!==material)previewMaterials.push(clone);return clone;};node.material=Array.isArray(node.material)?node.material.map(cloneMaterial):cloneMaterial(node.material);}});group.add(object);this.previewGroup=group;this.previewScene.add(group);
           group.updateMatrixWorld(true);
           const bounds=new THREE.Box3().setFromObject(group);
           if(bounds.isEmpty())throw new Error(`Модель ${key} не содержит геометрии`);
@@ -499,7 +500,7 @@ export class UIManager {
             // Never substitute stale flat prop art: the catalogue uses the real model render.
             target.parentElement?.classList.add('no-preview');
           }}
-        }finally{this.previewPending.delete(queueKey);}
+        }finally{for(const material of previewMaterials)material.dispose?.();this.previewPending.delete(queueKey);}
       }
     }finally{this.previewBusy=false;if(this.previewQueue.length)this.processPreviewQueue();}
   }

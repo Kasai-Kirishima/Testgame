@@ -526,7 +526,7 @@ export class WorldManager {
     this.hemiLight.intensity=.30+daylight*.92;
     this.skyMaterial.uniforms.dayMix.value=THREE.MathUtils.clamp(daylight*1.25,0,1);
     this.skyMaterial.uniforms.bottomColor.value.setHex(this.mapKey==='Moon'?0x343b43:0x65717d);
-    this.sunLight.castShadow=!!this.renderer.shadowMap.enabled&&(this.environment.shadows??true);
+    this.sunLight.castShadow=false;
     if(this.sunDisc){this.sunDisc.visible=!!this.environment.sunVisible&&this.mapKey!=='Moon';this.sunDisc.position.copy(this.sunLight.position).normalize().multiplyScalar(470);this.sunDisc.lookAt(this.camera.position);}
     if(this.environment.fog===false)this.scene.fog=null;else {const density=THREE.MathUtils.clamp(Number(this.environment.fogDensity??.55),0,1);const rain=this.weatherModeApplied==='rain';const near=Math.max(8,18+density*(rain?26:104));const far=Math.max(near+28,(rain?390:640)-density*(rain?230:420));if(!this.scene.fog)this.scene.fog=new THREE.Fog(this.fogColor,near,far);else{this.scene.fog.color.setHex(this.fogColor);this.scene.fog.near=near;this.scene.fog.far=far;}}
     this.setPointLightCount(0);
@@ -573,10 +573,14 @@ export class WorldManager {
     const dpr=Math.min(cap*adaptive,window.devicePixelRatio||1);
     this.renderer.setPixelRatio(dpr);
     this.qualityHideClouds=coarse&&tier==='low';if(this.cloudGroup)this.cloudGroup.visible=this.mapKey!=='Moon'&&this.environment.clouds!==false&&!this.qualityHideClouds;
-    const shadows=!coarse&&!!settings.shadows&&tier!=='low';
-    this.renderer.shadowMap.enabled=shadows;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;this.renderer.shadowMap.autoUpdate=true;this.sunLight.castShadow=shadows;this.sunLight.shadow.autoUpdate=true;this.sunLight.shadow.needsUpdate=true;this.sunLight.shadow.normalBias=.035;this.sunLight.shadow.bias=-.00012;
-    const shadowSize=coarse?384:(tier==='high'?1536:1024);
-    this.sunLight.shadow.mapSize.set(shadowSize,shadowSize);this.sunLight.shadow.camera.updateProjectionMatrix();
+    // Real-time shadow maps caused visible shadow acne/shimmer on textured props.
+    // Keep direct sunlight and material shading, but disable shadow-map sampling until
+    // a stable cascaded shadow implementation is available.
+    this.renderer.shadowMap.enabled=false;
+    this.renderer.shadowMap.autoUpdate=false;
+    this.sunLight.castShadow=false;
+    this.sunLight.shadow.autoUpdate=false;
+    this.sunLight.shadow.needsUpdate=false;
     if(coarse){this.renderer.toneMapping=THREE.NoToneMapping;this.renderer.toneMappingExposure=1;}
     else{this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1;}
     this.renderer.setSize(window.innerWidth,window.innerHeight,false);

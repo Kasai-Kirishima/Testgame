@@ -1476,3 +1476,51 @@ input[type=range]{touch-action:pan-x;cursor:pointer}
   #tool-dock .tool-icon-btn{width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important;}
   .mobile-combat:not(.hidden){bottom:calc(env(safe-area-inset-bottom,0px) + 50px)!important;}
 }
+
+/* v0.3.41 — blueprint icon clarity and non-duplicated glyphs. */
+#tool-dock .tool-icon-btn{
+  font-size:0!important;
+  color:transparent!important;
+  position:relative!important;
+}
+#tool-dock .tool-icon-btn::before{
+  display:block!important;
+  content:""!important;
+  font-family:Arial,system-ui,sans-serif!important;
+  font-size:21px!important;
+  font-weight:700!important;
+  line-height:1!important;
+  color:var(--tool-glyph-color,#dce9df)!important;
+  text-shadow:0 1px 2px rgba(0,0,0,.75)!important;
+}
+#tool-dock #tool-grab::before{content:"✋"!important;--tool-glyph-color:#9ed7ff;}
+#tool-dock #tool-freeze::before{content:"❄"!important;--tool-glyph-color:#7fdfff;}
+#tool-dock #tool-noclip::before{content:"◇"!important;--tool-glyph-color:#c5a8ff;}
+#tool-dock #tool-duplicate::before{content:"▣"!important;--tool-glyph-color:#d1b1ff;}
+#tool-dock #tool-delete::before{content:"✖"!important;--tool-glyph-color:#ff8d83;}
+#tool-dock #tool-release::before{content:"↙"!important;--tool-glyph-color:#e5eee8;}
+#tool-dock #tool-throw::before{content:"➤"!important;--tool-glyph-color:#ffca7b;}
+#tool-dock #tool-rotate-left::before{content:"↶"!important;--tool-glyph-color:#92dcc4;}
+#tool-dock #tool-rotate-right::before{content:"↷"!important;--tool-glyph-color:#58bda7;}
+#tool-dock #tool-rotate-up::before{content:"⤴"!important;--tool-glyph-color:#a6e7cf;}
+#tool-dock #tool-raise::before{content:"↑"!important;--tool-glyph-color:#b6e79f;}
+#tool-dock #tool-lower::before{content:"↓"!important;--tool-glyph-color:#f2c17d;}
+#tool-dock .tool-icon-btn[data-tool-action="delete"]{border-color:#d87979!important;background:linear-gradient(145deg,#713b35,#321b19)!important;}
+#tool-dock .tool-icon-btn[data-tool-action="duplicate"]{border-color:#a79adb!important;background:linear-gradient(145deg,#51457e,#24203c)!important;}
+#tool-dock .tool-icon-btn[data-tool-action="freeze"]{border-color:#82bfd0!important;background:linear-gradient(145deg,#315b70,#172d38)!important;}
+#tool-dock .tool-icon-btn[data-tool-action="noclip"]{border-color:#a698d2!important;background:linear-gradient(145deg,#54477c,#28203f)!important;}
+#tool-dock .tool-icon-btn[data-tool-action="throw"]{border-color:#d9ad72!important;background:linear-gradient(145deg,#7d532e,#362313)!important;}
+#tool-dock .tool-icon-btn[data-tool-action="raise"]{border-color:#9bd59f!important;background:linear-gradient(145deg,#46794c,#29482d)!important;}
+#tool-dock .tool-icon-btn[data-tool-action="lower"]{border-color:#dfb87b!important;background:linear-gradient(145deg,#8b6736,#56401f)!important;}
+#tool-dock .tool-icon-btn.hidden{display:none!important;}
+/* The disabled shadow switch stays legible and cannot appear enabled. */
+#shadows-toggle:disabled,#quick-shadows:disabled{opacity:.45;cursor:not-allowed;}
+/* No CSS filters that bleach/flatten the real rendered GLB thumbnails. */
+#spawn-panel .prop-model-thumb{filter:drop-shadow(0 2px 3px rgba(0,0,0,.28))!important;}
+/* Give the larger blueprint tool cards the same distinct visual language. */
+.tool-card span:first-child{display:grid!important;place-items:center!important;flex:0 0 34px;width:34px;height:34px;border-radius:9px;background:rgba(255,255,255,.07);}
+.tool-card[data-blueprint-action="move"] span:first-child{color:#9ed7ff!important;background:rgba(74,154,210,.16)!important;}
+.tool-card[data-blueprint-action="delete"] span:first-child{color:#ff8d83!important;background:rgba(190,70,65,.16)!important;}
+.tool-card[data-blueprint-action="duplicate"] span:first-child{color:#d1b1ff!important;background:rgba(133,101,201,.16)!important;}
+.tool-card[data-blueprint-action="group"] span:first-child{color:#9cdda6!important;background:rgba(73,151,90,.16)!important;}
+.tool-card[data-blueprint-action="ungroup"] span:first-child{color:#ffca7b!important;background:rgba(181,120,45,.16)!important;}
