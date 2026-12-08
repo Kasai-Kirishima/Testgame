@@ -23,8 +23,8 @@ test('clouds use an instanced batch and mobile weather is reduced',async()=>{
 
 test('physics uses fixed step and spatial broadphase',async()=>{
   const physics=await read('../src/systems/PhysicsSystem.js');
-  assert.match(physics,/stepSize=1\/60/);
-  assert.match(physics,/maxSubsteps=8/);
+  assert.match(physics,/stepSize=this\.mobile\?1\/60:1\/90/);
+  assert.match(physics,/maxSubsteps=this\.mobile\?8:12/);
   assert.match(physics,/const boxes=new Map\(\),grid=new Map\(\)/);
   assert.match(physics,/grid\.get\(key\(x,z\)\)/);
 });
@@ -103,7 +103,8 @@ test('idle physics sleeps and active physics reuses pooled bounding boxes',async
 
 test('service worker cache version is bumped for the new optimized runtime',async()=>{
   const sw=await read('../sw.js');
-  assert.match(sw,/zerobrick-static-v33/);
+  assert.match(sw,/zerobrick-static-v36/);
+  assert.doesNotMatch(sw,/assets\/previews\/props\//);
   assert.match(sw,/MoonSurface\.jpg/);
   assert.match(sw,/src\/systems\/WorldLogicSystem\.js/);
 });
@@ -191,19 +192,20 @@ test('chair and stool are distinct supported seat types with shared surface look
   assert.match(player,/applySeatedPose\(\)/);
 });
 
-test('preview renderer preserves transparent output and draws a fallback model',async()=>{
+test('preview renderer creates transparent thumbnails from the actual loaded game model',async()=>{
   const ui=await read('../src/ui/UIManager.js');
   assert.match(ui,/preserveDrawingBuffer:true/);
   assert.match(ui,/alpha:true/);
-  assert.match(ui,/createPreviewFallback\(key\)/);
-  assert.match(ui,/object=this\.createPreviewFallback\(key\)/);
+  assert.match(ui,/this\.callbacks\.onPropPreview\?\.\(key\)/);
+  assert.match(ui,/this\.previewRenderer\.render\(this\.previewScene,this\.previewCamera\)/);
+  assert.doesNotMatch(ui,/createPreviewFallback/);
 });
 
-test('all world renders are uncapped and wall rotation is unrestricted',async()=>{
+test('world renders are capped at 300 FPS and wall rotation remains unrestricted',async()=>{
   const app=await read('../src/core/App.js');
   const physics=await read('../src/systems/PhysicsSystem.js');
-  assert.doesNotMatch(app,/renderInterval|nextRenderAt/);
-  assert.match(app,/if\(!hidden\)\{/);
+  assert.match(app,/const renderInterval=1000\/fpsCap/);
+  assert.match(app,/const fpsCap=300/);
   assert.doesNotMatch(physics,/MathUtils\.clamp\(obj\.rotation\.[xz]/);
   assert.match(physics,/obj\.rotation\.x\+=d\.angularVelocity\.x\*step/);
 });
@@ -285,7 +287,7 @@ test('prop icons keep unique symbols and map thumbnails are square and compact',
 test('prop icon click immediately spawns without a 3D detail preview or create button',async()=>{
   const ui=await read('../src/ui/UIManager.js');
   const version=await read('../src/config.js');
-  assert.match(version,/version: '0\.3\.29'/);
+  assert.match(version,/version: '0\.3\.31'/);
   assert.match(ui,/b\.dataset\.spawnProp=p\.key/);
   assert.ok(ui.includes('b.title=`Создать: ${p.label}`'));
   assert.match(ui,/this\.callbacks\.onSpawnProp\?\.\(key\)/);
@@ -293,11 +295,13 @@ test('prop icon click immediately spawns without a 3D detail preview or create b
   assert.doesNotMatch(ui,/create\.dataset\.spawnSelected/);
 });
 
-test('render loop remains requestAnimationFrame-driven without an FPS cap',async()=>{
+test('render loop remains requestAnimationFrame-driven and caps drawing at 300 FPS',async()=>{
   const app=await read('../src/core/App.js');
   assert.ok((app.match(/requestAnimationFrame\(this\.animate\)/g)||[]).length>=2);
-  assert.match(app,/Render every animation frame in menus and gameplay; no artificial FPS cap/);
-  assert.doesNotMatch(app,/setTimeout\([^\n]*render|fpsLimit|frameRateLimit/);
+  assert.match(app,/requestAnimationFrame\(this\.animate\)/);
+  const config=await read('../src/config.js');
+  assert.match(config,/fpsLimit:300/);
+  assert.match(app,/const fpsCap=300/);
 });
 
 
@@ -372,4 +376,33 @@ test('main menu has a working fullscreen toggle with browser support and state s
   assert.ok(ui.includes('document.exitFullscreen||document.webkitExitFullscreen'));
   assert.match(ui,/menuButton\.setAttribute\('aria-pressed',String\(active\)\)/);
   assert.match(ui,/webkitfullscreenchange/);
+});
+
+
+test('spawn prop thumbnails are rendered from actual game models, not generated illustrations',async()=>{
+  const ui=await read('../src/ui/UIManager.js');
+  const config=await read('../src/config.js');
+  assert.match(ui,/img\.dataset\.modelPreview=p\.key/);
+  assert.match(ui,/this\.callbacks\.onPropPreview\?\.\(key\)/);
+  assert.match(ui,/new THREE\.WebGLRenderer\([\s\S]*?alpha:true/);
+  assert.match(ui,/this\.previewImageCache\.set\(cacheKey,dataUrl\)/);
+  assert.match(ui,/observePropThumbnails\(root\)/);
+  assert.match(ui,/rootMargin:'100px'/);
+  assert.match(config,/version: '0\.3\.31'/);
+  assert.doesNotMatch(ui,/img\.src=`\.\/assets\/previews\/props\/\$\{p\.key\}\.png`/);
+});
+
+test('3D preview queue supports both square image thumbnails and the weapon preview canvas',async()=>{
+  const ui=await read('../src/ui/UIManager.js');
+  assert.match(ui,/this\.previewQueue=\[\]/);
+  assert.match(ui,/async processPreviewQueue\(\)/);
+  assert.match(ui,/target\.tagName==='CANVAS'/);
+  assert.match(ui,/this\.previewRenderer\.render\(this\.previewScene,this\.previewCamera\)/);
+  assert.match(ui,/await new Promise\(resolve=>requestAnimationFrame/);
+});
+
+
+test('lazy thumbnail observer handles image elements without a src attribute',async()=>{
+  const ui=await read('../src/ui/UIManager.js');
+  assert.match(ui,/if\(!image\.hasAttribute\('src'\)\)this\.propPreviewObserver\.observe\(image\)/);
 });

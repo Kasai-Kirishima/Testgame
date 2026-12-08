@@ -7,7 +7,7 @@ export class ToolSystem {
   constructor(world,camera,player,ui){
     this.world=world;this.camera=camera;this.player=player;this.ui=ui;this.raycaster=new THREE.Raycaster();this.center=new THREE.Vector2(0,0);
     this.mode='blueprint';this.activeBlueprintAction='move';this.groupSelection=new Set();this.selectionHelpers=new Map();
-    this.held=null;this.heldMembers=[];this.heldPhysicsState=null;this.holdDistance=3.2;
+    this.held=null;this.heldMembers=[];this.heldPhysicsState=null;this.holdDistance=3.2;this.heldRotationOffset=new THREE.Vector3();this.heldVerticalOffset=0;
     this.ghost=null;this.ghosts=[];this.duplicateSource=null;this.duplicateSources=[];this.duplicateDistance=3.5;this.duplicateAxis='free';this.lastDuplicateOffset=null;this.duplicateRelative=false;
     this.lastTarget=null;this.maxCarryMass=320;this.handCarryMass=40;this.handMaxDimension=1.35;this.lastHeldPosition=null;this.noclipMode=false;this._heldBox=new THREE.Box3();this._otherBox=new THREE.Box3();
   }
@@ -81,7 +81,7 @@ export class ToolSystem {
     const massLimit=handMode?this.handCarryMass:this.maxCarryMass;
     const dimensionLimit=handMode?this.handMaxDimension:5.5;
     if((Number(data.mass)||10)>massLimit||maxDimension>dimensionLimit){this.ui?.toast(handMode?'Слишком тяжёлый или крупный предмет: руками до 40 кг':'Этот объект слишком большой для чертежа');return false;}
-    this.held=target.root;this.holdDistance=THREE.MathUtils.clamp(target.hit.distance,2.1,7);
+    this.held=target.root;this.holdDistance=THREE.MathUtils.clamp(target.hit.distance,2.1,7);this.heldRotationOffset.set(0,0,0);this.heldVerticalOffset=0;
     const initialYaw=target.root.rotation.y;this.heldMembers=members.map(object=>({object,offset:object.position.clone().sub(target.root.position),rotation:object.rotation.clone(),initialYaw,physicsEnabled:!!object.userData.physicsEnabled,frozen:!!object.userData.frozen}));
     this.heldPhysicsState=this.heldMembers[0];this.lastHeldPosition=target.root.position.clone();
     for(const member of members){const d=member.userData;d.held=true;d.sleeping=false;d.velocity||=new THREE.Vector3();d.velocity.set(0,0,0);}
@@ -89,14 +89,14 @@ export class ToolSystem {
   }
   release(){
     if(!this.held)return;
-    for(const item of this.heldMembers){const d=item.object.userData;d.held=false;d.physicsEnabled=!!item.physicsEnabled;d.frozen=!!item.frozen;d.velocity||=new THREE.Vector3();if(!d.physicsEnabled||d.frozen)d.velocity.set(0,0,0);else d.sleeping=false;}
-    this.held=null;this.heldMembers=[];this.heldPhysicsState=null;this.lastHeldPosition=null;this.ui?.setHeldState(false);this.ui?.toast('Объект отпущен');
+    for(const item of this.heldMembers){const d=item.object.userData;d.held=false;const bounds=this.world.getPropBounds(item.object,new THREE.Box3());const buried=bounds.max.y<-.02;d.allowUnderGround=buried;d.physicsEnabled=buried?false:!!item.physicsEnabled;d.frozen=buried?true:!!item.frozen;d.velocity||=new THREE.Vector3();d.angularVelocity||=new THREE.Vector3();if(!d.physicsEnabled||d.frozen){d.velocity.set(0,0,0);d.angularVelocity.set(0,0,0);d.sleeping=true;}else{d.sleeping=false;d._stableTimer=0;}}
+    this.held=null;this.heldMembers=[];this.heldPhysicsState=null;this.lastHeldPosition=null;this.heldRotationOffset.set(0,0,0);this.heldVerticalOffset=0;this.ui?.setHeldState(false);this.ui?.toast('Объект отпущен');
   }
   throwHeld(){
     if(!this.held){this.ui?.toast('Сначала возьми предмет');return false;}
     const direction=this.camera.getWorldDirection(new THREE.Vector3()).normalize();
     for(const item of this.heldMembers){const data=item.object.userData;data.held=false;data.physicsEnabled=true;data.frozen=false;data.sleeping=false;data.velocity||=new THREE.Vector3();data.angularVelocity||=new THREE.Vector3();data.velocity.copy(direction).multiplyScalar(8.2);data.velocity.y+=2.1;data.angularVelocity.set((Math.random()-.5)*3.2,(Math.random()-.5)*2.2,(Math.random()-.5)*3.2);}
-    this.held=null;this.heldMembers=[];this.heldPhysicsState=null;this.lastHeldPosition=null;this.ui?.setHeldState(false);this.ui?.updateToolDockState(true);return true;
+    this.held=null;this.heldMembers=[];this.heldPhysicsState=null;this.lastHeldPosition=null;this.heldRotationOffset.set(0,0,0);this.heldVerticalOffset=0;this.ui?.setHeldState(false);this.ui?.updateToolDockState(true);return true;
   }
   togglePhysics(){
     const target=this.held||this.getTarget()?.root;if(!target){this.ui?.toast('Сначала наведи чертёж на объект');return;}
@@ -132,22 +132,34 @@ export class ToolSystem {
     this.startDuplicate(created[0],true);return created[0];
   }
   cancelDuplicate(){for(const ghost of this.ghosts.length?this.ghosts:[this.ghost])if(ghost)ghost.parent?.remove(ghost);this.ghost=null;this.ghosts=[];this.duplicateSource=null;this.duplicateSources=[];this.duplicateRelative=false;this.ui?.setDuplicateControls(false);}
+  rotateHeld(axis='y',amount=Math.PI/12){
+    if(!this.held){this.ui?.toast('Сначала возьми объект чертежом');return false;}
+    if(!['x','y','z'].includes(axis))return false;
+    this.heldRotationOffset[axis]=THREE.MathUtils.clamp(this.heldRotationOffset[axis]+amount,-Math.PI*4,Math.PI*4);
+    this.held.updateMatrixWorld(true);this.ui?.toast('Поворот объекта');return true;
+  }
+  moveHeldVertically(amount=0.25){
+    if(!this.held){this.ui?.toast('Сначала возьми объект чертежом');return false;}
+    this.heldVerticalOffset=THREE.MathUtils.clamp(this.heldVerticalOffset+amount,-24,24);
+    return true;
+  }
   update(){
     if(!this.held&&!this.ghosts.length)return;
     const forward=this.camera.getWorldDirection(new THREE.Vector3());
     if(this.held){
       const target=this.camera.position.clone().addScaledVector(forward,this.holdDistance),data=this.held.userData;
-      target.y=Math.max((data.height||1)*.48,target.y-(data.height||1)*.45);target.x=THREE.MathUtils.clamp(target.x,-this.world.worldHalf+(data.halfX||.5),this.world.worldHalf-(data.halfX||.5));target.z=THREE.MathUtils.clamp(target.z,-this.world.worldHalf+(data.halfZ||.5),this.world.worldHalf-(data.halfZ||.5));
+      target.y=target.y-(data.height||1)*.45+this.heldVerticalOffset;target.x=THREE.MathUtils.clamp(target.x,-this.world.worldHalf+(data.halfX||.5),this.world.worldHalf-(data.halfX||.5));target.z=THREE.MathUtils.clamp(target.z,-this.world.worldHalf+(data.halfZ||.5),this.world.worldHalf-(data.halfZ||.5));
       const carryFactor=THREE.MathUtils.clamp(24/Math.max(8,data.mass||10),.35,1),previous=this.held.position.clone(),previousYaw=this.held.rotation.y;
-      this.held.position.lerp(target,.48*carryFactor);this.held.rotation.y=this.player.yaw;this.held.updateMatrixWorld(true);
-      const yawDelta=this.held.rotation.y-(this.heldMembers[0]?.initialYaw||0);
-      for(const item of this.heldMembers){if(item.object===this.held)continue;item.object.position.copy(this.held.position).add(item.offset.clone().applyAxisAngle(KEY_AXIS,yawDelta));item.object.rotation.copy(item.rotation);item.object.rotation.y=item.rotation.y+yawDelta;item.object.updateMatrixWorld(true);}
+      this.held.position.lerp(target,.48*carryFactor);
+      const anchorState=this.heldMembers[0];this.held.rotation.set((anchorState?.rotation.x||0)+this.heldRotationOffset.x,this.player.yaw+this.heldRotationOffset.y,(anchorState?.rotation.z||0)+this.heldRotationOffset.z);this.held.updateMatrixWorld(true);
+      const yawDelta=this.held.rotation.y-(anchorState?.initialYaw||0);
+      for(const item of this.heldMembers){if(item.object===this.held)continue;item.object.position.copy(this.held.position).add(item.offset.clone().applyAxisAngle(KEY_AXIS,yawDelta));item.object.rotation.copy(item.rotation);item.object.rotation.x+=this.heldRotationOffset.x;item.object.rotation.y=item.rotation.y+yawDelta;item.object.rotation.z+=this.heldRotationOffset.z;item.object.updateMatrixWorld(true);}
       if(!this.noclipMode){const heldSet=new Set(this.heldMembers.map(m=>m.object));let blocked=false;for(const item of this.heldMembers){const heldBox=this.world.getPropBounds(item.object,this._heldBox);for(const other of this.world.props){if(heldSet.has(other)||other.userData?.ghost||other.userData?.held)continue;const otherBox=this.world.getPropBounds(other,this._otherBox);if(heldBox.intersectsBox(otherBox)){blocked=true;break;}}if(blocked)break;}if(blocked){this.held.position.copy(previous);this.held.rotation.y=previousYaw;const oldYawDelta=previousYaw-(this.heldMembers[0]?.initialYaw||0);for(const item of this.heldMembers){if(item.object===this.held)continue;item.object.position.copy(previous).add(item.offset.clone().applyAxisAngle(KEY_AXIS,oldYawDelta));item.object.rotation.copy(item.rotation);item.object.rotation.y=item.rotation.y+oldYawDelta;item.object.updateMatrixWorld(true);}this.held.updateMatrixWorld(true);}}
       this.lastHeldPosition?.copy(this.held.position);
     }
     if(this.ghosts.length&&this.duplicateSource){const sourcePos=this.duplicateSource.position;let desired;if(this.duplicateRelative&&this.lastDuplicateOffset)desired=sourcePos.clone().add(this.lastDuplicateOffset);else{desired=this.camera.position.clone().addScaledVector(forward,this.duplicateDistance);desired.y=Math.max(0,desired.y-(this.ghost.userData.height||1)*.5);}if(this.duplicateAxis==='x'){desired.y=sourcePos.y;desired.z=sourcePos.z;}if(this.duplicateAxis==='y'){desired.x=sourcePos.x;desired.z=sourcePos.z;}if(this.duplicateAxis==='z'){desired.x=sourcePos.x;desired.y=sourcePos.y;}desired.y=Math.max(0,desired.y);const delta=desired.clone().sub(this.ghost.position);this.ghost.position.lerp(desired,.45);for(let i=1;i<this.ghosts.length;i++)this.ghosts[i].position.lerp(this.ghost.position.clone().add(this.duplicateSources[i].position.clone().sub(sourcePos)),.45);}
     for(const [root,helper] of this.selectionHelpers)if(root.parent)helper.update();
   }
-  handleWheel(delta){if(this.held)this.holdDistance=THREE.MathUtils.clamp(this.holdDistance+delta*.002,1.3,9);else if(this.ghosts.length){if(this.duplicateRelative&&this.lastDuplicateOffset){const length=THREE.MathUtils.clamp(this.lastDuplicateOffset.length()+delta*.006,1,18);this.lastDuplicateOffset.normalize().multiplyScalar(length);this.duplicateDistance=length;}else this.updateDuplicateDistance(delta*.006);}}
+  handleWheel(delta){if(this.held)this.holdDistance=THREE.MathUtils.clamp(this.holdDistance-delta*.002,1.3,9);else if(this.ghosts.length){if(this.duplicateRelative&&this.lastDuplicateOffset){const length=THREE.MathUtils.clamp(this.lastDuplicateOffset.length()-delta*.006,1,18);this.lastDuplicateOffset.normalize().multiplyScalar(length);this.duplicateDistance=length;}else this.updateDuplicateDistance(-delta*.006);}}
   getTargetInfo(){const t=this.getTarget();return t?{label:t.root.userData.label,key:t.root.userData.modelKey,physicsEnabled:t.root.userData.physicsEnabled}:null;}
 }

@@ -1,8 +1,8 @@
 export const APP = {
   name: 'ZeroBrick',
-  version: '0.3.29',
+  version: '0.3.31',
   maps: {
-    FlatGrass: { label: 'FlatGrass', texture: 'trava.jpg', preview: 'FlatGrass.jpg', fallback: 0x567d43, sky: 0x9bb9a1 },
+    FlatGrass: { label: 'FlatGrass', texture: 'trava.jpg', preview: 'FlatGrass.jpg', fallback: 0x567d43, sky: 0x78a9d6 },
     FlatSand:  { label: 'FlatSand',  texture: 'send.jpg',  preview: 'FlatSand.jpg',  fallback: 0xb69a68, sky: 0xb7b3a0 },
     FlatSnow:  { label: 'FlatSnow',  texture: 'sneg.avif', preview: 'FlatSnow.jpg', fallback: 0xd9e2e0, sky: 0xa9c1c5 },
     Moon:      { label: 'Moon',      texture: 'MoonSurface.jpg',    preview: 'Moon.jpg',      fallback: 0x777b7b, sky: 0x424a52 }
@@ -12,7 +12,7 @@ export const APP = {
   defaultSettings: {
     quality: 'medium', shadows: false, antialias: false, adaptiveResolution: true, crouchToggle: false,
     limitObjects: true, objectLimit: 300,
-    sound: true, volume: 65, showFPS: true, showStats: false, showCrosshair: true,
+    sound: true, volume: 65, showFPS: true, showStats: false, showCrosshair: true, fpsLimit:300,
     physicsOnSpawn: false, maxNexbots: 25, cameraDistance: 5.2, cameraSensitivity: 1.15, fov: 78,
     keyBindings: { moveForward:'KeyW', moveBackward:'KeyS', moveLeft:'KeyA', moveRight:'KeyD', jump:'Space', sprint:'ShiftLeft', crouch:'ControlLeft', interact:'KeyE', sit:'KeyF', spawn:'KeyI', pause:'Escape', blueprint:'Digit1', weapon:'Digit2', reload:'KeyR', hands:'Digit3', drop:'KeyQ' }
   }
@@ -20,10 +20,9 @@ export const APP = {
 
 // Только модели из пользовательских архивов. Встроенные процедурные пропы удалены.
 export const PROP_LIBRARY = [
-  { key:'Bocka', label:'Бочка', category:'Улица', icon:'🛢', texture:'bocka.jpg', scale:1.55, mass:18 },
+  { key:'Bocka', label:'Бочка', category:'Улица', icon:'🛢', texture:'bocka.jpg', textureRepeat:.34, scale:.94, mass:12 },
   { key:'Kanistra', label:'Канистра', category:'Улица', icon:'⛽', texture:'zelplastik.jpg', scale:0.70, mass:4 },
   { key:'Doska', label:'Доска', category:'Стройка', icon:'▱', texture:'Doaka.jpg', scale:1.7, mass:2 },
-  { key:'chertesh', label:'Чертёж', category:'Инструменты', icon:'📐', texture:'chertesh.jpg', scale:1.15, mass:0.2 },
   { key:'protochel', label:'Манекен', category:'Персонажи', icon:'♟', texture:'derevo.jpg', textureRepeat:1.15, forcePlanarUV:true, scale:1.62, mass:30 },
   { key:'Kamen1', label:'Камень A', category:'Природа', icon:'🪨', texture:'kamen.jpg', scale:1.85, mass:48 },
   { key:'Kamen2', label:'Камень B', category:'Природа', icon:'💎', texture:'kamen.jpg', scale:1.45, mass:30 },
@@ -47,7 +46,12 @@ export const PROP_LIBRARY = [
   { key:'Vedro', label:'Ведро', category:'Улица', icon:'🪣', texture:'metal4.jpg', scale:1.05, mass:2 },
   { key:'zagrasdienei', label:'Деревянное заграждение', category:'Улица', icon:'╫', texture:'derevo.jpg', scale:1.9, mass:35 },
   { key:'WoodStool', label:'Табурет деревянный', category:'Мебель', icon:'▣', special:'stool', texture:'derevo.jpg', scale:.85, mass:5, seat:true, seatType:'stool', seatTopRatio:1.0 },
-  { key:'vintar', label:'Винтарь', category:'Оружие', icon:'⌖', scale:1.05, mass:3 },
   { key:'SpawnPoint', label:'Место спавна', category:'Разное', icon:'◎', special:'spawnpoint', scale:1, mass:0 }
 ];
 
+
+// Equipment models are loaded by the avatar/weapon systems and never appear in the prop browser.
+export const WEAPON_LIBRARY = [
+  { key:'vintar', label:'Винтарь', path:'models/vintar.glb', modelFile:'vintar.glb', scale:1.05, mass:3 },
+  { key:'chertesh', label:'Чертёж', path:'models/chertesh.glb', modelFile:'chertesh.glb', texture:'chertesh.jpg', scale:1.15, mass:.2 }
+];

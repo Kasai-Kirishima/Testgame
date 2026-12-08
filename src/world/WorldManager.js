@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
-import { APP, PROP_LIBRARY } from '../config.js';
+import { APP, PROP_LIBRARY, WEAPON_LIBRARY } from '../config.js';
 
 export class WorldManager {
   constructor(renderer, camera, sceneRoot) {
@@ -11,9 +11,9 @@ export class WorldManager {
     this.modelCache=new Map(); this.modelPromises=new Map(); this.sourceModelCache=new Map(); this.sourceModelPromises=new Map(); this.textureCache=new Map();
     this.props=[]; this.nexbots=[]; this.mapKey='FlatGrass'; this.startRequest=0;this._queryBox=new THREE.Box3();
     this.spawnPosition=new THREE.Vector3(0,0,12); this.spawnMarker=null;
-    this.environment={dayCycle:true,time:.35,sunIntensity:1,fog:true,clouds:true,weatherMode:'auto'};
+    this.environment={dayCycle:true,time:.35,dayLengthMinutes:25,sunIntensity:1,sunVisible:false,fog:true,fogDensity:.55,pointLights:0,clouds:true,weatherMode:'auto'};
     this.cloudGroup=null;this.weatherGroup=null;this.weatherGeometry=null;this.weatherPositions=null;this.weatherModeApplied='clear';this.weatherCount=260;this.qualityHideClouds=false;
-    this.textureLoader=new THREE.TextureLoader(); this.skyMaterial=null; this.sunLight=null; this.hemiLight=null; this.ground=null;
+    this.textureLoader=new THREE.TextureLoader(); this.skyMaterial=null; this.sunLight=null; this.sunDisc=null; this.hemiLight=null; this.ground=null; this.pointLightNodes=[];
     this.scene.fog=new THREE.Fog(0x9ab19a,95,235);
     this.buildSky(); this.buildLights(); this.buildClouds();
   }
@@ -22,9 +22,9 @@ export class WorldManager {
     const coarse=matchMedia('(pointer: coarse)').matches;const geo=new THREE.SphereGeometry(650,coarse?16:28,coarse?10:18);
     this.skyMaterial=new THREE.ShaderMaterial({
       side:THREE.BackSide,depthWrite:false,
-      uniforms:{topColor:{value:new THREE.Color(0x789b91)},horizonColor:{value:new THREE.Color(0xc3d0bd)},bottomColor:{value:new THREE.Color(0x64745b)},dayMix:{value:1}},
+      uniforms:{topColor:{value:new THREE.Color(0x5f8fc5)},horizonColor:{value:new THREE.Color(0xd8c1a5)},bottomColor:{value:new THREE.Color(0x65717d)},dayMix:{value:1}},
       vertexShader:`varying vec3 vWorld; void main(){ vec4 w=modelMatrix*vec4(position,1.0); vWorld=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
-      fragmentShader:`uniform vec3 topColor; uniform vec3 horizonColor; uniform vec3 bottomColor; uniform float dayMix; varying vec3 vWorld; void main(){ float h=normalize(vWorld).y; float upper=smoothstep(-0.08,0.72,h); float lower=smoothstep(-0.55,0.02,h); vec3 base=mix(bottomColor,horizonColor,lower); base=mix(base,topColor,upper); vec3 night=mix(vec3(0.012,0.026,0.021),vec3(0.045,0.08,0.065),smoothstep(-0.2,0.8,h)); gl_FragColor=vec4(mix(night,base,dayMix),1.0); }`
+      fragmentShader:`uniform vec3 topColor; uniform vec3 horizonColor; uniform vec3 bottomColor; uniform float dayMix; varying vec3 vWorld; void main(){ float h=normalize(vWorld).y; float upper=smoothstep(-0.08,0.72,h); float lower=smoothstep(-0.55,0.02,h); vec3 base=mix(bottomColor,horizonColor,lower); base=mix(base,topColor,upper); vec3 night=mix(vec3(0.008,0.014,0.035),vec3(0.025,0.045,0.085),smoothstep(-0.2,0.8,h)); gl_FragColor=vec4(mix(night,base,dayMix),1.0); }`
     });
     const sky=new THREE.Mesh(geo,this.skyMaterial); sky.name='SmoothGradientSky'; this.scene.add(sky); this.sky=sky;
   }
@@ -79,6 +79,8 @@ export class WorldManager {
     this.sunLight.shadow.mapSize.set(768,768); this.sunLight.shadow.camera.left=-80; this.sunLight.shadow.camera.right=80;
     this.sunLight.shadow.camera.top=80; this.sunLight.shadow.camera.bottom=-80; this.sunLight.shadow.camera.near=1; this.sunLight.shadow.camera.far=220;
     this.sunLight.shadow.bias=-0.0004; this.scene.add(this.sunLight); this.scene.add(this.sunLight.target);
+    const sunMaterial=new THREE.MeshBasicMaterial({color:0xffe4b0,toneMapped:false});
+    this.sunDisc=new THREE.Mesh(new THREE.SphereGeometry(8,16,12),sunMaterial);this.sunDisc.name='VisibleSunDisc';this.sunDisc.visible=false;this.scene.add(this.sunDisc);
     this.scene.add(new THREE.AmbientLight(0xffffff,.22));
   }
 
@@ -100,7 +102,10 @@ export class WorldManager {
     this.ground=new THREE.Mesh(floorGeometry,groundMat); this.ground.receiveShadow=true; this.ground.name='TiledGround'; this.scene.add(this.ground);
     this.fogColor=config.sky;
     this.scene.fog.color.setHex(config.sky); this.skyMaterial.uniforms.topColor.value.setHex(config.sky);
-    this.skyMaterial.uniforms.horizonColor.value.setHex(config.sky).lerp(new THREE.Color(0xd5dfca),.26);
+    const skyPalette={FlatGrass:{top:0x628bb8,horizon:0xe2b794,bottom:0x65717d},FlatSand:{top:0x8299b4,horizon:0xe6c49c,bottom:0x777d83},FlatSnow:{top:0x7294ae,horizon:0xd4d9d4,bottom:0x75838d},Moon:{top:0x3c4654,horizon:0x626b73,bottom:0x343b43}}[this.mapKey]||{top:config.sky,horizon:0xd9d0bd,bottom:0x65717d};
+    this.skyMaterial.uniforms.topColor.value.setHex(skyPalette.top);
+    this.skyMaterial.uniforms.horizonColor.value.setHex(skyPalette.horizon);
+    this.skyMaterial.uniforms.bottomColor.value.setHex(skyPalette.bottom);
     this.setEnvironment(this.environment); this.setWeather(this.environment.weatherMode||'auto'); return true;
   }
 
@@ -212,7 +217,7 @@ export class WorldManager {
   }
 
   async getModel(key) {
-    const meta=PROP_LIBRARY.find(p=>p.key===key);
+    const meta=PROP_LIBRARY.find(p=>p.key===key)||WEAPON_LIBRARY.find(p=>p.key===key);
     if(meta?.special==='spawnpoint'){
       const group=new THREE.Group();group.name='SpawnPointPreview';
       const disc=new THREE.Mesh(new THREE.CircleGeometry(.58,48),new THREE.MeshStandardMaterial({color:0x8dbb4f,transparent:true,opacity:.22,side:THREE.DoubleSide,roughness:.8}));
@@ -255,7 +260,8 @@ export class WorldManager {
     const meta=PROP_LIBRARY.find(p=>p.key===key);
     if(!meta)throw new Error(`Unknown model: ${key}`);
     if(meta.special==='spawnpoint')throw new Error('Место спавна размещается как специальный маркер');
-    const safePosition={x:Number.isFinite(Number(position?.x))?Number(position.x):0,y:Number.isFinite(Number(position?.y))?Math.max(0,Number(position.y)):0,z:Number.isFinite(Number(position?.z))?Number(position.z):0};
+    const allowUnderGround=!!options.allowUnderGround;
+    const safePosition={x:Number.isFinite(Number(position?.x))?Number(position.x):0,y:Number.isFinite(Number(position?.y))?(allowUnderGround?Number(position.y):Math.max(0,Number(position.y))):0,z:Number.isFinite(Number(position?.z))?Number(position.z):0};
     const model=await this.getModel(key);
     const root=new THREE.Group();root.add(model);root.name=meta.label;root.updateMatrixWorld(true);
     const rawBox=new THREE.Box3().setFromObject(model);const rawSize=rawBox.getSize(new THREE.Vector3());
@@ -268,7 +274,7 @@ export class WorldManager {
     root.position.set(safePosition.x,safePosition.y,safePosition.z);
     root.rotation.set(Number(options.rx)||0,Number(options.ry)||0,Number(options.rz)||0);root.updateMatrixWorld(true);
     let finalBox=new THREE.Box3().setFromObject(root);
-    if(finalBox.min.y<0){root.position.y-=finalBox.min.y;root.updateMatrixWorld(true);finalBox.setFromObject(root);}
+    if(finalBox.min.y<0&&!allowUnderGround){root.position.y-=finalBox.min.y;root.updateMatrixWorld(true);finalBox.setFromObject(root);}
     let finalSize=finalBox.getSize(new THREE.Vector3());
     if(!Number.isFinite(finalSize.x+finalSize.y+finalSize.z)||Math.max(finalSize.x,finalSize.y,finalSize.z)>18)throw new Error(`Модель ${key} слишком большая или имеет некорректные размеры`);
     const halfX=Math.max(.08,finalSize.x*.5),halfZ=Math.max(.08,finalSize.z*.5);
@@ -283,10 +289,10 @@ export class WorldManager {
       halfX,halfZ,height:Math.max(.12,finalSize.y),bottomOffset:finalBox.min.y-root.position.y,
       mass,seat:!!meta.seat,seatType:meta.seatType||null,seatTopY:meta.seat?THREE.MathUtils.clamp(finalSize.y*(meta.seatTopRatio||.72),.35,1.25):null,
       groupId:options.groupId||null,spawnConfig:options.spawnConfig||null,spawnSourceId:options.spawnSourceId||null,isSpawner:!!options.spawnConfig,spawnTimer:0,
-      targetScale:target
+      targetScale:target,allowUnderGround
     };
-    const supportY=Math.max(0,safePosition.y,this.getSupportHeightForBox(root.position.x,root.position.z,halfX,halfZ,root,safePosition.y+.55));
-    root.position.y=supportY-(root.userData.bottomOffset||0)+(physicsEnabled ? .06 : 0);
+    const supportY=allowUnderGround?safePosition.y:Math.max(0,safePosition.y,this.getSupportHeightForBox(root.position.x,root.position.z,halfX,halfZ,root,safePosition.y+.55));
+    root.position.y=supportY-(root.userData.bottomOffset||0)+(physicsEnabled&&!allowUnderGround ? .06 : 0);
     root.updateMatrixWorld(true);
     this.scene.add(root);this.props.push(root);return root;
   }
@@ -417,20 +423,36 @@ export class WorldManager {
     const angle=t*Math.PI*2-Math.PI/2;
     const daylight=THREE.MathUtils.clamp(Math.sin(angle)*.85+.15,0,1);
     this.sunLight.position.set(Math.cos(angle)*90,Math.sin(angle)*100,35);
-    this.sunLight.intensity=.10+daylight*1.52;
-    this.hemiLight.intensity=.22+daylight*.92;
+    this.sunLight.intensity=.08+daylight*1.58;
+    this.hemiLight.intensity=.30+daylight*.92;
     this.skyMaterial.uniforms.dayMix.value=THREE.MathUtils.clamp(daylight*1.25,0,1);
+    this.skyMaterial.uniforms.bottomColor.value.setHex(this.mapKey==='Moon'?0x343b43:0x65717d);
     this.sunLight.castShadow=!!this.renderer.shadowMap.enabled&&(this.environment.shadows??true);
-    if(this.environment.fog===false)this.scene.fog=null;else {const near=this.weatherModeApplied==='rain'?34:92,far=this.weatherModeApplied==='rain'?168:285;if(!this.scene.fog)this.scene.fog=new THREE.Fog(this.fogColor,near,far);else{this.scene.fog.color.setHex(this.fogColor);this.scene.fog.near=near;this.scene.fog.far=far;}}
+    if(this.sunDisc){this.sunDisc.visible=!!this.environment.sunVisible&&this.mapKey!=='Moon';this.sunDisc.position.copy(this.sunLight.position).normalize().multiplyScalar(470);this.sunDisc.lookAt(this.camera.position);}
+    if(this.environment.fog===false)this.scene.fog=null;else {const density=THREE.MathUtils.clamp(Number(this.environment.fogDensity??.55),0,1);const rain=this.weatherModeApplied==='rain';const near=Math.max(8,18+density*(rain?26:104));const far=Math.max(near+28,(rain?390:640)-density*(rain?230:420));if(!this.scene.fog)this.scene.fog=new THREE.Fog(this.fogColor,near,far);else{this.scene.fog.color.setHex(this.fogColor);this.scene.fog.near=near;this.scene.fog.far=far;}}
+    this.setPointLightCount(this.environment.pointLights??0);
     if(this.cloudGroup)this.cloudGroup.visible=this.mapKey!=='Moon'&&this.environment.clouds!==false&&!this.qualityHideClouds;
     this.setWeather(this.environment.weatherMode||'auto');
+  }
+
+  setPointLightCount(requested=0){
+    const coarse=matchMedia('(pointer: coarse)').matches;
+    const count=THREE.MathUtils.clamp(Math.floor(Number(requested)||0),0,coarse?8:32);
+    while(this.pointLightNodes.length<count){
+      const index=this.pointLightNodes.length;
+      const color=index%3===0?0xffc58b:index%3===1?0x9ed9ff:0xd6f0a7;
+      const light=new THREE.PointLight(color,1.15,34,2);light.position.set(((index%4)-1.5)*34,4.5,((Math.floor(index/4)%4)-1.5)*34);this.scene.add(light);
+      const bulb=new THREE.Mesh(new THREE.SphereGeometry(.13,8,6),new THREE.MeshBasicMaterial({color,toneMapped:false}));bulb.position.copy(light.position);this.scene.add(bulb);
+      this.pointLightNodes.push({light,bulb});
+    }
+    while(this.pointLightNodes.length>count){const node=this.pointLightNodes.pop();this.scene.remove(node.light,node.bulb);node.bulb.geometry.dispose();node.bulb.material.dispose();}
   }
 
   update(dt) {
     this.environmentTick=(this.environmentTick||0)+dt;
     if(this.environmentTick>=.2){
       const tick=this.environmentTick;this.environmentTick=0;
-      if(this.environment.dayCycle){this.environment.time=(this.environment.time+tick/600)%1;this.setEnvironment({time:this.environment.time});}
+      if(this.environment.dayCycle){const daySeconds=THREE.MathUtils.clamp(Number(this.environment.dayLengthMinutes)||25,5,120)*60;this.environment.time=(this.environment.time+tick/daySeconds)%1;this.setEnvironment({time:this.environment.time});}
       if(this.cloudGroup&&this.mapKey!=='Moon')this.cloudGroup.rotation.y+=tick*.004;
     }
     if(this.weatherGroup&&this.weatherPositions){
@@ -469,10 +491,10 @@ export class WorldManager {
   }
 
   async restoreObjects(items=[]) {
-    for(const item of items){if(item.kind==='nexbot'||item.kind==='trigger')continue;try{await this.addProp(item.modelKey,{x:item.x,y:item.y,z:item.z},{id:item.id,rx:item.rx,ry:item.ry,rz:item.rz,scale:item.scale,physicsEnabled:item.physicsEnabled,frozen:item.frozen,groupId:item.groupId,spawnConfig:item.spawnConfig,spawnSourceId:item.spawnSourceId});}catch(e){console.warn('Skipped saved prop',item.modelKey,e);}}
+    for(const item of items){if(item.kind==='nexbot'||item.kind==='trigger')continue;try{await this.addProp(item.modelKey,{x:item.x,y:item.y,z:item.z},{id:item.id,rx:item.rx,ry:item.ry,rz:item.rz,scale:item.scale,physicsEnabled:item.physicsEnabled,frozen:item.frozen,groupId:item.groupId,spawnConfig:item.spawnConfig,spawnSourceId:item.spawnSourceId,allowUnderGround:item.allowUnderGround});}catch(e){console.warn('Skipped saved prop',item.modelKey,e);}}
   }
 
   serialize() {
-    return this.props.map(obj=>({kind:'prop',id:obj.userData.id,modelKey:obj.userData.modelKey,x:obj.position.x,y:obj.position.y,z:obj.position.z,rx:obj.rotation.x,ry:obj.rotation.y,rz:obj.rotation.z,physicsEnabled:obj.userData.physicsEnabled,frozen:obj.userData.frozen,scale:obj.userData.targetScale||1,groupId:obj.userData.groupId||null,spawnConfig:obj.userData.spawnConfig||null,spawnSourceId:obj.userData.spawnSourceId||null}));
+    return this.props.map(obj=>({kind:'prop',id:obj.userData.id,modelKey:obj.userData.modelKey,x:obj.position.x,y:obj.position.y,z:obj.position.z,rx:obj.rotation.x,ry:obj.rotation.y,rz:obj.rotation.z,physicsEnabled:obj.userData.physicsEnabled,frozen:obj.userData.frozen,scale:obj.userData.targetScale||1,groupId:obj.userData.groupId||null,spawnConfig:obj.userData.spawnConfig||null,spawnSourceId:obj.userData.spawnSourceId||null,allowUnderGround:!!obj.userData.allowUnderGround}));
   }
 }

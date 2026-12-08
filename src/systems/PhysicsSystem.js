@@ -3,11 +3,11 @@ import * as THREE from 'three';
 // Fixed-step arcade prop physics with a spatial hash broadphase.
 // This keeps collision work local as worlds grow toward future online sessions.
 export class PhysicsSystem {
-  constructor(world,settings){this.world=world;this.settings=settings;this.gravity=9.81;this.maxObjectsPerStep=120;this.stepSize=1/60;this.maxSubsteps=8;this.accumulator=0;this.cellSize=6;this.scanTimer=.1;this.hasAwakeDynamic=false;this.boxPool=[];}
+  constructor(world,settings){this.world=world;this.settings=settings;this.gravity=9.81;this.mobile=matchMedia('(pointer: coarse)').matches;this.maxObjectsPerStep=this.mobile?80:120;this.stepSize=this.mobile?1/60:1/90;this.maxSubsteps=this.mobile?8:12;this.accumulator=0;this.cellSize=6;this.scanTimer=.016;this.hasAwakeDynamic=false;this.boxPool=[];}
   update(dt){
     const frameDt=Math.min(Math.max(dt,0),.12);
     this.scanTimer+=frameDt;
-    if(this.scanTimer>=.10){
+    if(this.scanTimer>=.016){
       this.scanTimer=0;
       this.hasAwakeDynamic=this.world.props.some(o=>{const d=o.userData;return d?.physicsEnabled&&!d.frozen&&!d.held&&!d.ghost&&!d.sleeping;});
     }
@@ -60,7 +60,7 @@ export class PhysicsSystem {
       obj.rotation.y+=d.angularVelocity.y*step;
       obj.rotation.z+=d.angularVelocity.z*step;
       obj.updateMatrixWorld(true);box.setFromObject(obj);let grounded=false;
-      if(box.min.y<0){obj.position.y-=box.min.y;obj.updateMatrixWorld(true);box.setFromObject(obj);grounded=true;if(d.velocity.y<-.55)d.velocity.y=-d.velocity.y*THREE.MathUtils.clamp(1.25/mass,.025,.16);else d.velocity.y=0;d.velocity.x*=Math.exp(-5.2*step);d.velocity.z*=Math.exp(-5.2*step);d.angularVelocity.multiplyScalar(Math.exp(-2.1*step));}
+      if(box.min.y<0&&!d.allowUnderGround){obj.position.y-=box.min.y;obj.updateMatrixWorld(true);box.setFromObject(obj);grounded=true;if(d.velocity.y<-.7)d.velocity.y=-d.velocity.y*THREE.MathUtils.clamp(1.45/mass,.025,.18);else d.velocity.y=0;d.velocity.x*=Math.exp(-3.8*step);d.velocity.z*=Math.exp(-3.8*step);d.angularVelocity.multiplyScalar(Math.exp(-.48*step));}
       const half=this.world.worldHalf;
       if(box.min.x < -half){obj.position.x+=-half-box.min.x;d.velocity.x=Math.max(0,d.velocity.x)*.12;}
       if(box.max.x > half){obj.position.x-=box.max.x-half;d.velocity.x=Math.min(0,d.velocity.x)*.12;}
@@ -81,7 +81,7 @@ export class PhysicsSystem {
         if(py<=px&&py<=pz&&obj.position.y>=other.position.y){
           obj.position.y+=py+.003;grounded=true;
           if(d.velocity.y < -1.1)d.velocity.y=-d.velocity.y*THREE.MathUtils.clamp(1.0/mass,.02,.13);else d.velocity.y=0;
-          d.velocity.x*=.8;d.velocity.z*=.8;d.angularVelocity.multiplyScalar(.86);
+          d.velocity.x*=.88;d.velocity.z*=.88;d.angularVelocity.multiplyScalar(.94);
           if(movingOther){od.velocity||=new THREE.Vector3();od.angularVelocity||=new THREE.Vector3();od.sleeping=false;od.velocity.y-=Math.min(1.8,Math.abs(d.velocity.y)*.15);}
         }else{
           const axis=px<=pz?'x':'z',dir=Math.sign(obj.position[axis]-other.position[axis])||1,penetration=axis==='x'?px:pz;
@@ -93,10 +93,20 @@ export class PhysicsSystem {
         }
         contacts++;obj.updateMatrixWorld(true);box.setFromObject(obj);
       }
-      d.velocity.x*=Math.exp(-1.55*step);d.velocity.z*=Math.exp(-1.55*step);d.velocity.y*=Math.exp(-.025*step);d.angularVelocity.multiplyScalar(Math.exp(-1.12*step));
-      if(Math.abs(d.velocity.x)<.025)d.velocity.x=0;if(Math.abs(d.velocity.y)<.045)d.velocity.y=0;if(Math.abs(d.velocity.z)<.025)d.velocity.z=0;if(d.angularVelocity.length()<.035)d.angularVelocity.set(0,0,0);
-      if(grounded&&d.velocity.lengthSq()<.012&&d.angularVelocity.lengthSq()<.003){d.velocity.set(0,0,0);d.angularVelocity.set(0,0,0);d.sleeping=true;}
-      if(!Number.isFinite(obj.position.x+obj.position.y+obj.position.z)||obj.position.y < -20){obj.updateMatrixWorld(true);const resetBox=new THREE.Box3().setFromObject(obj);obj.position.y-=resetBox.min.y;d.velocity.set(0,0,0);d.angularVelocity.set(0,0,0);d.sleeping=true;}
+      d.velocity.x*=Math.exp(-1.05*step);d.velocity.z*=Math.exp(-1.05*step);d.velocity.y*=Math.exp(-.015*step);d.angularVelocity.multiplyScalar(Math.exp(-.34*step));
+      if(Math.abs(d.velocity.x)<.012)d.velocity.x=0;if(Math.abs(d.velocity.y)<.018)d.velocity.y=0;if(Math.abs(d.velocity.z)<.012)d.velocity.z=0;
+      // Tall, narrow panels should not become perfectly balanced on an edge. Gravity
+      // creates a small instability torque while they are tilted and touching ground.
+      const w=Math.max(.08,Math.min((d.halfX||.5)*2,(d.halfZ||.5)*2)),h=Math.max(.12,d.height||1);
+      const uprightness=Math.abs(Math.cos(obj.rotation.x)*Math.cos(obj.rotation.z));
+      if(grounded&&!d.allowUnderGround&&h/w>1.35&&uprightness>.06&&uprightness<.995){
+        const lever=THREE.MathUtils.clamp(this.gravity/Math.max(h*.5,.35),.5,7);
+        const tx=Math.sin(obj.rotation.x),tz=Math.sin(obj.rotation.z);
+        if(Math.abs(tx)>.008)d.angularVelocity.x+=tx*lever*.72*step;
+        if(Math.abs(tz)>.008)d.angularVelocity.z+=tz*lever*.72*step;
+      }
+      if(grounded&&d.velocity.lengthSq()<.0009&&d.angularVelocity.lengthSq()<.0004){d._stableTimer=(d._stableTimer||0)+step;if(d._stableTimer>1.55){d.velocity.set(0,0,0);d.angularVelocity.set(0,0,0);d.sleeping=true;}}else d._stableTimer=0;
+      if(!Number.isFinite(obj.position.x+obj.position.y+obj.position.z)||(!d.allowUnderGround&&obj.position.y < -20)){obj.updateMatrixWorld(true);const resetBox=new THREE.Box3().setFromObject(obj);obj.position.y-=resetBox.min.y;d.velocity.set(0,0,0);d.angularVelocity.set(0,0,0);d.sleeping=true;}
       obj.updateMatrixWorld(true);const matrix=obj.matrixWorld.elements;for(let mi=0;mi<16;mi++)d._physicsMatrix[mi]=matrix[mi];d._physicsBox.copy(box);
     }
   }

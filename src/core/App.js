@@ -43,7 +43,7 @@ export class App {
     this.physics=new PhysicsSystem(this.world,this.settings);this.audio=new SoundSystem(this.settings);
     this.tools=new ToolSystem(this.world,this.camera,this.player,this.ui);
     this.nexbots=new NexbotSystem(this.world,this.player,this.ui);this.logic=new WorldLogicSystem(this.world,this.player,this.nexbots,this.ui,()=>this.settings);this.weapon=new WeaponSystem(this.world,this.camera,this.player,this.avatar,this.nexbots,this.ui,this.audio);
-    this.currentMap='FlatGrass';this.paused=false;this.gameReady=false;this.fpsFrames=0;this.fpsTimer=0;this.fps=0;this.lastFrame=performance.now();this.elapsed=0;this.lastSeatCheck=0;this.adaptiveScale=1;this.adaptiveTimer=0;this.adaptiveFrames=0;this.lastQualityApply=0;this.lastWorldRender=0;
+    this.currentMap='FlatGrass';this.paused=false;this.gameReady=false;this.fpsFrames=0;this.fpsTimer=0;this.fps=0;this.lastFrame=performance.now();this.elapsed=0;this.lastSeatCheck=0;this.adaptiveScale=1;this.adaptiveTimer=0;this.adaptiveFrames=0;this.lastQualityApply=0;this.lastWorldRender=0;this.lastRenderAt=0;this.maxFps=300;
     this.bindCallbacks();this.bindWorldInputs();this.applySettings();this.registerServiceWorker();
     this.world.start('FlatGrass').then(()=>{
       if(!this.gameReady && ['main-menu','single-menu'].includes(this.ui.activeScreen))return this.addMenuProps();
@@ -76,7 +76,11 @@ export class App {
       onToolMode:(mode)=>this.setToolMode(mode),
       onToolAction:(action)=>this.toolAction(action),
       onDuplicate:(action,axis)=>this.duplicateAction(action,axis),
-      onResize:()=>this.resize()
+      onResize:()=>this.resize(),
+      onToggleSpawnMenu:()=>this.ui.setSpawnOpen(!this.ui.isSpawnOpen()),
+      onSpawnOpenChange:(open)=>{if(open){if(document.pointerLockElement)document.exitPointerLock?.();}else if(this.gameReady&&!this.paused&&!this.input.isTouchDevice()){try{const lock=this.renderer.domElement.requestPointerLock?.();lock?.catch?.(()=>{});}catch{}}},
+      onRotateObject:(axis,amount)=>this.tools.rotateHeld(axis,amount),
+      onMoveHeldVertical:(amount)=>this.tools.moveHeldVertically(amount)
     });
     this.input.onMenu=()=>this.ui.setSpawnOpen(!this.ui.isSpawnOpen());
     this.input.onPause=()=>this.paused?this.resume():this.pause();
@@ -104,9 +108,9 @@ export class App {
       // Touches outside the dedicated mobile FIRE button are never weapon input.
       // This prevents scrolling, looking around, or tapping the world HUD from firing.
       if(this.input.captureMouseBinding(e.button)){e.preventDefault();return;}
-      if(e.button===0&&this.weapon.equipped){e.preventDefault();if(!this.input.pointerLocked)return;this.weapon.setAiming(!this.weapon.aiming);return;}
+      if(e.button===0&&this.weapon.equipped){e.preventDefault();this.weapon.setAiming(!this.weapon.aiming);return;}
       if(e.button===0&&this.avatar?.activeItem==='blueprint'){e.preventDefault();this.tools.handlePointerAction();return;}
-      if(e.button===2&&this.weapon.equipped){e.preventDefault();if(!this.input.pointerLocked)return;this.weapon.shoot();return;}
+      if(e.button===2&&this.weapon.equipped){e.preventDefault();this.weapon.shoot();return;}
       if(this.input.matchesMouseBinding('interact',e.button)){e.preventDefault();this.useAction();return;}
       if(e.button===2&&this.tools.held){e.preventDefault();this.tools.throwHeld();return;}
       if(e.button===0&&this.tools.ghost)this.tools.confirmDuplicate();
@@ -219,13 +223,18 @@ export class App {
     if(this.settings.limitObjects&&this.world.props.length>=this.settings.objectLimit){this.ui.toast(`Лимит объектов: ${this.settings.objectLimit}`);return null;}
     const worldRequest=this.world.startRequest;const forward=this.player.getForward(new THREE.Vector3());
     const position=this.player.position.clone().addScaledVector(forward,3.6);position.y=this.world.getGroundHeightAt(position.x,position.z,.5,Infinity);
+    let block=null;
     try{
-      // kvadroIshik.glb is the user's cube-shaped wooden crate asset; it is reused as the spawner housing.
-      const block=await this.world.addProp('kvadroIshik',position,{physicsEnabled:false});
+      // The user's cube GLB stays as the housing, but receives a distinct industrial metal skin.
+      block=await this.world.addProp('kvadroIshik',position,{physicsEnabled:false});
+      let spawnerTexture=null;
+      try{spawnerTexture=await this.world.getTexture('maetal3.avif',.72);}catch(textureError){console.warn('Spawner texture fallback:',textureError);}
+      block.traverse(node=>{if(!node.isMesh)return;const apply=source=>{const material=source?.clone?.()||new THREE.MeshStandardMaterial();material.map=spawnerTexture;material.color?.setHex(spawnerTexture?0xb7c1c4:0x59676b);material.metalness=.72;material.roughness=.54;material.emissive?.setHex(0x10242b);material.emissiveIntensity=.16;material.needsUpdate=true;return material;};node.material=Array.isArray(node.material)?node.material.map(apply):apply(node.material);});
+      block.userData.spawnerSkin='industrial-metal';
       if(!this.gameReady||this.paused||worldRequest!==this.world.startRequest){this.world.removeProp(block);return null;}
       block.userData.spawnConfig={type:config.type==='nexbot'?'nexbot':'prop',modelKey:config.modelKey||'kirpich',name:String(config.name||'Нексбот').slice(0,24),mode:['stand','wander','follow'].includes(config.mode)?config.mode:'stand',interval:THREE.MathUtils.clamp(Number(config.interval)||5,1,120),maxAlive:THREE.MathUtils.clamp(Math.floor(Number(config.maxAlive)||5),1,50),offset:THREE.MathUtils.clamp(Number(config.offset)||2.5,1,10),hp:100,size:1};
       block.userData.isSpawner=true;block.userData.spawnTimer=0;this.ui.setStats({objects:this.world.props.length,map:this.currentMap,nexbots:this.nexbots.items.length});this.ui.toast('Спавнер установлен на твоём кубике');return block;
-    }catch(error){console.error('Spawner creation failed:',error);this.ui.toast('Не удалось установить спавнер');return null;}
+    }catch(error){if(block)this.world.removeProp(block);console.error('Spawner creation failed:',error);this.ui.toast('Не удалось установить спавнер');return null;}
   }
 
   equipWeapon(){
@@ -331,9 +340,11 @@ export class App {
     if(this.ui.activeScreen==='main-menu'){
       const t=now*.00008;this.camera.position.set(Math.cos(t)*24,12,Math.sin(t)*24);this.camera.lookAt(0,.4,0);
     }
-    // Render every animation frame in menus and gameplay; no artificial FPS cap.
+    // Rendering is capped at 300 FPS. Simulation/input still update on requestAnimationFrame.
     const hidden=document.visibilityState==='hidden';
-    if(!hidden){this.renderer.render(this.world.scene,this.camera);this.lastWorldRender=now;this.fpsFrames++;this.fpsTimer+=dt;if(this.gameReady&&!this.paused)this.adaptiveFrames++;}
+    const fpsCap=300;
+    const renderInterval=1000/fpsCap;
+    if(!hidden&&now-this.lastRenderAt>=renderInterval-.12){this.renderer.render(this.world.scene,this.camera);this.lastWorldRender=now;this.lastRenderAt=now;this.fpsFrames++;this.fpsTimer+=dt;if(this.gameReady&&!this.paused)this.adaptiveFrames++;}
     if(this.gameReady&&!this.paused&&!hidden)this.adaptiveTimer+=dt;
     if(this.isCoarseInput&&this.settings.adaptiveResolution!==false&&!hidden&&this.adaptiveTimer>=2.5){
       const observed=this.adaptiveFrames/this.adaptiveTimer;

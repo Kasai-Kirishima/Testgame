@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { APP, PROP_LIBRARY } from '../config.js';
 
 export class UIManager {
-  constructor(saveSystem){this.saves=saveSystem;this.callbacks={};this.settings=this.saves.getSettings(APP.defaultSettings);if(!this.settings._fpsHudMigrated){this.settings.showFPS=true;this.settings._fpsHudMigrated=true;this.saves.saveSettings(this.settings);}this.profile=this.saves.getProfile();this.activeScreen='main-menu';this.spawnTab='props';this.spawnCategory='Все';this.selectedProp='Bocka';this.selectedMap='FlatGrass';this.blueprintAction='move';this.blueprintSelectionCount=0;this.avatarBusy=false;this.avatarLoadToken=0;this.toastTimer=null;this.hitMarkerTimer=null;this.previewRenderer=null;this.previewScene=null;this.previewCamera=null;this.previewGroup=null;this.previewSurface=null;this.previewRequest=0;this.bindBase();document.querySelectorAll('.health-widget').forEach((el,i)=>{if(i>0)el.remove();});this.syncProfile();this.syncSettings();this.setVersionLabel();this.setKeyBindings(this.settings.keyBindings||{});}
+  constructor(saveSystem){this.saves=saveSystem;this.callbacks={};this.settings=this.saves.getSettings(APP.defaultSettings);if(!this.settings._fpsHudMigrated){this.settings.showFPS=true;this.settings._fpsHudMigrated=true;this.saves.saveSettings(this.settings);}this.profile=this.saves.getProfile();this.activeScreen='main-menu';this.spawnTab='props';this.spawnCategory='Все';this.activeToolPanel='blueprint';this.selectedProp='Bocka';this.selectedMap='FlatGrass';this.blueprintAction='move';this.blueprintSelectionCount=0;this.avatarBusy=false;this.avatarLoadToken=0;this.toastTimer=null;this.hitMarkerTimer=null;this.previewRenderer=null;this.previewScene=null;this.previewCamera=null;this.previewGroup=null;this.previewSurface=null;this.previewRequest=0;this.previewQueue=[];this.previewPending=new Map();this.previewBusy=false;this.previewImageCache=new Map();this.propPreviewObserver=null;this.bindBase();document.querySelectorAll('.health-widget').forEach((el,i)=>{if(i>0)el.remove();});this.syncProfile();this.syncSettings();this.setVersionLabel();this.setKeyBindings(this.settings.keyBindings||{});}
   setCallbacks(callbacks){this.callbacks=callbacks;}
   byId(id){return document.getElementById(id);}
   showScreen(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));this.byId(id)?.classList.add('active');this.activeScreen=id;}
@@ -25,7 +25,17 @@ export class UIManager {
   hideModal(id){this.byId(id)?.classList.add('hidden');}
   toast(message){const el=this.byId('toast');el.textContent=message;el.classList.remove('hidden');clearTimeout(this.toastTimer);this.toastTimer=setTimeout(()=>el.classList.add('hidden'),2600);}
   setToolName(name){this.currentToolName=name;}
-  setBlueprintAction(action,count=this.blueprintSelectionCount){this.blueprintAction=action;this.blueprintSelectionCount=count;document.querySelectorAll('[data-blueprint-action]').forEach(button=>button.classList.toggle('active',button.dataset.blueprintAction===action));const badge=this.byId('blueprint-selection-count');if(badge)badge.textContent=`Выбрано: ${count}`;const status=this.byId('blueprint-tool-status');if(status){const labels={move:'Перемещение / заморозка',delete:'Удаление',duplicate:'Дублирование',group:'Группировка',ungroup:'Отделение объекта'};status.textContent=`Активно: ${labels[action]||action}`;}const commit=this.byId('blueprint-group-commit');if(commit)commit.disabled=count<2;}
+  setBlueprintAction(action,count=this.blueprintSelectionCount){
+    this.blueprintAction=action;this.blueprintSelectionCount=count;
+    document.querySelectorAll('[data-blueprint-action]').forEach(button=>button.classList.toggle('active',button.dataset.blueprintAction===action));
+    const labels={move:'Перемещение / заморозка',delete:'Удаление',duplicate:'Дублирование',group:'Группировка',ungroup:'Отделение объекта'};
+    const badge=this.byId('blueprint-selection-count');if(badge)badge.textContent=`Выбрано: ${count}`;
+    const status=this.byId('blueprint-tool-status');if(status)status.textContent=`Активно: ${labels[action]||action}`;
+    const commit=this.byId('blueprint-group-commit');if(commit)commit.disabled=count<2;
+    const visibleByMode={move:['grab','freeze','noclip','release','throw','rotate-left','rotate-right','rotate-up','raise','lower'],delete:['delete'],duplicate:['duplicate','release'],group:[],ungroup:[]};
+    const allowed=new Set(visibleByMode[action]||[]);
+    document.querySelectorAll('#tool-dock [data-tool-action]').forEach(button=>button.classList.toggle('hidden',!allowed.has(button.dataset.toolAction)));
+  }
   setToolDockVisible(v){this.toolDockEnabled=v;this.syncToolDock();}
   syncToolDock(){
     const spawnOpen=!this.byId('spawn-panel').classList.contains('hidden');
@@ -49,7 +59,7 @@ export class UIManager {
     const cross=this.byId('crosshair');if(cross)cross.classList.toggle('hidden',!value);
     this.settings.showCrosshair=!!value;
   }
-  setSpawnOpen(open){this.byId('spawn-panel').classList.toggle('hidden',!open);if(open){this.renderSpawnTab(this.spawnTab);}this.syncToolDock();}
+  setSpawnOpen(open){const wasOpen=this.isSpawnOpen();open=!!open;this.byId('spawn-panel').classList.toggle('hidden',!open);if(open){this.renderSpawnTab(this.spawnTab);}this.syncToolDock();if(wasOpen!==open)this.callbacks.onSpawnOpenChange?.(open);}
   setSitAvailability(available){const button=this.byId('mobile-interact');if(!button)return;button.classList.toggle('near-seat',!!available);button.title=available?'Сесть / встать (E)':'Взаимодействовать (E)';}
   setWeaponEquipped(value){
     this.byId('vintar-btn')?.classList.toggle('selected',!!value);
@@ -68,7 +78,7 @@ export class UIManager {
   isAimActive(){return !this.byId('aim-overlay')?.classList.contains('hidden');}
   showHitMarker(){const cross=this.byId('crosshair');if(!cross)return;cross.classList.add('hit');clearTimeout(this.hitMarkerTimer);this.hitMarkerTimer=setTimeout(()=>cross.classList.remove('hit'),130);}
 
-  setFps(fps){this.byId('fps-readout').textContent=`FPS: ${fps}`;this.byId('fps-readout').classList.toggle('hidden',!this.settings.showFPS);}
+  setFps(fps){this.byId('fps-readout').textContent=`FPS: ${fps} / 300`;this.byId('fps-readout').classList.toggle('hidden',!this.settings.showFPS);}
   setStats({objects=0,map='FlatGrass',nexbots=0}){this.byId('stats-readout').innerHTML=`Объекты: ${objects}<br>Персонажи: ${nexbots}`;this.byId('stats-readout').classList.toggle('hidden',!this.settings.showStats);}
 
   bindBase(){
@@ -98,8 +108,8 @@ export class UIManager {
     this.byId('pause-settings-btn').addEventListener('click',()=>this.showModal('game-settings-overlay'));
     this.byId('close-game-settings').addEventListener('click',()=>this.hideModal('game-settings-overlay'));
     this.byId('back-to-pause').addEventListener('click',()=>this.hideModal('game-settings-overlay'));
-    this.byId('open-spawn-btn').addEventListener('click',()=>this.setSpawnOpen(!this.isSpawnOpen()));
-    this.byId('close-spawn-btn').addEventListener('click',()=>this.setSpawnOpen(false));
+    this.byId('open-spawn-btn').addEventListener('click',()=>this.callbacks.onToggleSpawnMenu?.());
+    this.byId('close-spawn-btn').addEventListener('click',()=>this.callbacks.onToggleSpawnMenu?.());
     document.querySelectorAll('.spawn-tab').forEach(b=>b.addEventListener('click',()=>{this.spawnTab=b.dataset.tab;document.querySelectorAll('.spawn-tab').forEach(x=>x.classList.toggle('active',x===b));this.renderSpawnTab(this.spawnTab);}));
     this.byId('fullscreen-btn').addEventListener('click',()=>this.toggleFullscreen());
     this.byId('menu-fullscreen-btn')?.addEventListener('click',()=>this.toggleFullscreen());
@@ -115,6 +125,11 @@ export class UIManager {
     this.byId('tool-delete').addEventListener('click',()=>this.callbacks.onToolAction?.('delete'));
     this.byId('tool-release').addEventListener('click',()=>this.callbacks.onToolAction?.('release'));
     this.byId('tool-throw')?.addEventListener('click',()=>this.callbacks.onToolAction?.('throw'));
+    this.byId('tool-rotate-left')?.addEventListener('click',()=>this.callbacks.onRotateObject?.('y',-Math.PI/12));
+    this.byId('tool-rotate-right')?.addEventListener('click',()=>this.callbacks.onRotateObject?.('y',Math.PI/12));
+    this.byId('tool-rotate-up')?.addEventListener('click',()=>this.callbacks.onRotateObject?.('x',Math.PI/12));
+    this.byId('tool-raise')?.addEventListener('click',()=>this.callbacks.onMoveHeldVertical?.(.25));
+    this.byId('tool-lower')?.addEventListener('click',()=>this.callbacks.onMoveHeldVertical?.(-.25));
     this.byId('held-throw-btn')?.addEventListener('click',()=>this.callbacks.onToolAction?.('throw'));
     this.setHeldState(false);
     this.byId('dup-cancel').addEventListener('click',()=>this.callbacks.onDuplicate?.('cancel'));
@@ -274,28 +289,30 @@ export class UIManager {
     const root=this.byId('spawn-content');root.innerHTML='';
     if(tab==='props'){
       const cats=['Все',...new Set(PROP_LIBRARY.map(p=>p.category))];
-      const row=document.createElement('div');row.className='spawn-category-row';
-      cats.forEach(cat=>{const b=document.createElement('button');b.className='category-pill'+(this.spawnCategory===cat?' active':'');b.textContent=cat;b.dataset.category=cat;row.append(b);});root.append(row);
       const layout=document.createElement('div');layout.className='prop-browser-layout';
+      const rail=document.createElement('aside');rail.className='spawn-category-rail';
+      cats.forEach(cat=>{const b=document.createElement('button');b.className='category-pill'+(this.spawnCategory===cat?' active':'');b.textContent=cat;b.dataset.category=cat;rail.append(b);});
+      this.propPreviewObserver?.disconnect();this.propPreviewObserver=null;
       const grid=document.createElement('div');grid.className='prop-grid';
       const available=PROP_LIBRARY.filter(p=>this.spawnCategory==='Все'||p.category===this.spawnCategory);
       available.forEach(p=>{
         const b=document.createElement('button');b.type='button';b.className='prop-card';b.dataset.spawnProp=p.key;
         b.title=`Создать: ${p.label}`;b.setAttribute('aria-label',`Создать ${p.label}`);
         const frame=document.createElement('span');frame.className='prop-thumb-frame';
-        const img=document.createElement('img');img.loading='lazy';img.alt='';img.src=`./assets/previews/props/${p.key}.png`;
-        img.onerror=()=>{img.remove();frame.classList.add('no-preview');};
-        frame.append(img);
-        const symbol=document.createElement('span');symbol.className='prop-symbol';symbol.textContent=p.icon||'◇';symbol.setAttribute('aria-hidden','true');frame.append(symbol);
-        b.append(frame);
+        const img=document.createElement('img');img.className='prop-model-thumb';img.loading='lazy';img.alt='';img.dataset.modelPreview=p.key;
+        img.setAttribute('role','img');img.setAttribute('aria-label',`3D-модель: ${p.label}`);
+        const cached=this.previewImageCache.get(`prop:${p.key}`);
+        if(cached)img.src=cached;
+        frame.append(img);b.append(frame);
         const name=document.createElement('b');name.textContent=p.label;b.append(name);grid.append(b);
       });
-      layout.append(grid);root.append(layout);
+      layout.append(rail,grid);root.append(layout);
+      this.observePropThumbnails(root);
       const physics=document.createElement('label');physics.className='physics-toggle';physics.innerHTML='<span>Физика при создании</span><input id="physics-on-spawn" type="checkbox">';
       physics.querySelector('input').checked=!!this.settings.physicsOnSpawn;
       physics.querySelector('input').addEventListener('change',e=>{this.settings.physicsOnSpawn=e.target.checked;this.saves.saveSettings(this.settings);this.callbacks.onSettingsChange?.(this.settings);});root.append(physics);
     }else if(tab==='weapons'){
-      root.innerHTML=`<div class="weapon-select-card"><canvas id="vintar-preview" width="520" height="250"></canvas><div class="weapon-select-meta"><div><b>Винтарь</b><small>Аркадное оружие · магазин 8</small></div><div class="weapon-actions"><button class="primary-btn" data-equip-weapon="1">Взять в руки</button><button class="outline-btn" data-spawn-vintar-prop="1">Создать как проп</button></div></div></div>`;
+      root.innerHTML=`<div class="weapon-select-card"><canvas id="vintar-preview" width="520" height="250"></canvas><div class="weapon-select-meta"><div><b>Винтарь</b><small>Аркадное оружие · магазин 8</small></div><div class="weapon-actions"><button class="primary-btn" data-equip-weapon="1">Взять в руки</button><button class="outline-btn" data-equip-blueprint="1">Взять чертёж</button></div></div></div>`;
       this.renderWeaponPreview(this.byId('vintar-preview'));
     }else if(tab==='nexbots'){
       root.innerHTML=`<div class="spawn-form nexbot-form">
@@ -307,71 +324,97 @@ export class UIManager {
         <button class="primary-btn" data-add-nexbot="1">Добавить</button>
       </div>`;
     }else if(tab==='tools'){
-      const models=PROP_LIBRARY.filter(p=>!p.special&&p.key!=='vintar');
-      const modelOptions=models.map(p=>`<option value="${p.key}">${p.label}</option>`).join('');
-      root.innerHTML=`
-        <section class="tool-section"><div class="spawn-section-title">ИНСТРУМЕНТЫ ЧЕРТЕЖА</div>
-          <div class="tool-list blueprint-tool-list">
-            <button class="tool-card" data-blueprint-action="move"><span>✥</span><b>Перемещать / замораживать</b><small>Нажми на объект, чтобы взять; повторно — отпустить. Заморозка фиксирует объект на месте.</small></button>
-            <button class="tool-card" data-blueprint-action="delete"><span>×</span><b>Удалять</b><small>Удаляет объект или всю его группу.</small></button>
-            <button class="tool-card" data-blueprint-action="duplicate"><span>▣</span><b>Дублировать</b><small>Выбери объект, размести копию и подтверди нажатием.</small></button>
-            <button class="tool-card" data-blueprint-action="group"><span>▦</span><b>Группировать</b><small>Выбери несколько объектов, затем создай общую группу.</small></button>
-            <button class="tool-card" data-blueprint-action="ungroup"><span>↗</span><b>Отделить объект</b><small>Отсоединяет только выбранный объект, остальные остаются в группе.</small></button>
-          </div>
-          <div id="blueprint-tool-status" class="spawn-note">Активно: Перемещение / заморозка</div>
-          <div class="blueprint-group-actions"><span id="blueprint-selection-count">Выбрано: 0</span><button id="blueprint-group-commit" class="primary-btn" data-blueprint-commit="group" disabled>Создать группу</button><button class="outline-btn" data-blueprint-commit="clear">Снять выделение</button><button class="outline-btn" data-blueprint-freeze="1">Заморозить / включить физику</button></div>
-        </section>
-        <section class="tool-section"><div class="spawn-section-title">ТРИГГЕРНАЯ ЗОНА</div>
-          <div class="spawn-form">
-            <div class="logic-size-grid"><label>Ширина X, м<input id="trigger-width" type="number" min="0.5" max="60" step="0.5" value="4"></label><label>Высота Y, м<input id="trigger-height" type="number" min="0.5" max="40" step="0.5" value="3"></label><label>Глубина Z, м<input id="trigger-depth" type="number" min="0.5" max="60" step="0.5" value="4"></label></div>
-            <label>Реагирует на<select id="trigger-react"><option value="player">Игрока</option><option value="nexbots">Нексботов</option><option value="props">Предметы</option><option value="all">Всех</option></select></label>
-            <label>Тип зоны<select id="trigger-effect"><option value="damage">Постепенный урон</option><option value="kill">Зона уничтожения</option></select></label>
-            <label>Урон в секунду<input id="trigger-damage" type="number" min="1" max="250" step="1" value="12"></label>
-            <button class="primary-btn" data-create-trigger="1">Создать триггерную зону</button>
-          </div>
-          <div class="spawn-note">Зона появится перед игроком. Её размер и реакцию можно задать до создания.</div>
-        </section>
-        <section class="tool-section"><div class="spawn-section-title">СПАВНЕР ОБЪЕКТОВ</div>
-          <div class="spawn-form">
-            <div class="spawn-note">В качестве корпуса используется твой кубический деревянный ящик <b>kvadroIshik.glb</b>.</div>
-            <label>Что создавать<select id="spawner-type"><option value="prop">Предмет / проп</option><option value="nexbot">Нексбот</option></select></label>
-            <label class="spawner-prop-field">Предмет<select id="spawner-model">${modelOptions}</select></label>
-            <label class="spawner-nexbot-field hidden">Имя нексбота<input id="spawner-nexbot-name" type="text" maxlength="24" value="Нексбот"></label>
-            <label class="spawner-nexbot-field hidden">Поведение нексбота<select id="spawner-nexbot-mode"><option value="stand">Стоит</option><option value="wander">Блуждает</option><option value="follow">Следует за игроком</option></select></label>
-            <label>Интервал, секунд<input id="spawner-interval" type="number" min="1" max="120" step="1" value="5"></label>
-            <label>Максимум одновременно<input id="spawner-limit" type="number" min="1" max="50" step="1" value="5"></label>
-            <label>Дистанция появления<input id="spawner-offset" type="number" min="1" max="10" step="0.5" value="2.5"></label>
-            <button class="primary-btn" data-create-spawner="1">Поставить спавнер</button>
-          </div>
-        </section>`;
-      this.setBlueprintAction(this.blueprintAction||'move',this.blueprintSelectionCount||0);
+      root.innerHTML=`<div class="tools-layout">
+        <nav class="tools-rail" aria-label="Инструменты">
+          <button data-tool-panel="blueprint" class="${this.activeToolPanel==='blueprint'?'active':''}">▤<span>Чертёж</span></button>
+          <button data-tool-panel="spawner" class="${this.activeToolPanel==='spawner'?'active':''}">▦<span>Спавнер</span></button>
+          <button data-tool-panel="trigger" class="${this.activeToolPanel==='trigger'?'active':''}">◎<span>Триггер</span></button>
+        </nav>
+        <div id="tool-config" class="tool-config"></div>
+      </div>`;
+      this.renderToolPanel(this.activeToolPanel);
     }else if(tab==='world'){
       root.innerHTML=`<div class="world-controls">
         <label class="check-row"><span>Автоматически менять время</span><input id="day-cycle" type="checkbox" checked></label>
-        <label>Текущее время суток <output id="time-label">День</output><input id="world-time" type="range" min="0" max="1" step="0.01" value="0.35"></label>
-        <label class="check-row"><span>Физика при создании</span><input id="world-physics" type="checkbox"></label>
-        <label class="check-row"><span>Облака</span><input id="world-clouds" type="checkbox" checked></label>
+        <label>Время суток <output id="time-label">08:30</output><input id="world-time" type="range" min="0" max="24" step="0.05" value="8.5"></label>
+        <label>Длительность суток <output id="day-length-value">25 мин</output><input id="day-length" type="range" min="5" max="120" step="5" value="25"></label>
+        <label class="check-row"><span>Показывать солнце</span><input id="world-sun" type="checkbox"></label>
+        <label>Количество точечных источников света <output id="world-points-value">0</output><input id="world-points" type="range" min="0" max="32" step="1" value="0"></label>
         <label class="check-row"><span>Туман</span><input id="world-fog" type="checkbox" checked></label>
+        <label>Плотность тумана <output id="fog-density-value">55%</output><input id="fog-density" type="range" min="0" max="100" step="1" value="55"></label>
+        <label class="check-row"><span>Облака</span><input id="world-clouds" type="checkbox" checked></label>
+        <label class="check-row"><span>Физика при создании</span><input id="world-physics" type="checkbox"></label>
         <label>Погода<select id="world-weather"><option value="auto">Авто (по карте)</option><option value="clear">Ясно</option><option value="rain">Дождь</option><option value="snow">Снегопад</option></select></label>
         <button class="outline-btn" data-world-apply="1">Применить</button>
       </div>`;
       const env=this.callbacks.getEnvironment?.()||{};
-      this.byId('day-cycle').checked=env.dayCycle??true;this.byId('world-time').value=env.time??.35;
-      this.byId('world-physics').checked=!!this.settings.physicsOnSpawn;this.byId('world-fog').checked=env.fog??true;this.byId('world-clouds').checked=env.clouds??true;this.byId('world-weather').value=env.weatherMode||'auto';this.updateTimeLabel();
+      const pointsSlider=this.byId('world-points');if(pointsSlider&&matchMedia('(pointer: coarse)').matches)pointsSlider.max='8';
+      this.byId('day-cycle').checked=env.dayCycle??true;this.byId('world-time').value=String((env.time??.35)*24);this.byId('day-length').value=String(env.dayLengthMinutes??25);this.byId('day-length-value').textContent=`${env.dayLengthMinutes??25} мин`;
+      this.byId('world-sun').checked=!!env.sunVisible;this.byId('world-points').value=String(env.pointLights??0);
+      this.byId('world-fog').checked=env.fog??true;this.byId('fog-density').value=String(Math.round((env.fogDensity??.55)*100));
+      this.byId('world-physics').checked=!!this.settings.physicsOnSpawn;this.byId('world-clouds').checked=env.clouds??true;this.byId('world-weather').value=env.weatherMode||'auto';this.updateTimeLabel();
     }
   }
 
-  ensurePreviewRenderer(){
-    if(this.previewRenderer)return;
-    this.previewSurface=document.createElement('canvas');this.previewSurface.width=420;this.previewSurface.height=280;
-    this.previewRenderer=new THREE.WebGLRenderer({canvas:this.previewSurface,antialias:false,alpha:true,preserveDrawingBuffer:true,powerPreference:'low-power'});
-    this.previewRenderer.setPixelRatio(1);this.previewRenderer.setSize(420,280,false);
-    this.previewRenderer.outputColorSpace=THREE.SRGBColorSpace;this.previewRenderer.toneMapping=THREE.ACESFilmicToneMapping;
-    this.previewScene=new THREE.Scene();this.previewScene.background=null;this.previewRenderer.setClearColor(0x000000,0);
-    this.previewScene.add(new THREE.HemisphereLight(0xe6f0dd,0x455443,2.1));
-    const keyLight=new THREE.DirectionalLight(0xfff2d8,2.6);keyLight.position.set(3.5,5,4);this.previewScene.add(keyLight);
-    const fill=new THREE.DirectionalLight(0x9fcb80,1.1);fill.position.set(-4,2,-3);this.previewScene.add(fill);
-    this.previewCamera=new THREE.PerspectiveCamera(33,420/280,.01,200);
+  renderToolPanel(panel='blueprint'){
+    const target=this.byId('tool-config');if(!target)return;
+    const models=PROP_LIBRARY.filter(p=>!p.special);
+    const modelOptions=models.map(p=>`<option value="${p.key}">${p.label}</option>`).join('');
+    if(panel==='blueprint'){
+      target.innerHTML=`<section class="tool-section"><div class="spawn-section-title">ЧЕРТЁЖ И РАБОТА С ОБЪЕКТАМИ</div>
+        <div class="tool-list blueprint-tool-list">
+          <button class="tool-card" data-blueprint-action="move"><span>✥</span><b>Перемещать / замораживать</b><small>Выбери объект и возьми его; повторный щелчок отпускает.</small></button>
+          <button class="tool-card" data-blueprint-action="delete"><span>×</span><b>Удалять</b><small>Удаляет объект или всю сохранённую группу.</small></button>
+          <button class="tool-card" data-blueprint-action="duplicate"><span>▣</span><b>Дублировать</b><small>Копируй объект или целую группу.</small></button>
+          <button class="tool-card" data-blueprint-action="group"><span>▦</span><b>Группировать</b><small>Выбери несколько объектов и сохрани группу.</small></button>
+          <button class="tool-card" data-blueprint-action="ungroup"><span>↗</span><b>Отделить объект</b><small>Выведи выбранный объект из группы.</small></button>
+        </div>
+        <div id="blueprint-tool-status" class="spawn-note">Активно: Перемещение / заморозка</div>
+        <div class="blueprint-group-actions"><span id="blueprint-selection-count">Выбрано: 0</span><button id="blueprint-group-commit" class="primary-btn" data-blueprint-commit="group" disabled>Сохранить группировку</button><button class="outline-btn" data-blueprint-commit="clear">Снять выделение</button><button class="outline-btn" data-blueprint-freeze="1">Заморозить / включить физику</button></div>
+      </section>`;
+      this.setBlueprintAction(this.blueprintAction||'move',this.blueprintSelectionCount||0);
+    }else if(panel==='trigger'){
+      target.innerHTML=`<section class="tool-section"><div class="spawn-section-title">ТРИГГЕРНАЯ ЗОНА</div><div class="spawn-form">
+        <div class="logic-size-grid"><label>Ширина X, м<input id="trigger-width" type="number" min="0.5" max="60" step="0.5" value="4"></label><label>Высота Y, м<input id="trigger-height" type="number" min="0.5" max="40" step="0.5" value="3"></label><label>Глубина Z, м<input id="trigger-depth" type="number" min="0.5" max="60" step="0.5" value="4"></label></div>
+        <label>Реагирует на<select id="trigger-react"><option value="player">Игрока</option><option value="nexbots">Нексботов</option><option value="props">Предметы</option><option value="all">Всех</option></select></label>
+        <label>Тип зоны<select id="trigger-effect"><option value="damage">Постепенный урон</option><option value="kill">Зона уничтожения</option></select></label>
+        <label>Урон в секунду<input id="trigger-damage" type="number" min="1" max="250" step="1" value="12"></label>
+        <button class="primary-btn" data-create-trigger="1">Создать триггерную зону</button>
+      </div><div class="spawn-note">Зона создаётся перед игроком. Её можно настроить до размещения.</div></section>`;
+    }else{
+      target.innerHTML=`<section class="tool-section"><div class="spawn-section-title">СПАВНЕР ОБЪЕКТОВ</div><div class="spawn-form">
+        <div class="spawn-note">Новый металлический корпус с сигнальным свечением и маркировкой — не деревянный ящик.</div>
+        <label>Что создавать<select id="spawner-type"><option value="prop">Предмет / проп</option><option value="nexbot">Нексбот</option></select></label>
+        <label class="spawner-prop-field">Предмет<select id="spawner-model">${modelOptions}</select></label>
+        <label class="spawner-nexbot-field hidden">Имя нексбота<input id="spawner-nexbot-name" type="text" maxlength="24" value="Нексбот"></label>
+        <label class="spawner-nexbot-field hidden">Поведение нексбота<select id="spawner-nexbot-mode"><option value="stand">Стоит</option><option value="wander">Блуждает</option><option value="follow">Следует за игроком</option></select></label>
+        <label>Интервал, секунд<input id="spawner-interval" type="number" min="1" max="120" step="1" value="5"></label>
+        <label>Максимум одновременно<input id="spawner-limit" type="number" min="1" max="50" step="1" value="5"></label>
+        <label>Дистанция появления<input id="spawner-offset" type="number" min="1" max="10" step="0.5" value="2.5"></label>
+        <button class="primary-btn" data-create-spawner="1">Установить спавнер</button>
+      </div></section>`;
+    }
+  }
+
+  ensurePreviewRenderer(width=192,height=192){
+    width=Math.max(96,Math.min(420,Math.round(width||192)));height=Math.max(96,Math.min(420,Math.round(height||192)));
+    if(!this.previewRenderer){
+      this.previewSurface=document.createElement('canvas');
+      this.previewRenderer=new THREE.WebGLRenderer({canvas:this.previewSurface,antialias:true,alpha:true,preserveDrawingBuffer:true,powerPreference:'low-power'});
+      this.previewRenderer.setPixelRatio(1);
+      this.previewRenderer.outputColorSpace=THREE.SRGBColorSpace;
+      this.previewRenderer.toneMapping=THREE.ACESFilmicToneMapping;
+      this.previewRenderer.toneMappingExposure=1.08;
+      this.previewScene=new THREE.Scene();this.previewScene.background=null;
+      this.previewRenderer.setClearColor(0x000000,0);
+      this.previewScene.add(new THREE.HemisphereLight(0xe9f1e6,0x354536,2.15));
+      const keyLight=new THREE.DirectionalLight(0xfff0d8,2.65);keyLight.position.set(3.5,5,4);this.previewScene.add(keyLight);
+      const fill=new THREE.DirectionalLight(0xa8c9e8,1.15);fill.position.set(-4,2,-3);this.previewScene.add(fill);
+      const rim=new THREE.DirectionalLight(0xffffff,.75);rim.position.set(0,3,-5);this.previewScene.add(rim);
+      this.previewCamera=new THREE.PerspectiveCamera(34,width/height,.01,300);
+    }
+    if(this.previewSurface.width!==width||this.previewSurface.height!==height)this.previewRenderer.setSize(width,height,false);
+    this.previewCamera.aspect=width/height;this.previewCamera.updateProjectionMatrix();
   }
   drawPreviewToCanvas(canvas){
     if(!canvas?.isConnected||!this.previewRenderer)return;
@@ -379,55 +422,98 @@ export class UIManager {
     ctx.clearRect(0,0,canvas.width,canvas.height);
     try{ctx.drawImage(this.previewSurface,0,0,canvas.width,canvas.height);}catch{}
   }
-  createPreviewFallback(key){
-    const group=new THREE.Group();
-    const wood=new THREE.MeshStandardMaterial({color:0x765033,roughness:.9});
-    const metal=new THREE.MeshStandardMaterial({color:0x69747a,metalness:.68,roughness:.42});
-    const concrete=new THREE.MeshStandardMaterial({color:0x8c928d,roughness:1});
-    const addBox=(w,h,d,mat,x=0,y=0,z=0)=>{const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);return mesh;};
-    if(key==='WoodStool'){
-      addBox(.72,.09,.72,wood,0,.745,0);for(const x of [-.285,.285])for(const z of [-.285,.285])addBox(.085,.70,.085,wood,x,.35,z);
-      for(const y of [.29,.42]){for(const z of [-.255,.255])addBox(.56,.055,.055,wood,0,y,z);for(const x of [-.255,.255]){const b=addBox(.56,.055,.055,wood,x,y,0);b.rotation.y=Math.PI/2;}}
-    }else if(key==='podon'){
-      for(let i=-2;i<=2;i++)addBox(.18,.10,1.18,wood,i*.2,.55,0);
-      for(const x of [-.42,0,.42]){addBox(1.02,.12,.16,wood,x,.16,0);addBox(.16,.42,.16,wood,x,.34,0);}
-    }else if(key==='kirpich')addBox(.9,.42,.46,concrete);
-    else if(key==='MeshokCementa'){
-      const sack=new THREE.Mesh(new THREE.CapsuleGeometry(.27,.55,6,12),new THREE.MeshStandardMaterial({color:0xb2b2a4,roughness:1}));sack.scale.set(1,.85,.8);sack.position.y=.42;group.add(sack);
-    }else if(key==='SlabMetal'||key==='StenaMetal')addBox(key==='StenaMetal'?.28:1.25,key==='StenaMetal'?1.6:.15,1.15,metal);
-    else if(key==='SlabWood'||key==='StenaWood'||key==='StenaRedWood')addBox(key==='StenaWood'||key==='StenaRedWood'?.28:1.25,key==='StenaWood'||key==='StenaRedWood'?1.6:.15,1.15,wood);
-    else if(key==='vintar'){addBox(1.45,.12,.12,metal,0,0,0);addBox(.36,.18,.16,wood,-.35,-.12,.03);addBox(.38,.10,.12,wood,.42,-.08,0);}
-    else addBox(.8,.8,.8,concrete);
-    return group;
+  observePropThumbnails(root){
+    const images=root.querySelectorAll('img[data-model-preview]');
+    if(!images.length)return;
+    if(typeof IntersectionObserver==='undefined'){
+      for(const image of images)this.requestModelPreview(image.dataset.modelPreview,image,{width:192,height:192,cacheKey:`prop:${image.dataset.modelPreview}`});
+      return;
+    }
+    this.propPreviewObserver=new IntersectionObserver(entries=>{
+      for(const entry of entries){
+        if(!entry.isIntersecting)continue;
+        const image=entry.target;this.propPreviewObserver?.unobserve(image);
+        this.requestModelPreview(image.dataset.modelPreview,image,{width:192,height:192,cacheKey:`prop:${image.dataset.modelPreview}`});
+      }
+    },{root:this.byId('spawn-content'),rootMargin:'100px',threshold:.01});
+    for(const image of images){if(!image.hasAttribute('src'))this.propPreviewObserver.observe(image);}
+  }
+  requestModelPreview(key,target,{width=192,height=192,cacheKey=null}={}){
+    if(!key||!target)return;
+    const cached=cacheKey?this.previewImageCache.get(cacheKey):null;
+    if(cached){
+      if(target.tagName==='CANVAS'){
+        const image=new Image();image.onload=()=>{if(!target.isConnected)return;const ctx=target.getContext('2d');ctx?.clearRect(0,0,target.width,target.height);ctx?.drawImage(image,0,0,target.width,target.height);};image.src=cached;
+      }else target.src=cached;
+      return;
+    }
+    const queueKey=cacheKey||`preview:${key}:${width}x${height}`;
+    const pending=this.previewPending.get(queueKey);
+    if(pending){pending.targets.push(target);return;}
+    this.previewPending.set(queueKey,{key,targets:[target],width,height,cacheKey});
+    this.previewQueue.push(queueKey);this.processPreviewQueue();
+  }
+  async processPreviewQueue(){
+    if(this.previewBusy)return;this.previewBusy=true;
+    try{
+      while(this.previewQueue.length){
+        const queueKey=this.previewQueue.shift(),job=this.previewPending.get(queueKey);if(!job)continue;
+        const {key,width,height,cacheKey,targets}=job;
+        if(!targets.some(target=>target?.isConnected)){this.previewPending.delete(queueKey);continue;}
+        try{
+          const object=await this.callbacks.onPropPreview?.(key);
+          if(!object)throw new Error(`Модель ${key} не загружена`);
+          this.ensurePreviewRenderer(width,height);
+          if(this.previewGroup){this.previewScene.remove(this.previewGroup);this.previewGroup=null;}
+          const group=new THREE.Group();group.add(object);this.previewGroup=group;this.previewScene.add(group);
+          group.updateMatrixWorld(true);
+          const bounds=new THREE.Box3().setFromObject(group);
+          if(bounds.isEmpty())throw new Error(`Модель ${key} не содержит геометрии`);
+          const center=bounds.getCenter(new THREE.Vector3());group.position.sub(center);group.rotation.y=-.48;group.updateMatrixWorld(true);
+          const fitted=new THREE.Box3().setFromObject(group),sphere=fitted.getBoundingSphere(new THREE.Sphere());
+          const radius=Math.max(sphere.radius,.05),halfFov=THREE.MathUtils.degToRad(this.previewCamera.fov*.5);
+          const distance=radius/Math.sin(halfFov)*1.24;
+          this.previewCamera.position.set(distance*.88,distance*.58,distance*1.22);this.previewCamera.lookAt(0,0,0);
+          this.previewCamera.near=Math.max(.01,distance/1000);this.previewCamera.far=Math.max(300,distance*5);this.previewCamera.updateProjectionMatrix();
+          this.previewRenderer.setClearColor(0x000000,0);this.previewRenderer.clear(true,true,true);this.previewRenderer.render(this.previewScene,this.previewCamera);
+          const dataUrl=this.previewSurface.toDataURL('image/png');if(cacheKey)this.previewImageCache.set(cacheKey,dataUrl);
+          for(const target of targets){
+            if(!target?.isConnected)continue;
+            if(target.tagName==='CANVAS')this.drawPreviewToCanvas(target);
+            else target.src=dataUrl;
+          }
+          this.previewScene.remove(group);this.previewGroup=null;
+          // Yield between models so opening a large spawn catalogue does not lock the main thread.
+          await new Promise(resolve=>requestAnimationFrame(()=>resolve()));
+        }catch(error){
+          console.warn('3D model thumbnail failed:',key,error);
+          // Keep the thumbnail transparent and empty if the actual GLB render fails.
+          for(const target of targets){if(target?.isConnected){
+            if(target.tagName==='CANVAS')target.getContext('2d')?.clearRect(0,0,target.width,target.height);
+            else target.removeAttribute('src');
+            // Never substitute stale flat prop art: the catalogue uses the real model render.
+            target.parentElement?.classList.add('no-preview');
+          }}
+        }finally{this.previewPending.delete(queueKey);}
+      }
+    }finally{this.previewBusy=false;if(this.previewQueue.length)this.processPreviewQueue();}
   }
   async renderLivePreview(key,canvas){
-    const token=++this.previewRequest;
-    let object;
-    try{object=await this.callbacks.onPropPreview?.(key);if(!object)throw new Error('3D model is unavailable');}
-    catch(error){console.warn('Using 3D preview fallback:',key,error);object=this.createPreviewFallback(key);}
-    if(!object||!canvas?.isConnected||token!==this.previewRequest)return;
-    try{
-      this.ensurePreviewRenderer();
-      if(token!==this.previewRequest)return;
-      if(this.previewGroup)this.previewScene.remove(this.previewGroup);
-      const group=new THREE.Group();group.add(object);this.previewGroup=group;this.previewScene.add(group);
-      group.updateMatrixWorld(true);
-      const box=new THREE.Box3().setFromObject(group);const center=box.getCenter(new THREE.Vector3());
-      group.position.sub(center);group.rotation.y=-.48;group.updateMatrixWorld(true);
-      const fitted=new THREE.Box3().setFromObject(group);const sphere=fitted.getBoundingSphere(new THREE.Sphere());
-      const radius=Math.max(sphere.radius,.05);const distance=radius/Math.sin(THREE.MathUtils.degToRad(this.previewCamera.fov*.5))*1.18;
-      this.previewCamera.position.set(distance*.86,distance*.54,distance*1.2);this.previewCamera.lookAt(0,0,0);
-      this.previewRenderer.render(this.previewScene,this.previewCamera);this.drawPreviewToCanvas(canvas);
-    }catch(error){console.warn('Preview render failed:',key,error);}
+    if(!canvas)return;
+    const ratio=(canvas.width||320)/Math.max(1,canvas.height||200);
+    const width=ratio>=1?420:Math.max(128,Math.round(300*ratio));
+    const height=ratio>=1?Math.max(128,Math.round(420/ratio)):300;
+    this.requestModelPreview(key,canvas,{width,height,cacheKey:null});
   }
   async renderWeaponPreview(canvas){return this.renderLivePreview('vintar',canvas);}
 
-  updateTimeLabel(){const el=this.byId('time-label');const t=Number(this.byId('world-time')?.value||.35);if(el)el.textContent=t<.22?'Ночь':t<.32?'Рассвет':t<.72?'День':t<.82?'Закат':'Ночь';}
+  updateTimeLabel(){const el=this.byId('time-label');const hours=Number(this.byId('world-time')?.value??8.5);if(el){const h=Math.floor(hours)%24,m=Math.round((hours-h)*60);el.textContent=`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;}}
   handleSpawnClick(e){
+    const toolPanel=e.target.closest('[data-tool-panel]');if(toolPanel){this.activeToolPanel=toolPanel.dataset.toolPanel;this.renderSpawnTab('tools');return;}
     const category=e.target.closest('[data-category]');if(category){this.spawnCategory=category.dataset.category;this.renderSpawnTab('props');return;}
     const prop=e.target.closest('[data-spawn-prop]');if(prop){const key=prop.dataset.spawnProp;if(key)this.callbacks.onSpawnProp?.(key);return;}
     if(e.target.closest('[data-equip-weapon]')){this.callbacks.onEquipWeapon?.();this.selectToolButton('vintar-btn');this.setSpawnOpen(false);return;}
-    if(e.target.closest('[data-spawn-vintar-prop]')){this.callbacks.onSpawnProp?.('vintar');this.setSpawnOpen(false);return;}
+    if(e.target.closest('[data-equip-blueprint]')){this.callbacks.onToolMode?.('blueprint');this.selectToolButton('blueprint-btn');this.setSpawnOpen(false);return;}
     const blueprint=e.target.closest('[data-blueprint-action]');if(blueprint){this.callbacks.onToolMode?.('blueprint');this.callbacks.onBlueprintAction?.(blueprint.dataset.blueprintAction);this.setToolName('Чертёж');this.setSpawnOpen(false);return;}
     if(e.target.closest('[data-blueprint-commit=\"group\"]')){this.callbacks.onBlueprintCommit?.('group');return;}
     if(e.target.closest('[data-blueprint-commit=\"clear\"]')){this.callbacks.onBlueprintCommit?.('clear');return;}
@@ -437,8 +523,27 @@ export class UIManager {
     if(e.target.closest('[data-add-nexbot]')){this.createNexbotFromForm();return;}
     if(e.target.closest('[data-world-apply]')){this.applyWorldSettings();return;}
   }
-  handleSpawnChange(e){if(e.target.id==='spawner-type'){document.querySelectorAll('.spawner-prop-field').forEach(el=>el.classList.toggle('hidden',e.target.value!=='prop'));document.querySelectorAll('.spawner-nexbot-field').forEach(el=>el.classList.toggle('hidden',e.target.value!=='nexbot'));}if(e.target.id==='world-time')this.updateTimeLabel();if(e.target.id==='nexbot-hp'){const out=this.byId('nexbot-hp-value');if(out)out.textContent=`${e.target.value} HP`;}if(e.target.id==='nexbot-size'){const out=this.byId('nexbot-size-value');if(out)out.textContent=`${Number(e.target.value).toFixed(1)}×`;}if(e.target.id==='world-physics'){this.settings.physicsOnSpawn=e.target.checked;this.saves.saveSettings(this.settings);this.callbacks.onSettingsChange?.(this.settings);}}
-  handleWorldInput(e){if(e.target.id==='world-time')this.updateTimeLabel();if(e.target.id==='nexbot-hp'){const out=this.byId('nexbot-hp-value');if(out)out.textContent=`${e.target.value} HP`;}if(e.target.id==='nexbot-size'){const out=this.byId('nexbot-size-value');if(out)out.textContent=`${Number(e.target.value).toFixed(1)}×`;}}
-  applyWorldSettings(){const values={dayCycle:this.byId('day-cycle').checked,time:Number(this.byId('world-time').value),fog:this.byId('world-fog').checked,clouds:this.byId('world-clouds')?.checked??true,weatherMode:this.byId('world-weather')?.value||'auto'};this.settings.physicsOnSpawn=this.byId('world-physics').checked;this.saves.saveSettings(this.settings);this.callbacks.onWorldSettings?.(values);this.callbacks.onSettingsChange?.(this.settings);this.toast('Настройки мира применены');}
+  handleSpawnChange(e){
+    if(e.target.id==='spawner-type'){document.querySelectorAll('.spawner-prop-field').forEach(el=>el.classList.toggle('hidden',e.target.value!=='prop'));document.querySelectorAll('.spawner-nexbot-field').forEach(el=>el.classList.toggle('hidden',e.target.value!=='nexbot'));}
+    if(e.target.id==='world-time')this.updateTimeLabel();
+    if(e.target.id==='world-points'){const out=this.byId('world-points-value');if(out)out.textContent=e.target.value;}
+    if(e.target.id==='day-length'){const out=this.byId('day-length-value');if(out)out.textContent=`${e.target.value} мин`;}
+    if(e.target.id==='fog-density'){const out=this.byId('fog-density-value');if(out)out.textContent=`${e.target.value}%`;}
+    if(e.target.id==='nexbot-hp'){const out=this.byId('nexbot-hp-value');if(out)out.textContent=`${e.target.value} HP`;}
+    if(e.target.id==='nexbot-size'){const out=this.byId('nexbot-size-value');if(out)out.textContent=`${Number(e.target.value).toFixed(1)}×`;}
+    if(e.target.id==='world-physics'){this.settings.physicsOnSpawn=e.target.checked;this.saves.saveSettings(this.settings);this.callbacks.onSettingsChange?.(this.settings);}
+  }
+  handleWorldInput(e){
+    if(e.target.id==='world-time')this.updateTimeLabel();
+    if(e.target.id==='world-points'){const out=this.byId('world-points-value');if(out)out.textContent=e.target.value;}
+    if(e.target.id==='day-length'){const out=this.byId('day-length-value');if(out)out.textContent=`${e.target.value} мин`;}
+    if(e.target.id==='fog-density'){const out=this.byId('fog-density-value');if(out)out.textContent=`${e.target.value}%`;}
+    if(e.target.id==='nexbot-hp'){const out=this.byId('nexbot-hp-value');if(out)out.textContent=`${e.target.value} HP`;}
+    if(e.target.id==='nexbot-size'){const out=this.byId('nexbot-size-value');if(out)out.textContent=`${Number(e.target.value).toFixed(1)}×`;}
+  }
+  applyWorldSettings(){
+    const values={dayCycle:this.byId('day-cycle').checked,time:Number(this.byId('world-time').value)/24,dayLengthMinutes:Number(this.byId('day-length').value),sunVisible:this.byId('world-sun').checked,pointLights:Number(this.byId('world-points').value),fog:this.byId('world-fog').checked,fogDensity:Number(this.byId('fog-density').value)/100,clouds:this.byId('world-clouds')?.checked??true,weatherMode:this.byId('world-weather')?.value||'auto'};
+    this.settings.physicsOnSpawn=this.byId('world-physics').checked;this.saves.saveSettings(this.settings);this.callbacks.onWorldSettings?.(values);this.callbacks.onSettingsChange?.(this.settings);this.toast('Настройки мира применены');
+  }
   async createNexbotFromForm(){const file=this.byId('nexbot-image')?.files?.[0];let imageData='';if(file){if(file.size>5_000_000){this.toast('Исходное изображение должно быть меньше 5 МБ');return;}imageData=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>{const img=new Image();img.onload=()=>{const canvas=document.createElement('canvas');const scale=Math.min(1,512/Math.max(img.width,img.height));canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);resolve(canvas.toDataURL('image/jpeg',.78));};img.onerror=()=>resolve('');img.src=reader.result;};reader.onerror=()=>resolve('');reader.readAsDataURL(file);});}this.callbacks.onAddNexbot?.({name:this.byId('nexbot-name')?.value||'Нексбот',imageData,mode:this.byId('nexbot-mode')?.value||'stand',hp:Number(this.byId('nexbot-hp')?.value||100),maxHp:Number(this.byId('nexbot-hp')?.value||100),size:Number(this.byId('nexbot-size')?.value||1)});}
 }

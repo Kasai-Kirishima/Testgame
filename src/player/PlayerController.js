@@ -134,7 +134,7 @@ export class PlayerController {
       if(!data.frozen&&!data.held){
         data.physicsEnabled=true;data.velocity ||= new THREE.Vector3();data.angularVelocity ||= new THREE.Vector3();
         const mass=Math.max(.2,data.mass||10),playerMass=this.mass||78;const impulseRatio=playerMass/(playerMass+mass);const push=Math.min(5.8,Math.abs(amount)*38*impulseRatio);
-        data.velocity[axis]+=Math.sign(amount)*push;data.sleeping=false;
+        data.velocity[axis]+=Math.sign(amount)*push;data.sleeping=false;data._stableTimer=0;
         const offX=this.position.x-blocker.position.x,offZ=this.position.z-blocker.position.z;
         const tilt=Math.min(3.2,push*.72);
         if(axis==='x')data.angularVelocity.z+=Math.sign(amount)*tilt*(offZ>=0?1:-1);

@@ -1,4 +1,4 @@
-const CACHE='zerobrick-static-v33';
+const CACHE='zerobrick-static-v36';
 const CORE=[
   './','./index.html','./styles.css','./manifest.webmanifest',
   './src/main.js','./src/config.js','./src/core/App.js','./src/world/WorldManager.js',
@@ -11,15 +11,7 @@ const CORE=[
   './assets/maps/Moon.jpg',
   './assets/models/stena.glb',
   './assets/models/platforma.glb','./assets/models/plita.glb',
-  './assets/previews/props/Stena.png',
-  './assets/previews/props/Slab.png',
   './assets/textures/Beton.jpg',
-  './assets/previews/props/SlabWood.png',
-  './assets/previews/props/SlabMetal.png',
-  './assets/previews/props/WoodStool.png',
-  './assets/previews/props/StenaWood.png',
-  './assets/previews/props/StenaRedWood.png',
-  './assets/previews/props/StenaMetal.png',
   './assets/textures/doski2.jpg',
   './assets/textures/Doski.jpg',
   './assets/textures/derevo.jpg',

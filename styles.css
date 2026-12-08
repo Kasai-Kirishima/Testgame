@@ -1096,3 +1096,80 @@ input[type=range]{touch-action:pan-x;cursor:pointer}
 @media(orientation:landscape) and (max-height:560px) and (pointer:coarse){
   #tool-dock.tool-dock:not(.hidden){left:50%!important;right:auto!important;top:calc(env(safe-area-inset-top,0px) + 58px)!important;bottom:auto!important;transform:translateX(-50%)!important;max-width:calc(100vw - 170px)!important;max-height:none!important;}
 }
+
+
+/* v0.3.31: catalogue thumbnails are rendered from the real GLB model. */
+#spawn-panel .prop-thumb-frame{aspect-ratio:1/1;background:transparent!important;border:0!important;box-shadow:none!important;overflow:hidden;}
+#spawn-panel .prop-thumb-frame .prop-model-thumb{display:block;width:100%;height:100%;object-fit:contain;padding:2px;background:transparent!important;filter:drop-shadow(0 3px 5px rgba(0,0,0,.48));}
+#spawn-panel .prop-thumb-frame.no-preview::after{content:'3D';font:700 10px Orbitron,sans-serif;color:rgba(190,210,185,.5);}
+
+/* ZeroBrick v0.3.31 — stable editor layout, readable counters and model-built previews. */
+#stats-readout.diag-readout.stats{
+  position:absolute!important;top:48px!important;right:12px!important;left:auto!important;bottom:auto!important;
+  z-index:34!important;max-width:170px;padding:6px 9px!important;border-radius:8px!important;
+  background:rgba(5,10,13,.74)!important;text-align:right!important;line-height:1.45!important;
+}
+#fps-readout{z-index:35!important;}
+#spawn-panel.overlay-panel{
+  left:50%!important;right:auto!important;top:50%!important;bottom:auto!important;
+  transform:translate(-50%,-50%)!important;width:min(1120px,calc(100vw - 32px))!important;
+  height:min(86vh,900px)!important;max-height:calc(100dvh - 20px)!important;
+}
+#spawn-panel .prop-browser-layout{
+  display:grid!important;grid-template-columns:minmax(86px,108px) minmax(0,1fr)!important;
+  gap:10px!important;min-height:0!important;height:100%!important;
+}
+#spawn-panel .spawn-category-rail{
+  display:flex!important;flex-direction:column!important;align-items:stretch!important;
+  gap:5px!important;min-height:0!important;max-height:100%!important;overflow-y:auto!important;
+  padding:0 3px 5px 0!important;scrollbar-width:thin;
+}
+#spawn-panel .spawn-category-rail .category-pill{
+  flex:0 0 auto!important;width:100%!important;min-height:34px!important;white-space:normal!important;
+  text-align:center!important;font-size:9px!important;line-height:1.15!important;padding:6px 4px!important;
+}
+#spawn-panel .prop-grid{
+  display:grid!important;grid-template-columns:repeat(auto-fill,minmax(94px,1fr))!important;
+  gap:8px!important;min-height:0!important;height:100%!important;overflow:auto!important;
+  align-content:start!important;justify-content:stretch!important;
+}
+#tool-dock.tool-dock:not(.hidden){
+  position:absolute!important;left:auto!important;right:12px!important;top:50%!important;bottom:auto!important;
+  transform:translateY(-50%)!important;width:102px!important;max-width:102px!important;
+  max-height:min(74vh,590px)!important;overflow-x:hidden!important;overflow-y:auto!important;
+  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  align-content:start!important;gap:6px!important;padding:7px!important;
+  background:rgba(7,13,10,.82)!important;border:1px solid rgba(185,220,143,.35)!important;
+  border-radius:13px!important;box-shadow:0 6px 20px rgba(0,0,0,.26)!important;z-index:126!important;
+}
+#tool-dock .tool-icon-btn{
+  width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important;
+  border-radius:11px!important;display:grid!important;place-items:center!important;
+  font-size:17px!important;touch-action:manipulation!important;
+}
+#tool-dock .tool-icon-btn.hidden{display:none!important;}
+#tool-dock .tool-icon-btn[data-tool-action="lower"]{color:#f3c18d!important;}
+#tool-dock .tool-icon-btn[data-tool-action="raise"]{color:#b8e7a1!important;}
+@media(max-width:760px),(pointer:coarse){
+  #stats-readout.diag-readout.stats{top:48px!important;right:8px!important;left:auto!important;max-width:128px!important;font-size:8px!important;padding:5px 7px!important;}
+  #spawn-panel.overlay-panel{
+    left:50%!important;right:auto!important;top:50%!important;bottom:auto!important;
+    transform:translate(-50%,-50%)!important;width:min(96vw,900px)!important;
+    height:min(92dvh,920px)!important;max-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 12px)!important;
+  }
+  #spawn-panel .prop-browser-layout{display:grid!important;grid-template-columns:58px minmax(0,1fr)!important;gap:6px!important;}
+  #spawn-panel .spawn-category-rail{display:flex!important;flex-direction:column!important;gap:4px!important;overflow-y:auto!important;}
+  #spawn-panel .spawn-category-rail .category-pill{min-height:38px!important;padding:5px 2px!important;font-size:7px!important;}
+  #spawn-panel .prop-grid{grid-template-columns:repeat(auto-fill,minmax(74px,1fr))!important;gap:5px!important;}
+  #tool-dock.tool-dock:not(.hidden){
+    left:8px!important;right:auto!important;top:calc(env(safe-area-inset-top,0px) + 72px)!important;
+    bottom:auto!important;transform:none!important;width:80px!important;max-width:80px!important;
+    max-height:min(58dvh,calc(100dvh - 250px))!important;overflow-y:auto!important;
+    display:grid!important;grid-template-columns:repeat(2,34px)!important;gap:4px!important;padding:4px!important;
+  }
+  #tool-dock .tool-icon-btn{width:32px!important;height:32px!important;min-width:32px!important;min-height:32px!important;font-size:14px!important;border-radius:9px!important;}
+}
+@media(orientation:landscape) and (max-height:560px) and (pointer:coarse){
+  #spawn-panel.overlay-panel{width:min(94vw,1000px)!important;height:94dvh!important;}
+  #tool-dock.tool-dock:not(.hidden){left:8px!important;right:auto!important;top:calc(env(safe-area-inset-top,0px) + 64px)!important;bottom:auto!important;transform:none!important;max-height:calc(100dvh - 90px)!important;}
+}
