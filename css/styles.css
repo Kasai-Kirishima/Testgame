@@ -18,3 +18,18 @@
   .mobile-nav .nav-link.create-nav{margin:0;background:transparent;color:var(--blue);border-color:transparent;box-shadow:none}
   .mobile-nav .nav-link.create-nav.active{background:var(--blue-2);border-color:var(--blue-3)}
 }
+
+
+/* Seller conversations */
+.messages-layout{display:grid;grid-template-columns:minmax(190px,.72fr) minmax(0,1.5fr);gap:13px;min-width:0}
+.conversation-list{display:flex;flex-direction:column;gap:7px;min-width:0}
+.conversation-item{display:flex;flex-direction:column;gap:5px;text-align:left;width:100%;padding:12px;border:1px solid var(--line);border-radius:11px;background:var(--surface-2);color:var(--text);cursor:pointer;min-width:0}
+.conversation-item.active{border-color:var(--blue);background:var(--blue-2)}
+.conversation-item strong,.conversation-item span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.conversation-item strong{font-size:11px}.conversation-item span{font-size:10px;color:var(--muted)}
+.conversation-panel{display:flex;flex-direction:column;gap:10px;min-width:0}
+.conversation-title{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border-radius:10px;background:var(--surface-2)}
+.conversation-title strong{font-size:12px}.conversation-title small{font-size:10px;color:var(--muted)}
+.detail-actions-stack{flex-direction:column}
+.detail-actions-stack>*{width:100%;flex:auto}
+@media(max-width:650px){.messages-layout{grid-template-columns:1fr}.conversation-list{display:grid;grid-template-columns:1fr 1fr}.conversation-item{padding:9px}.conversation-panel .chat-thread{min-height:190px}.detail-actions-stack{display:grid;grid-template-columns:1fr}.detail-actions-stack>*{width:100%}}
